@@ -1,6 +1,6 @@
--- T-024 / T-069 synthetic demo journal data
+-- T-024 / T-069 / T-070 synthetic demo data
 -- ONLY fictional names («Учень NN»). Idempotent for pure-demo journals.
--- Requires: migrations (incl. in_journal), starter seed, profiles.role = 'owner'.
+-- Requires: migrations, starter seed, profiles.role = 'owner'.
 -- Topics prefixed «[ДЕМО]». Aborts if journal already has non-demo lessons.
 
 do $$
@@ -16,6 +16,7 @@ declare
   v_mark_active uuid;
   v_mark_helps uuid;
   v_aid uuid;
+  v_term uuid;
   d date;
   i int;
   student_rec record;
@@ -24,24 +25,62 @@ declare
 begin
   select id into v_owner from public.profiles where role = 'owner' limit 1;
   if v_owner is null then
-    raise exception 'T-024 seed_demo: no profiles.role = owner. Create Auth user and set role first.';
+    raise exception 'seed_demo: no profiles.role = owner. Create Auth user and set role first.';
   end if;
 
   select id into v_class from public.classes
   where grade = 8 and letter = 'А' and school_year = 2026 limit 1;
   if v_class is null then
-    raise exception 'T-024 seed_demo: class 8-А 2026 missing. Run supabase/seed.sql first.';
+    raise exception 'seed_demo: class 8-А 2026 missing. Run supabase/seed.sql first.';
   end if;
 
   select id into v_subject from public.subjects where name = 'Алгебра' limit 1;
   if v_subject is null then
-    raise exception 'T-024 seed_demo: subject Алгебра missing. Run supabase/seed.sql first.';
+    raise exception 'seed_demo: subject Алгебра missing. Run supabase/seed.sql first.';
   end if;
 
   select id into v_mark_disrupts from public.behavior_marks where code = 'disrupts';
   select id into v_mark_active from public.behavior_marks where code = 'active';
   select id into v_mark_helps from public.behavior_marks where code = 'helps';
 
+  -- ------------------------------------------------------------------
+  -- T-070: demo term, 7 bell slots, sample non-working days
+  -- ------------------------------------------------------------------
+  select id into v_term from public.terms
+  where school_year = 2026 and name = '[ДЕМО] I семестр' limit 1;
+
+  if v_term is null then
+    insert into public.terms (school_year, name, starts_on, ends_on)
+    values (2026, '[ДЕМО] I семестр', date '2026-09-01', date '2026-12-24')
+    returning id into v_term;
+  end if;
+
+  -- 7 lessons/day bell schedule (idempotent by unique term+slot)
+  insert into public.bell_slots (term_id, slot_number, starts_at, ends_at)
+  values
+    (v_term, 1, time '08:30', time '09:15'),
+    (v_term, 2, time '09:25', time '10:10'),
+    (v_term, 3, time '10:20', time '11:05'),
+    (v_term, 4, time '11:25', time '12:10'),
+    (v_term, 5, time '12:20', time '13:05'),
+    (v_term, 6, time '13:15', time '14:00'),
+    (v_term, 7, time '14:10', time '14:55')
+  on conflict (term_id, slot_number) do update
+    set starts_at = excluded.starts_at,
+        ends_at = excluded.ends_at;
+
+  insert into public.calendar_days (day, kind, note)
+  values
+    (date '2026-10-14', 'holiday', '[ДЕМО] День захисників'),
+    (date '2026-12-25', 'holiday', '[ДЕМО] Різдво'),
+    (date '2026-11-03', 'vacation', '[ДЕМО] Осінні канікули (зразок)')
+  on conflict (day) do update
+    set kind = excluded.kind,
+        note = excluded.note;
+
+  -- ------------------------------------------------------------------
+  -- Journal + demo lessons (existing T-024/T-069)
+  -- ------------------------------------------------------------------
   select id into v_journal from public.journals
   where class_id = v_class and subject_id = v_subject and teacher_id = v_owner limit 1;
 
@@ -58,7 +97,7 @@ begin
 
   if v_non_demo > 0 then
     raise exception
-      'T-024 seed_demo: journal already has % non-demo lesson(s). Refusing to modify real data.',
+      'seed_demo: journal already has % non-demo lesson(s). Refusing to modify real data.',
       v_non_demo;
   end if;
 
@@ -175,10 +214,9 @@ begin
           insert into public.assessments (lesson_id, student_id, value, kind)
           values (v_lesson, v_student, 9, 'board');
         end if;
-        -- T-069: multiple grades; choose board for the journal cell
         select id into v_aid from public.assessments
         where lesson_id = v_lesson and student_id = v_student and kind = 'board' limit 1;
-        if v_aid is not null then
+        if v_aid is not null and to_regprocedure('public.set_journal_mark(uuid)') is not null then
           perform public.set_journal_mark(v_aid);
         end if;
       end if;
@@ -191,8 +229,9 @@ begin
           insert into public.assessments (lesson_id, student_id, value, kind)
           values (v_lesson, v_student, 8, 'independent');
         end if;
-        -- T-069: multiple grades but none selected for journal cell
-        perform public.clear_journal_mark(v_lesson, v_student);
+        if to_regprocedure('public.clear_journal_mark(uuid,uuid)') is not null then
+          perform public.clear_journal_mark(v_lesson, v_student);
+        end if;
       end if;
 
       if student_rec.rn = 6 and i = 1 then
@@ -205,7 +244,7 @@ begin
         end if;
         select id into v_aid from public.assessments
         where lesson_id = v_lesson and student_id = v_student and kind = 'control' limit 1;
-        if v_aid is not null then
+        if v_aid is not null and to_regprocedure('public.set_journal_mark(uuid)') is not null then
           perform public.set_journal_mark(v_aid);
         end if;
       end if;
@@ -213,5 +252,5 @@ begin
     end loop;
   end loop;
 
-  raise notice 'T-024/T-069 seed_demo OK: journal %, in_journal samples set', v_journal;
+  raise notice 'seed_demo OK: term %, journal %, demo lessons + bells', v_term, v_journal;
 end $$;

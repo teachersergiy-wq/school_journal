@@ -1,4 +1,4 @@
--- T-024 cleanup (REWORK): remove ONLY demo lessons (topic like '[ДЕМО]%').
+-- Demo cleanup: remove ONLY demo lessons, demo term/bells/calendar notes marked [ДЕМО].
 -- Journal deleted only if no lessons remain. Students/class kept.
 
 do $$
@@ -14,8 +14,20 @@ begin
   where grade = 8 and letter = 'А' and school_year = 2026 limit 1;
   select id into v_subject from public.subjects where name = 'Алгебра' limit 1;
 
+  -- T-070 demo calendar / term (by name / note prefix)
+  delete from public.calendar_days
+  where note like '[ДЕМО]%';
+
+  delete from public.bell_slots
+  where term_id in (
+    select id from public.terms where name like '[ДЕМО]%'
+  );
+
+  delete from public.terms
+  where name like '[ДЕМО]%';
+
   if v_owner is null or v_class is null or v_subject is null then
-    raise notice 'T-024 cleanup: nothing to do (owner/class/subject missing)';
+    raise notice 'seed_demo cleanup: dictionaries cleaned; journal skipped (owner/class/subject missing)';
     return;
   end if;
 
@@ -23,7 +35,7 @@ begin
   where class_id = v_class and subject_id = v_subject and teacher_id = v_owner limit 1;
 
   if v_journal is null then
-    raise notice 'T-024 cleanup: journal not found';
+    raise notice 'seed_demo cleanup: journal not found';
     return;
   end if;
 
@@ -59,8 +71,8 @@ begin
   select count(*) into v_left from public.lessons where journal_id = v_journal;
   if v_left = 0 then
     delete from public.journals where id = v_journal;
-    raise notice 'T-024 cleanup OK: demo lessons removed; empty journal deleted';
+    raise notice 'seed_demo cleanup OK: demo lessons + term removed; empty journal deleted';
   else
-    raise notice 'T-024 cleanup OK: demo lessons removed; journal kept (% non-demo lessons)', v_left;
+    raise notice 'seed_demo cleanup OK: demo lessons + term removed; journal kept (% non-demo lessons)', v_left;
   end if;
 end $$;
