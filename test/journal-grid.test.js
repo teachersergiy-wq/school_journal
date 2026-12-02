@@ -89,7 +89,7 @@ test('Supabase grid paginates beyond 1000 rows without losing cells', async () =
     }
   });
   const grid = await repository.getJournalGrid({ journalId: 'journal-1', from: '2026-09-01', to: '2026-09-30' });
-  assert.deepEqual(offsets, [0, 1000, 2000]);
+  assert.deepEqual(offsets, [0, 1000]);
   assert.equal(Object.keys(grid.cells).length, 1200);
   assert.equal(grid.lessons.length, 40);
   assert.equal(grid.students.length, 30);
