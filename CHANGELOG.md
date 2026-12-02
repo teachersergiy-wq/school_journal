@@ -49,3 +49,7 @@
 - RPC: save_lesson_record (upsert record + behavior + exits).
 - Synthetic seed (behavior marks, subjects, one class, 10 fictional students).
 - No secrets, no real student data.
+
+## 2026-12-02 — T-061 class journal grid
+- Added a student-by-lesson journal grid with month navigation, selected journal marks, absent markers, highlighted independent/control columns, and lesson-window navigation.
+- Added mock/Supabase `getJournalGrid` support with 1000-row pagination and expanded synthetic fixtures.
