@@ -1,4 +1,4 @@
--- Demo cleanup: remove ONLY demo lessons, demo term/bells/calendar notes marked [ДЕМО].
+-- Demo cleanup: remove ONLY demo lessons and demo dictionary rows marked [ДЕМО].
 -- Journal deleted only if no lessons remain. Students/class kept.
 
 do $$
@@ -14,9 +14,9 @@ begin
   where grade = 8 and letter = 'А' and school_year = 2026 limit 1;
   select id into v_subject from public.subjects where name = 'Алгебра' limit 1;
 
-  -- T-070 demo calendar / term (by name / note prefix)
+  -- T-070 demo calendar / term
   delete from public.calendar_days
-  where note like '[ДЕМО]%';
+  where name like '[ДЕМО]%';
 
   delete from public.bell_slots
   where term_id in (

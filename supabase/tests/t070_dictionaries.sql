@@ -1,5 +1,5 @@
 -- T-070 tests — after migration. Service role / SQL Editor.
--- Each negative case in DO … EXCEPTION so the script continues.
+-- Negative cases in DO … EXCEPTION so the script continues.
 
 do $$
 declare
@@ -33,7 +33,7 @@ exception
     raise notice 'FAIL owner select: %', sqlerrm;
 end $$;
 
--- Owner can insert a non-overlapping term (rolled back)
+-- Owner can insert a non-overlapping term (rolled back via delete)
 do $$
 declare
   v_id uuid;
@@ -44,8 +44,8 @@ begin
     json_build_object('sub', current_setting('app.t070_owner'), 'role', 'authenticated')::text,
     true
   );
-  insert into public.terms (school_year, name, starts_on, ends_on)
-  values (2099, 'T-070-test-term', date '2099-01-01', date '2099-06-30')
+  insert into public.terms (school_year, number, name, starts_on, ends_on)
+  values (2099, 1, 'T-070-test-term', date '2099-01-01', date '2099-06-30')
   returning id into v_id;
   delete from public.terms where id = v_id;
   raise notice 'PASS owner write term';
@@ -64,16 +64,16 @@ begin
     true
   );
   begin
-    insert into public.terms (school_year, name, starts_on, ends_on)
-    values (2098, 'T-070-overlap-a', date '2098-01-01', date '2098-06-30');
-    insert into public.terms (school_year, name, starts_on, ends_on)
-    values (2098, 'T-070-overlap-b', date '2098-06-01', date '2098-12-31');
+    insert into public.terms (school_year, number, name, starts_on, ends_on)
+    values (2098, 1, 'T-070-overlap-a', date '2098-01-01', date '2098-06-30');
+    insert into public.terms (school_year, number, name, starts_on, ends_on)
+    values (2098, 2, 'T-070-overlap-b', date '2098-06-01', date '2098-12-31');
     raise exception 'FAIL overlap: second insert succeeded';
   exception
     when exclusion_violation then
       raise notice 'PASS term overlap blocked';
     when others then
-      if sqlerrm like '%overlap%' or sqlstate = '23P01' then
+      if sqlstate = '23P01' or sqlerrm ilike '%overlap%' or sqlerrm ilike '%exclude%' then
         raise notice 'PASS term overlap blocked: %', sqlerrm;
       else
         raise notice 'FAIL term overlap unexpected: %', sqlerrm;
@@ -96,8 +96,8 @@ begin
     json_build_object('sub', current_setting('app.t070_owner'), 'role', 'authenticated')::text,
     true
   );
-  insert into public.terms (school_year, name, starts_on, ends_on)
-  values (2097, 'T-070-bell-term', date '2097-01-01', date '2097-06-30')
+  insert into public.terms (school_year, number, name, starts_on, ends_on)
+  values (2097, 1, 'T-070-bell-term', date '2097-01-01', date '2097-06-30')
   returning id into v_term;
   begin
     insert into public.bell_slots (term_id, slot_number, starts_at, ends_at)
@@ -115,10 +115,8 @@ exception
     raise notice 'FAIL bell time outer: %', sqlerrm;
 end $$;
 
--- Stranger sees 0 rows (RLS)
+-- Stranger cannot write
 do $$
-declare
-  n int;
 begin
   set local role authenticated;
   perform set_config(
@@ -129,11 +127,9 @@ begin
     )::text,
     true
   );
-  -- select still allowed by policy (auth.uid not null) — rows visible to any authenticated
-  -- Write must fail
   begin
-    insert into public.terms (school_year, name, starts_on, ends_on)
-    values (2096, 'T-070-stranger', date '2096-01-01', date '2096-02-01');
+    insert into public.terms (school_year, number, name, starts_on, ends_on)
+    values (2096, 1, 'T-070-stranger', date '2096-01-01', date '2096-02-01');
     raise exception 'FAIL stranger write: insert succeeded';
   exception
     when insufficient_privilege then

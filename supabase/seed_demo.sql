@@ -44,18 +44,23 @@ begin
   select id into v_mark_helps from public.behavior_marks where code = 'helps';
 
   -- ------------------------------------------------------------------
-  -- T-070: demo term, 7 bell slots, sample non-working days
+  -- T-070: demo term (number=1), 7 bell slots, sample non-working days
   -- ------------------------------------------------------------------
   select id into v_term from public.terms
-  where school_year = 2026 and name = '[ДЕМО] I семестр' limit 1;
+  where school_year = 2026 and number = 1 limit 1;
 
   if v_term is null then
-    insert into public.terms (school_year, name, starts_on, ends_on)
-    values (2026, '[ДЕМО] I семестр', date '2026-09-01', date '2026-12-24')
+    insert into public.terms (school_year, number, name, starts_on, ends_on)
+    values (2026, 1, '[ДЕМО] I семестр', date '2026-09-01', date '2026-12-24')
     returning id into v_term;
+  else
+    update public.terms
+    set name = '[ДЕМО] I семестр',
+        starts_on = date '2026-09-01',
+        ends_on = date '2026-12-24'
+    where id = v_term;
   end if;
 
-  -- 7 lessons/day bell schedule (idempotent by unique term+slot)
   insert into public.bell_slots (term_id, slot_number, starts_at, ends_at)
   values
     (v_term, 1, time '08:30', time '09:15'),
@@ -69,14 +74,14 @@ begin
     set starts_at = excluded.starts_at,
         ends_at = excluded.ends_at;
 
-  insert into public.calendar_days (day, kind, note)
+  insert into public.calendar_days (day, kind, name)
   values
     (date '2026-10-14', 'holiday', '[ДЕМО] День захисників'),
     (date '2026-12-25', 'holiday', '[ДЕМО] Різдво'),
-    (date '2026-11-03', 'vacation', '[ДЕМО] Осінні канікули (зразок)')
+    (date '2026-11-03', 'break', '[ДЕМО] Осінні канікули (зразок)')
   on conflict (day) do update
     set kind = excluded.kind,
-        note = excluded.note;
+        name = excluded.name;
 
   -- ------------------------------------------------------------------
   -- Journal + demo lessons (existing T-024/T-069)
