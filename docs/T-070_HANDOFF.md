@@ -2,27 +2,24 @@
 
 PROJECT: school_journal
 
-CHANGED:
-- `supabase/migrations/20261201090000_schedule_dictionaries.sql`
-  - enum `calendar_day_kind` = `holiday` | `break` | `other` (v1.2, not vacation)
-  - `terms`: `school_year`, `number` (1–2), `name`, `starts_on`, `ends_on`; unique `(school_year, number)`; gist non-overlap
-  - `bell_slots`: unique `(term_id, slot_number)`, `ends_at > starts_at`, slots 1–10
-  - `calendar_days`: **PK = day**, columns `kind`, `name` (not note)
-  - RLS: SELECT authenticated; write owner; REVOKE public/anon
-- `supabase/seed_demo.sql` — term number=1 `[ДЕМО] I семестр`, 7 bells, 3 calendar days
-- `supabase/seed_demo_cleanup.sql`
-- `supabase/tests/t070_dictionaries.sql`
-- `docs/T-070_HANDOFF.md`
+CHANGED (REWORK commit on PR #18):
+- `supabase/tests/t070_dictionaries.sql` — expected SQLSTATE only (23P01, 23514, 42501); failures collected and **raised**; owner select asserts readable counts
+- `supabase/seed_demo.sql` — no overwrite of non-demo term 2026/1 or calendar rows; holiday **2026-10-01**; removed `to_regprocedure` guards around set/clear_journal_mark
+- `docs/T-070_HANDOFF.md` — this update
+- **Migration `20261201090000_schedule_dictionaries.sql` unchanged (ACCEPTED)**
 
 VERIFIED:
-Static packaging only. **Not applied to live** by Grok.
+Static packaging only. **Not applied to live** by Grok. Tests not executed against a database in this environment.
 
 DECISIONS:
-Aligned with attached/owner-approved DATA_CONTRACT v1.2 §§4.12–4.14.
-Codex T-081 PR #16 lands the same contract text in-repo; no schema edits from Codex.
+REWORK fixes only; schema from ACCEPTED migration stands.
 
 TODO:
-1. Claude ACCEPTED → merge → apply → seed_demo + tests
-2. Unlock T-071 only after apply
+Claude re-check → ACCEPTED → merge → apply migration → seed_demo → t070_dictionaries.sql
+T-071 blocked until T-070 merged, applied, verified.
 
-FILES: listed under CHANGED.
+FILES:
+- supabase/tests/t070_dictionaries.sql
+- supabase/seed_demo.sql
+- docs/T-070_HANDOFF.md
+(migration not modified)

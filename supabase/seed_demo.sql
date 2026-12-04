@@ -1,7 +1,8 @@
 -- T-024 / T-069 / T-070 synthetic demo data
 -- ONLY fictional names («Учень NN»). Idempotent for pure-demo journals.
 -- Requires: migrations, starter seed, profiles.role = 'owner'.
--- Topics prefixed «[ДЕМО]». Aborts if journal already has non-demo lessons.
+-- Topics/terms/calendar names prefixed «[ДЕМО]».
+-- Never overwrites non-demo dictionary rows.
 
 do $$
 declare
@@ -17,6 +18,9 @@ declare
   v_mark_helps uuid;
   v_aid uuid;
   v_term uuid;
+  v_term_name text;
+  v_day date;
+  v_day_name text;
   d date;
   i int;
   student_rec record;
@@ -44,23 +48,27 @@ begin
   select id into v_mark_helps from public.behavior_marks where code = 'helps';
 
   -- ------------------------------------------------------------------
-  -- T-070: demo term (number=1), 7 bell slots, sample non-working days
+  -- T-070: demo term — only if missing or already named [ДЕМО]…
   -- ------------------------------------------------------------------
-  select id into v_term from public.terms
-  where school_year = 2026 and number = 1 limit 1;
+  select id, name into v_term, v_term_name
+  from public.terms
+  where school_year = 2026 and number = 1
+  limit 1;
+
+  if v_term is not null and (v_term_name is null or v_term_name not like '[ДЕМО]%') then
+    raise exception
+      'seed_demo: term 2026/1 already exists as non-demo (%). Refusing to overwrite. Use another year/number or rename.',
+      v_term_name;
+  end if;
 
   if v_term is null then
     insert into public.terms (school_year, number, name, starts_on, ends_on)
     values (2026, 1, '[ДЕМО] I семестр', date '2026-09-01', date '2026-12-24')
     returning id into v_term;
-  else
-    update public.terms
-    set name = '[ДЕМО] I семестр',
-        starts_on = date '2026-09-01',
-        ends_on = date '2026-12-24'
-    where id = v_term;
   end if;
+  -- existing [ДЕМО] term: leave dates as-is (idempotent, no forced overwrite of real calendar)
 
+  -- Bells only for this demo term (unique term+slot); safe upsert on demo term only
   insert into public.bell_slots (term_id, slot_number, starts_at, ends_at)
   values
     (v_term, 1, time '08:30', time '09:15'),
@@ -74,14 +82,51 @@ begin
     set starts_at = excluded.starts_at,
         ends_at = excluded.ends_at;
 
-  insert into public.calendar_days (day, kind, name)
-  values
-    (date '2026-10-14', 'holiday', '[ДЕМО] День захисників'),
-    (date '2026-12-25', 'holiday', '[ДЕМО] Різдво'),
-    (date '2026-11-03', 'break', '[ДЕМО] Осінні канікули (зразок)')
-  on conflict (day) do update
-    set kind = excluded.kind,
-        name = excluded.name;
+  -- Calendar days: abort if date exists without [ДЕМО] name; else insert or skip
+  foreach v_day, v_day_name in array array[
+    (date '2026-10-01', '[ДЕМО] День захисників'),
+    (date '2026-12-25', '[ДЕМО] Різдво'),
+    (date '2026-11-03', '[ДЕМО] Осінні канікули (зразок)')
+  ]
+  loop
+    null; -- placeholder; use explicit checks below
+  end loop;
+
+  -- 2026-10-01 holiday
+  if exists (
+    select 1 from public.calendar_days c
+    where c.day = date '2026-10-01'
+      and (c.name is null or c.name not like '[ДЕМО]%')
+  ) then
+    raise exception 'seed_demo: calendar_days 2026-10-01 is non-demo. Refusing to overwrite.';
+  elsif not exists (select 1 from public.calendar_days where day = date '2026-10-01') then
+    insert into public.calendar_days (day, kind, name)
+    values (date '2026-10-01', 'holiday', '[ДЕМО] День захисників');
+  end if;
+
+  -- 2026-12-25 holiday
+  if exists (
+    select 1 from public.calendar_days c
+    where c.day = date '2026-12-25'
+      and (c.name is null or c.name not like '[ДЕМО]%')
+  ) then
+    raise exception 'seed_demo: calendar_days 2026-12-25 is non-demo. Refusing to overwrite.';
+  elsif not exists (select 1 from public.calendar_days where day = date '2026-12-25') then
+    insert into public.calendar_days (day, kind, name)
+    values (date '2026-12-25', 'holiday', '[ДЕМО] Різдво');
+  end if;
+
+  -- 2026-11-03 break
+  if exists (
+    select 1 from public.calendar_days c
+    where c.day = date '2026-11-03'
+      and (c.name is null or c.name not like '[ДЕМО]%')
+  ) then
+    raise exception 'seed_demo: calendar_days 2026-11-03 is non-demo. Refusing to overwrite.';
+  elsif not exists (select 1 from public.calendar_days where day = date '2026-11-03') then
+    insert into public.calendar_days (day, kind, name)
+    values (date '2026-11-03', 'break', '[ДЕМО] Осінні канікули (зразок)');
+  end if;
 
   -- ------------------------------------------------------------------
   -- Journal + demo lessons (existing T-024/T-069)
@@ -221,7 +266,7 @@ begin
         end if;
         select id into v_aid from public.assessments
         where lesson_id = v_lesson and student_id = v_student and kind = 'board' limit 1;
-        if v_aid is not null and to_regprocedure('public.set_journal_mark(uuid)') is not null then
+        if v_aid is not null then
           perform public.set_journal_mark(v_aid);
         end if;
       end if;
@@ -234,9 +279,7 @@ begin
           insert into public.assessments (lesson_id, student_id, value, kind)
           values (v_lesson, v_student, 8, 'independent');
         end if;
-        if to_regprocedure('public.clear_journal_mark(uuid,uuid)') is not null then
-          perform public.clear_journal_mark(v_lesson, v_student);
-        end if;
+        perform public.clear_journal_mark(v_lesson, v_student);
       end if;
 
       if student_rec.rn = 6 and i = 1 then
@@ -249,7 +292,7 @@ begin
         end if;
         select id into v_aid from public.assessments
         where lesson_id = v_lesson and student_id = v_student and kind = 'control' limit 1;
-        if v_aid is not null and to_regprocedure('public.set_journal_mark(uuid)') is not null then
+        if v_aid is not null then
           perform public.set_journal_mark(v_aid);
         end if;
       end if;
