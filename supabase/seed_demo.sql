@@ -19,8 +19,6 @@ declare
   v_aid uuid;
   v_term uuid;
   v_term_name text;
-  v_day date;
-  v_day_name text;
   d date;
   i int;
   student_rec record;
@@ -66,9 +64,7 @@ begin
     values (2026, 1, '[ДЕМО] I семестр', date '2026-09-01', date '2026-12-24')
     returning id into v_term;
   end if;
-  -- existing [ДЕМО] term: leave dates as-is (idempotent, no forced overwrite of real calendar)
 
-  -- Bells only for this demo term (unique term+slot); safe upsert on demo term only
   insert into public.bell_slots (term_id, slot_number, starts_at, ends_at)
   values
     (v_term, 1, time '08:30', time '09:15'),
@@ -82,17 +78,7 @@ begin
     set starts_at = excluded.starts_at,
         ends_at = excluded.ends_at;
 
-  -- Calendar days: abort if date exists without [ДЕМО] name; else insert or skip
-  foreach v_day, v_day_name in array array[
-    (date '2026-10-01', '[ДЕМО] День захисників'),
-    (date '2026-12-25', '[ДЕМО] Різдво'),
-    (date '2026-11-03', '[ДЕМО] Осінні канікули (зразок)')
-  ]
-  loop
-    null; -- placeholder; use explicit checks below
-  end loop;
-
-  -- 2026-10-01 holiday
+  -- Calendar: abort if date exists without [ДЕМО] name; never ON CONFLICT DO UPDATE on non-demo
   if exists (
     select 1 from public.calendar_days c
     where c.day = date '2026-10-01'
@@ -104,7 +90,6 @@ begin
     values (date '2026-10-01', 'holiday', '[ДЕМО] День захисників');
   end if;
 
-  -- 2026-12-25 holiday
   if exists (
     select 1 from public.calendar_days c
     where c.day = date '2026-12-25'
@@ -116,7 +101,6 @@ begin
     values (date '2026-12-25', 'holiday', '[ДЕМО] Різдво');
   end if;
 
-  -- 2026-11-03 break
   if exists (
     select 1 from public.calendar_days c
     where c.day = date '2026-11-03'
@@ -129,7 +113,7 @@ begin
   end if;
 
   -- ------------------------------------------------------------------
-  -- Journal + demo lessons (existing T-024/T-069)
+  -- Journal + demo lessons
   -- ------------------------------------------------------------------
   select id into v_journal from public.journals
   where class_id = v_class and subject_id = v_subject and teacher_id = v_owner limit 1;
