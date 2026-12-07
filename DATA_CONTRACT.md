@@ -13,7 +13,7 @@
 3. Розділ 9: оновлено стан готовності.
 4. Новий розділ 12: журнал перенесення на новий проєкт, пропущені міграції, відкриті уточнення.
 5. Правил даних, прав доступу й обчислень (розділи 1–3, 5–8, 10, 11) не змінено.
-6. Розділи 9 і 12.2 узгоджено з журналом перенесення (`MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): кроки S0–S9 виконано, додано виправлення T-023C.
+6. Розділи 9 і 12.2 узгоджено з журналом перенесення (`MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): кроки S0–S10 виконано, додано виправлення T-023C.
 
 ## Що змінилося у v1.2 (стисло)
 
@@ -334,11 +334,11 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 
 ## 9. Готовність
 
-Станом на 2026-12-06:
+Станом на 2026-12-07:
 
 - **Реалізовано й застосовано на новій базі** (`jhvlgjjpwtxpxmshdqza`): ядро схеми (v1.1), безпека T-023A, виключність board, види оцінок independent/control, `in_journal` із функціями `set_journal_mark` і `clear_journal_mark` (T-069), `ops.keepalive()`, довідники розкладу `terms`, `bell_slots`, `calendar_days` (T-070), виправлення T-023C (`20261206120000_revoke_private_fn_execute`).
 - **Ще не реалізовано:** зміни `lessons` (4.6), `schedule_entries`, `lesson_plan_items`, `day_overrides`, `bell_day_exceptions`, функції розкладу й `generate_lessons`, тригер захисту «відсутній без оцінок» (O-3). Міграції T-071–T-073 і T-078 виконує Grok послідовно, кожна приймається Claude до наступної.
-- **Перенесення на новий проєкт:** кроки S0–S9 виконано (розділ 12; журнал — `projects/school_journal/MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): власник у Auth із роллю `owner`, seed і демо-дані застосовано, тести `security.sql`, `in_journal.sql`, `t070_dictionaries.sql` пройдено. Лишилися S10–S12: секрети GitHub і keepalive workflow, заміна старого ref у документах, сигнал Grok.
+- **Перенесення на новий проєкт:** кроки S0–S10 виконано (розділ 12; журнал — `projects/school_journal/MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): власник у Auth із роллю `owner`, seed і демо-дані застосовано, тести `security.sql`, `in_journal.sql`, `t070_dictionaries.sql` пройдено, keepalive workflow працює (змінні репозиторію, запуски зі статусом HTTP 200). Лишилися S11–S12: заміна старого ref у документах, сигнал Grok.
 - Історія: v1.1 ACCEPTED 2026-11-21; v1.2 ACCEPTED власником 2026-11-29; v1.3 очікує підтвердження.
 
 ## 10. Правила розкладу, плану, нумерації та заміни
@@ -394,10 +394,11 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 | T-023C | `revoke_private_fn_execute` (20261206120000) | Grok; виправлення п. 11 у `security.sql`, застосовано 2026-12-06 |
 | S8 | `seed.sql`, `seed_demo.sql` | classes 1, students 10, subjects 2, behavior_marks 6, journals 1, lessons 5, lesson_records 50, assessments 8, terms 1, bell_slots 7, calendar_days 3 |
 | S9 | тести | `security.sql` 9/9 pass, `in_journal.sql` 6/6 PASS, `t070_dictionaries.sql` ALL PASSED |
+| S10 | keepalive workflow | Змінні репозиторію `SJ_SUPABASE_URL`, `SJ_SUPABASE_ANON_KEY`; запуски #12 (ручний) і #13: success, HTTP status: 200 (2026-12-07) |
 
 Пропущено як superseded (no-op `select 1;`, у файлах позначка «Do not apply»): `20261101230224_security_hardening.sql`, `20261117120000_keepalive.sql`. Рекомендація: прибрати ці файли з плану перенесення; у репозиторії їх залишено для чистоти історії git.
 
-Лишилося: S10 (секрети GitHub, keepalive workflow), S11 (заміна старого ref у документах обох репозиторіїв), S12 (сигнал Grok для T-071).
+Лишилося: S11 (заміна старого ref у документах обох репозиторіїв), S12 (сигнал Grok для T-071).
 
 Нюанс S7 (виконано): `handle_new_user` створює профіль із роллю `teacher`; роль `owner` призначено через SQL. Спосіб призначення потребує підтвердження власника (див. розділ 12.3, п. 2 і розділ 3).
 
