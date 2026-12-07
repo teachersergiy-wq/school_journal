@@ -52,7 +52,7 @@ begin
     v_fail := v_fail || format('owner write: %s; ', sqlerrm);
   end;
 
-  -- Exclusion (23P01): same teacher+weekday+slot, DIFFERENT classes (O-1 does not apply)
+  -- Exclusion (23P01): same teacher+weekday+slot, DIFFERENT classes
   v_ok := false;
   begin
     set local role authenticated;
@@ -199,6 +199,31 @@ begin
     end if;
   exception when others then
     v_fail := v_fail || format('get_day_schedule: %s; ', sqlerrm);
+  end;
+
+  -- Slot without bell (demo term has slots 1–7): entry in slot 8 must not appear
+  begin
+    set local role authenticated;
+    perform set_config(
+      'request.jwt.claims',
+      json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+    insert into public.schedule_entries (
+      teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
+    ) values (
+      v_teacher, v_journal, 2, 8, 'T-071-no-bell', date '2026-09-01', date '2026-12-24'
+    ) returning id into v_id;
+    select count(*) into v_n
+    from public.get_day_schedule(date '2026-09-08')
+    where slot_number = 8;
+    if v_n <> 0 then
+      v_fail := v_fail || format('no-bell slot returned %s rows; ', v_n);
+    else
+      raise notice 'PASS slot without bell hidden';
+    end if;
+    delete from public.schedule_entries where id = v_id;
+  exception when others then
+    v_fail := v_fail || format('no-bell: %s; ', sqlerrm);
+    delete from public.schedule_entries where room = 'T-071-no-bell';
   end;
 
   begin
