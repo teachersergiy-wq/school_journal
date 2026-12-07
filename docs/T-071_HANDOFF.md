@@ -1,26 +1,17 @@
-# T-071 Handoff — schedule_entries and day/week resolvers
+# T-071 Handoff — schedule_entries (REWORK)
 
 PROJECT: school_journal
 
-CHANGED:
-- `supabase/migrations/20261208090000_schedule_entries.sql`
-  - table `schedule_entries` (§4.15)
-  - GiST exclusion: no overlap for (teacher_id, weekday, slot_number, validity)
-  - triggers: teacher_id = journals.teacher_id; O-1 class+weekday+slot uniqueness
-  - RLS: own rows or owner
-  - `get_day_schedule(date)`, `get_week_schedule(date)` (security invoker; no day_overrides yet)
-- `supabase/tests/t071_schedule.sql`
-- `docs/T-071_HANDOFF.md`
+CHANGED (REWORK on Claude review):
+- `get_day_schedule`: requires a term covering the date; **0 rows** outside term (no NULL times); inner join bells
+- `enforce_schedule_class_slot_unique`: **SECURITY DEFINER** + `search_path=''` (cross-teacher O-1)
+- single `create extension if not exists btree_gist` (errors not swallowed)
+- `t071_schedule.sql`: O-1 two journals; times; week; off-day; outside term; non-owner 0 rows; teacher-mismatch exact message
 
-VERIFIED:
-Static only. **Not applied** to live `jhvlgjjpwtxpxmshdqza` by Grok.
+VERIFIED: static only; not applied to live by Grok.
 
-DECISIONS:
-- day_overrides / bell exceptions deferred to T-078; resolvers use permanent schedule + calendar_days + term bells.
-- O-1 enforced by trigger (no extra class_id column).
-- btree_gist required for exclusion constraint.
+OWNER DECISIONS OPEN (from Claude):
+- (a) O-1 forbids two subjects same class same slot (subgroups?) — confirm
+- (b) should get_day_schedule filter by auth.uid() for owner?
 
-TODO:
-Claude review → ACCEPTED → merge → apply → seed schedule rows if desired → t071_schedule.sql → then T-072.
-
-FILES: listed under CHANGED.
+TODO: Claude re-check → ACCEPTED → merge → apply on jhvlgjjpwtxpxmshdqza.

@@ -2,15 +2,7 @@
 -- DATA_CONTRACT v1.2/v1.3 §4.15, §6.7–8, §10.1 (without day_overrides — T-078).
 -- Do not apply until Claude ACCEPTED + merge.
 
-create extension if not exists btree_gist with schema extensions;
--- Prefer public schema if extensions schema unavailable
-do $$
-begin
-  create extension if not exists btree_gist;
-exception
-  when others then
-    null;
-end $$;
+create extension if not exists btree_gist;
 
 -- ---------------------------------------------------------------------------
 -- 4.15 schedule_entries
@@ -34,7 +26,6 @@ create table if not exists public.schedule_entries (
 comment on table public.schedule_entries is
   'Permanent weekly schedule with validity dates (v1.2 §4.15).';
 
--- Non-overlapping validity for same teacher + weekday + slot
 alter table public.schedule_entries drop constraint if exists schedule_entries_no_overlap;
 alter table public.schedule_entries
   add constraint schedule_entries_no_overlap
@@ -54,7 +45,6 @@ create trigger schedule_entries_updated_at
   before update on public.schedule_entries
   for each row execute function public.set_updated_at();
 
--- teacher_id must match journals.teacher_id
 create or replace function public.enforce_schedule_teacher_match()
 returns trigger
 language plpgsql
@@ -82,11 +72,11 @@ create trigger schedule_entries_teacher_match
 
 revoke all on function public.enforce_schedule_teacher_match() from public, anon, authenticated;
 
--- O-1: one class cannot have two subjects in the same weekday+slot overlapping validity
+-- O-1: SECURITY DEFINER so RLS does not hide other teachers' rows
 create or replace function public.enforce_schedule_class_slot_unique()
 returns trigger
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
@@ -126,7 +116,6 @@ create trigger schedule_entries_class_slot
 
 revoke all on function public.enforce_schedule_class_slot_unique() from public, anon, authenticated;
 
--- RLS
 alter table public.schedule_entries enable row level security;
 
 revoke all on table public.schedule_entries from public, anon;
@@ -168,10 +157,7 @@ create policy schedule_entries_delete on public.schedule_entries
     or (select private.is_owner())
   );
 
--- ---------------------------------------------------------------------------
--- get_day_schedule(p_day)
--- Effective schedule without day_overrides (T-078 later).
--- ---------------------------------------------------------------------------
+-- No rows when date is outside any term or is a calendar off-day.
 create or replace function public.get_day_schedule(p_day date)
 returns table (
   slot_number smallint,
@@ -200,8 +186,8 @@ as $$
   ),
   term_for_day as (
     select t.id as term_id
-    from public.terms t, day_info di
-    where di.d between t.starts_on and t.ends_on
+    from public.terms t
+    join day_info di on di.d between t.starts_on and t.ends_on
     order by t.starts_on
     limit 1
   ),
@@ -224,15 +210,16 @@ as $$
     se.teacher_id,
     se.room
   from day_info di
-  cross join public.schedule_entries se
+  join term_for_day td on true
+  join public.schedule_entries se
+    on se.weekday = di.wd
+   and se.valid_from <= di.d
+   and (se.valid_to is null or se.valid_to >= di.d)
   join public.journals j on j.id = se.journal_id
   join public.classes c on c.id = j.class_id
   join public.subjects s on s.id = j.subject_id
-  left join bells b on b.slot_number = se.slot_number
+  join bells b on b.slot_number = se.slot_number
   where not di.is_off
-    and se.weekday = di.wd
-    and se.valid_from <= di.d
-    and (se.valid_to is null or se.valid_to >= di.d)
   order by se.slot_number;
 $$;
 
@@ -240,11 +227,8 @@ revoke all on function public.get_day_schedule(date) from public, anon;
 grant execute on function public.get_day_schedule(date) to authenticated;
 
 comment on function public.get_day_schedule(date) is
-  'Effective teacher day schedule for a date (calendar_days empty; no day_overrides yet).';
+  'Day schedule: requires a term covering the date; empty on calendar_days; no day_overrides yet.';
 
--- ---------------------------------------------------------------------------
--- get_week_schedule(p_week_start) — week_start should be Monday (ISO)
--- ---------------------------------------------------------------------------
 create or replace function public.get_week_schedule(p_week_start date)
 returns table (
   day date,
@@ -267,7 +251,7 @@ security invoker
 set search_path = ''
 as $$
   select
-    gs.day,
+    gs.day::date,
     d.slot_number,
     d.starts_at,
     d.ends_at,
