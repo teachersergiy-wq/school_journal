@@ -86,6 +86,12 @@ begin
     raise exception 'schedule_entries: journal % not found', new.journal_id;
   end if;
 
+  -- Serialize concurrent inserts for the same class+weekday+slot so two
+  -- transactions cannot both pass the count-check before either commits.
+  perform pg_advisory_xact_lock(
+    hashtextextended(v_class::text || ':' || new.weekday::text || ':' || new.slot_number::text, 0)
+  );
+
   select count(*) into v_conflict
   from public.schedule_entries se
   join public.journals j on j.id = se.journal_id
@@ -249,7 +255,7 @@ security invoker
 set search_path = ''
 as $$
   select
-    gs.day::date,
+    (p_week_start + gs.i)::date as day,
     d.slot_number,
     d.starts_at,
     d.ends_at,
@@ -262,13 +268,13 @@ as $$
     d.subject_name,
     d.teacher_id,
     d.room
-  from generate_series(p_week_start, p_week_start + 6, interval '1 day') as gs(day)
-  cross join lateral public.get_day_schedule(gs.day::date) d
-  order by gs.day, d.slot_number;
+  from generate_series(0, 6) as gs(i)
+  cross join lateral public.get_day_schedule((p_week_start + gs.i)::date) d
+  order by 1, d.slot_number;
 $$;
 
 revoke all on function public.get_week_schedule(date) from public, anon;
 grant execute on function public.get_week_schedule(date) to authenticated;
 
 comment on function public.get_week_schedule(date) is
-  'Seven days starting at p_week_start (prefer ISO Monday).';
+  'Seven calendar days from p_week_start (prefer ISO Monday); date arithmetic only.';

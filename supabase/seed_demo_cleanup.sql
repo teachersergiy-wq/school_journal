@@ -1,5 +1,6 @@
--- Demo cleanup: remove ONLY demo lessons, schedule, and [ДЕМО] dictionary rows.
--- Journal deleted only if no lessons remain. Students/class kept.
+-- Demo cleanup: remove ONLY [ДЕМО]-marked rows.
+-- Schedule: delete solely where room like '[ДЕМО]%'.
+-- Journal deleted only if no lessons remain. Real schedule rows are never date-wiped.
 
 do $$
 declare
@@ -16,12 +17,7 @@ begin
 
   if to_regclass('public.schedule_entries') is not null then
     delete from public.schedule_entries
-    where room like '[ДЕМО]%'
-       or (valid_from = date '2026-09-01' and valid_to = date '2026-12-24'
-           and journal_id in (
-             select id from public.journals j
-             where j.class_id = v_class and j.subject_id = v_subject
-           ));
+    where room like '[ДЕМО]%';
   end if;
 
   delete from public.calendar_days where name like '[ДЕМО]%';
@@ -42,10 +38,6 @@ begin
   if v_journal is null then
     raise notice 'seed_demo cleanup: journal not found';
     return;
-  end if;
-
-  if to_regclass('public.schedule_entries') is not null then
-    delete from public.schedule_entries where journal_id = v_journal;
   end if;
 
   delete from public.assessments
@@ -79,9 +71,10 @@ begin
 
   select count(*) into v_left from public.lessons where journal_id = v_journal;
   if v_left = 0 then
+    -- remaining schedule for this journal cascades via FK if any
     delete from public.journals where id = v_journal;
-    raise notice 'seed_demo cleanup OK: demo schedule + lessons + term removed; empty journal deleted';
+    raise notice 'seed_demo cleanup OK: demo rows removed; empty journal deleted';
   else
-    raise notice 'seed_demo cleanup OK: demo data removed; journal kept (% non-demo lessons)', v_left;
+    raise notice 'seed_demo cleanup OK: demo rows removed; journal kept (% non-demo lessons)', v_left;
   end if;
 end $$;

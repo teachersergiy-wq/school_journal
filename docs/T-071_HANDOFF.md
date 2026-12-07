@@ -1,17 +1,19 @@
-# T-071 Handoff (REWORK2)
+# T-071 Handoff (REWORK3)
 
 PROJECT: school_journal
 
 CHANGED:
-- `btree_gist` via `create extension if not exists btree_gist with schema extensions`
-- exclusion test uses second class (23P01 before O-1)
-- O-1 DEFINER retained; tests clean helper journals/subjects
-- demo schedule Tue slot 3 in `seed_demo.sql`; cleanup removes it
-- `get_week_schedule` asserts >=1 row
-- entries without bell omitted intentionally (times always set)
+1. `seed_demo_cleanup.sql` — schedule delete **only** `room like '[ДЕМО]%'`; no date-range wipe; no `delete … where journal_id = v_journal`
+2. `t071_schedule.sql` — documents hide-when-no-bell: temp entry slot 8, assert 0 rows from `get_day_schedule`, delete entry
+3. O-1: `pg_advisory_xact_lock(hashtextextended(class:weekday:slot))` before conflict count
+4. `get_week_schedule`: `generate_series(0,6)` + `p_week_start + i` (no timestamptz interval)
 
-VERIFIED: static only; not applied by Grok.
+VERIFIED:
+- Migration / seed / tests on `jhvlgjjpwtxpxmshdqza`: **NOT RUN** (Grok has no Supabase SQL access)
+- security.sql §11: **NOT RUN**
+- Static review of SQL only
 
-OWNER OPEN: O-1 vs subgroups; owner sees all teachers via RLS.
+DECISIONS (pending owner):
+(a) O-1 vs subgroups (b) owner sees all teachers (c) no-bell: hide (current) vs empty time
 
-TODO: Claude ACCEPTED → merge → apply → seed_demo → t071_schedule.sql
+TODO: Claude ACCEPTED → merge → apply → seed → tests (Claude)
