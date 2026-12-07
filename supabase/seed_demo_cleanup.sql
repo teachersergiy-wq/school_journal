@@ -1,4 +1,4 @@
--- Demo cleanup: remove ONLY demo lessons and demo dictionary rows marked [ДЕМО].
+-- Demo cleanup: remove ONLY demo lessons, schedule, and [ДЕМО] dictionary rows.
 -- Journal deleted only if no lessons remain. Students/class kept.
 
 do $$
@@ -14,20 +14,25 @@ begin
   where grade = 8 and letter = 'А' and school_year = 2026 limit 1;
   select id into v_subject from public.subjects where name = 'Алгебра' limit 1;
 
-  -- T-070 demo calendar / term
-  delete from public.calendar_days
-  where name like '[ДЕМО]%';
+  if to_regclass('public.schedule_entries') is not null then
+    delete from public.schedule_entries
+    where room like '[ДЕМО]%'
+       or (valid_from = date '2026-09-01' and valid_to = date '2026-12-24'
+           and journal_id in (
+             select id from public.journals j
+             where j.class_id = v_class and j.subject_id = v_subject
+           ));
+  end if;
+
+  delete from public.calendar_days where name like '[ДЕМО]%';
 
   delete from public.bell_slots
-  where term_id in (
-    select id from public.terms where name like '[ДЕМО]%'
-  );
+  where term_id in (select id from public.terms where name like '[ДЕМО]%');
 
-  delete from public.terms
-  where name like '[ДЕМО]%';
+  delete from public.terms where name like '[ДЕМО]%';
 
   if v_owner is null or v_class is null or v_subject is null then
-    raise notice 'seed_demo cleanup: dictionaries cleaned; journal skipped (owner/class/subject missing)';
+    raise notice 'seed_demo cleanup: dictionaries cleaned; journal skipped';
     return;
   end if;
 
@@ -37,6 +42,10 @@ begin
   if v_journal is null then
     raise notice 'seed_demo cleanup: journal not found';
     return;
+  end if;
+
+  if to_regclass('public.schedule_entries') is not null then
+    delete from public.schedule_entries where journal_id = v_journal;
   end if;
 
   delete from public.assessments
@@ -71,8 +80,8 @@ begin
   select count(*) into v_left from public.lessons where journal_id = v_journal;
   if v_left = 0 then
     delete from public.journals where id = v_journal;
-    raise notice 'seed_demo cleanup OK: demo lessons + term removed; empty journal deleted';
+    raise notice 'seed_demo cleanup OK: demo schedule + lessons + term removed; empty journal deleted';
   else
-    raise notice 'seed_demo cleanup OK: demo lessons + term removed; journal kept (% non-demo lessons)', v_left;
+    raise notice 'seed_demo cleanup OK: demo data removed; journal kept (% non-demo lessons)', v_left;
   end if;
 end $$;

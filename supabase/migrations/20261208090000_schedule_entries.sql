@@ -2,11 +2,10 @@
 -- DATA_CONTRACT v1.2/v1.3 §4.15, §6.7–8, §10.1 (without day_overrides — T-078).
 -- Do not apply until Claude ACCEPTED + merge.
 
-create extension if not exists btree_gist;
+-- Must live in extensions (not public): installing into public grants EXECUTE to PUBLIC
+-- and breaks security.sql §11 (anon only ops.keepalive).
+create extension if not exists btree_gist with schema extensions;
 
--- ---------------------------------------------------------------------------
--- 4.15 schedule_entries
--- ---------------------------------------------------------------------------
 create table if not exists public.schedule_entries (
   id uuid primary key default gen_random_uuid(),
   teacher_id uuid not null references public.profiles (id),
@@ -72,7 +71,6 @@ create trigger schedule_entries_teacher_match
 
 revoke all on function public.enforce_schedule_teacher_match() from public, anon, authenticated;
 
--- O-1: SECURITY DEFINER so RLS does not hide other teachers' rows
 create or replace function public.enforce_schedule_class_slot_unique()
 returns trigger
 language plpgsql
@@ -157,7 +155,7 @@ create policy schedule_entries_delete on public.schedule_entries
     or (select private.is_owner())
   );
 
--- No rows when date is outside any term or is a calendar off-day.
+-- Entries without a matching bell_slots row are omitted (times always present).
 create or replace function public.get_day_schedule(p_day date)
 returns table (
   slot_number smallint,
@@ -227,7 +225,7 @@ revoke all on function public.get_day_schedule(date) from public, anon;
 grant execute on function public.get_day_schedule(date) to authenticated;
 
 comment on function public.get_day_schedule(date) is
-  'Day schedule: requires a term covering the date; empty on calendar_days; no day_overrides yet.';
+  'Day schedule: requires term + bell for slot; empty on calendar_days / outside term; no day_overrides yet.';
 
 create or replace function public.get_week_schedule(p_week_start date)
 returns table (

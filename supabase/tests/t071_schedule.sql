@@ -1,5 +1,4 @@
--- T-071 tests — after migration + seed_demo (journal, term, bells).
--- Failures collected and raised at end.
+-- T-071 tests — after migration + seed_demo. Leaves no permanent helper rows.
 
 do $$
 declare
@@ -8,7 +7,10 @@ declare
   v_journal uuid;
   v_class uuid;
   v_subj_other uuid;
+  v_subj_created boolean := false;
   v_journal2 uuid;
+  v_class2 uuid;
+  v_journal_other_class uuid;
   v_fail text := '';
   v_id uuid;
   v_n int;
@@ -25,24 +27,10 @@ begin
   select j.id, j.class_id into v_journal, v_class
   from public.journals j where j.teacher_id = v_teacher limit 1;
   if v_journal is null then
-    raise exception 'T-071 test: no journal for owner';
+    raise exception 'T-071 test: no journal for owner (run seed_demo)';
   end if;
 
-  select id into v_subj_other from public.subjects where name is distinct from 'Алгебра' limit 1;
-  if v_subj_other is null then
-    insert into public.subjects (name) values ('[ДЕМО] Геометрія T-071')
-    returning id into v_subj_other;
-  end if;
-
-  select id into v_journal2 from public.journals
-  where class_id = v_class and subject_id = v_subj_other and teacher_id = v_teacher limit 1;
-  if v_journal2 is null then
-    insert into public.journals (class_id, subject_id, teacher_id)
-    values (v_class, v_subj_other, v_teacher)
-    returning id into v_journal2;
-  end if;
-
-  -- Owner write
+  -- Owner write / delete ephemeral row
   begin
     set local role authenticated;
     perform set_config(
@@ -51,7 +39,7 @@ begin
     insert into public.schedule_entries (
       teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
     ) values (
-      v_teacher, v_journal, 2, 9, 'T-071', date '2090-01-01', date '2090-06-30'
+      v_teacher, v_journal, 2, 9, 'T-071-tmp', date '2090-01-01', date '2090-06-30'
     ) returning id into v_id;
     select count(*) into v_n from public.schedule_entries where id = v_id;
     if v_n <> 1 then
@@ -64,45 +52,76 @@ begin
     v_fail := v_fail || format('owner write: %s; ', sqlerrm);
   end;
 
-  -- Overlap same teacher/slot
+  -- Exclusion (23P01): same teacher+weekday+slot, DIFFERENT classes (O-1 does not apply)
   v_ok := false;
   begin
     set local role authenticated;
     perform set_config(
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+
+    insert into public.classes (grade, letter, school_year)
+    values (9, 'Т', 2091)
+    returning id into v_class2;
+
+    select id into v_subj_other from public.subjects where name = 'Алгебра' limit 1;
+    insert into public.journals (class_id, subject_id, teacher_id)
+    values (v_class2, v_subj_other, v_teacher)
+    returning id into v_journal_other_class;
+
     insert into public.schedule_entries (
       teacher_id, journal_id, weekday, slot_number, valid_from, valid_to
     ) values (v_teacher, v_journal, 3, 8, date '2091-01-01', date '2091-06-30');
+
     begin
       insert into public.schedule_entries (
         teacher_id, journal_id, weekday, slot_number, valid_from, valid_to
-      ) values (v_teacher, v_journal, 3, 8, date '2091-06-01', date '2091-12-31');
-      v_fail := v_fail || 'overlap insert succeeded; ';
+      ) values (v_teacher, v_journal_other_class, 3, 8, date '2091-06-01', date '2091-12-31');
+      v_fail := v_fail || 'exclusion insert succeeded; ';
     exception
       when sqlstate '23P01' then
         v_ok := true;
-        raise notice 'PASS teacher slot overlap (23P01)';
+        raise notice 'PASS teacher slot exclusion (23P01)';
       when others then
-        v_fail := v_fail || format('overlap unexpected %s %s; ', sqlstate, sqlerrm);
+        v_fail := v_fail || format('exclusion unexpected %s %s; ', sqlstate, sqlerrm);
     end;
-    delete from public.schedule_entries
-    where teacher_id = v_teacher and weekday = 3 and slot_number = 8
-      and valid_from >= date '2091-01-01';
-  exception when others then
-    v_fail := v_fail || format('overlap outer: %s; ', sqlerrm);
-  end;
 
-  -- O-1 across two journals of one class
+    delete from public.schedule_entries where weekday = 3 and slot_number = 8
+      and valid_from >= date '2091-01-01';
+    delete from public.journals where id = v_journal_other_class;
+    delete from public.classes where id = v_class2;
+  exception when others then
+    v_fail := v_fail || format('exclusion outer: %s; ', sqlerrm);
+    delete from public.schedule_entries where weekday = 3 and slot_number = 8 and valid_from >= date '2091-01-01';
+    delete from public.journals where class_id in (select id from public.classes where grade = 9 and letter = 'Т' and school_year = 2091);
+    delete from public.classes where grade = 9 and letter = 'Т' and school_year = 2091;
+  end;
+  if not v_ok then
+    v_fail := v_fail || 'exclusion 23P01 not verified; ';
+  end if;
+
+  -- O-1 two journals same class
   v_ok := false;
   begin
     set local role authenticated;
     perform set_config(
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+
+    select id into v_subj_other from public.subjects where name = '[ДЕМО] T-071-tmp' limit 1;
+    if v_subj_other is null then
+      insert into public.subjects (name) values ('[ДЕМО] T-071-tmp') returning id into v_subj_other;
+      v_subj_created := true;
+    end if;
+
+    insert into public.journals (class_id, subject_id, teacher_id)
+    values (v_class, v_subj_other, v_teacher)
+    returning id into v_journal2;
+
     insert into public.schedule_entries (
       teacher_id, journal_id, weekday, slot_number, valid_from, valid_to
     ) values (v_teacher, v_journal, 5, 6, date '2093-01-01', date '2093-12-31');
+
     begin
       insert into public.schedule_entries (
         teacher_id, journal_id, weekday, slot_number, valid_from, valid_to
@@ -119,16 +138,25 @@ begin
       when others then
         v_fail := v_fail || format('O-1 unexpected %s %s; ', sqlstate, sqlerrm);
     end;
-    delete from public.schedule_entries
-    where weekday = 5 and slot_number = 6 and valid_from = date '2093-01-01';
+
+    delete from public.schedule_entries where weekday = 5 and slot_number = 6 and valid_from = date '2093-01-01';
+    delete from public.journals where id = v_journal2;
+    if v_subj_created then
+      delete from public.subjects where id = v_subj_other;
+    end if;
   exception when others then
     v_fail := v_fail || format('O-1 outer: %s; ', sqlerrm);
+    delete from public.schedule_entries where weekday = 5 and slot_number = 6 and valid_from = date '2093-01-01';
+    delete from public.journals where id = v_journal2;
+    if v_subj_created then
+      delete from public.subjects where name = '[ДЕМО] T-071-tmp';
+    end if;
   end;
   if not v_ok then
     v_fail := v_fail || 'O-1 cross-journal not verified; ';
   end if;
 
-  -- teacher mismatch: exact message
+  -- teacher mismatch exact message
   v_ok := false;
   begin
     set local role authenticated;
@@ -155,29 +183,6 @@ begin
     v_fail := v_fail || format('teacher mismatch outer: %s; ', sqlerrm);
   end;
 
-  -- ensure Tuesday slot 3 entry for 2026-09-08 (ISO weekday 2)
-  begin
-    set local role authenticated;
-    perform set_config(
-      'request.jwt.claims',
-      json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    if not exists (
-      select 1 from public.schedule_entries
-      where teacher_id = v_teacher and journal_id = v_journal
-        and weekday = 2 and slot_number = 3
-        and valid_from <= date '2026-09-08'
-        and (valid_to is null or valid_to >= date '2026-09-08')
-    ) then
-      insert into public.schedule_entries (
-        teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
-      ) values (
-        v_teacher, v_journal, 2, 3, '101', date '2026-09-01', date '2026-12-24'
-      );
-    end if;
-  exception when others then
-    v_fail := v_fail || format('ensure demo row: %s; ', sqlerrm);
-  end;
-
   begin
     set local role authenticated;
     perform set_config(
@@ -186,7 +191,7 @@ begin
     select count(*), min(starts_at) into v_n, v_starts
     from public.get_day_schedule(date '2026-09-08');
     if v_n < 1 then
-      v_fail := v_fail || 'get_day_schedule 2026-09-08 expected >=1 row; ';
+      v_fail := v_fail || 'get_day_schedule 2026-09-08 expected >=1 (run seed_demo); ';
     elsif v_starts is null then
       v_fail := v_fail || 'get_day_schedule times null; ';
     else
@@ -203,9 +208,9 @@ begin
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
     select count(*) into v_n from public.get_day_schedule(date '2026-11-03');
     if v_n <> 0 then
-      v_fail := v_fail || format('calendar off-day returned %s; ', v_n);
+      v_fail := v_fail || format('off-day returned %s; ', v_n);
     else
-      raise notice 'PASS calendar_days day off';
+      raise notice 'PASS calendar off-day';
     end if;
   exception when others then
     v_fail := v_fail || format('off-day: %s; ', sqlerrm);
@@ -232,7 +237,11 @@ begin
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
     select count(*) into v_n from public.get_week_schedule(date '2026-09-07');
-    raise notice 'PASS get_week_schedule rows=%', v_n;
+    if v_n < 1 then
+      v_fail := v_fail || 'get_week_schedule expected >=1; ';
+    else
+      raise notice 'PASS get_week_schedule rows=%', v_n;
+    end if;
   exception when others then
     v_fail := v_fail || format('get_week_schedule: %s; ', sqlerrm);
   end;
@@ -247,9 +256,9 @@ begin
       )::text, true);
     select count(*) into v_n from public.schedule_entries;
     if v_n <> 0 then
-      v_fail := v_fail || format('stranger saw %s schedule rows; ', v_n);
+      v_fail := v_fail || format('stranger saw %s rows; ', v_n);
     else
-      raise notice 'PASS non-owner 0 schedule rows';
+      raise notice 'PASS non-owner 0 rows';
     end if;
   exception when others then
     v_fail := v_fail || format('stranger: %s; ', sqlerrm);
