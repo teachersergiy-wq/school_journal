@@ -9,10 +9,11 @@
 ## Що змінилося у v1.3 (стисло)
 
 1. Розділ 0: живу базу перенесено на новий проєкт Supabase (старий недоступний). Оновлено ідентифікатор проєкту й регіон.
-2. Розділи 4.12–4.14 (`terms`, `bell_slots`, `calendar_days`): **реалізовано** міграцією T-070 і застосовано до нової бази (2026-12-06). Таблиці порожні.
+2. Розділи 4.12–4.14 (`terms`, `bell_slots`, `calendar_days`): **реалізовано** міграцією T-070 і застосовано до нової бази (2026-12-06). Спершу таблиці були порожні; після seed (S8) містять демо-дані.
 3. Розділ 9: оновлено стан готовності.
 4. Новий розділ 12: журнал перенесення на новий проєкт, пропущені міграції, відкриті уточнення.
 5. Правил даних, прав доступу й обчислень (розділи 1–3, 5–8, 10, 11) не змінено.
+6. Розділи 9 і 12.2 узгоджено з журналом перенесення (`MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): кроки S0–S10 виконано, додано виправлення T-023C.
 
 ## Що змінилося у v1.2 (стисло)
 
@@ -333,11 +334,11 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 
 ## 9. Готовність
 
-Станом на 2026-12-06:
+Станом на 2026-12-07:
 
-- **Реалізовано й застосовано на новій базі** (`jhvlgjjpwtxpxmshdqza`): ядро схеми (v1.1), безпека T-023A, виключність board, види оцінок independent/control, `in_journal` із функціями `set_journal_mark` і `clear_journal_mark` (T-069), `ops.keepalive()`, довідники розкладу `terms`, `bell_slots`, `calendar_days` (T-070).
+- **Реалізовано й застосовано на новій базі** (`jhvlgjjpwtxpxmshdqza`): ядро схеми (v1.1), безпека T-023A, виключність board, види оцінок independent/control, `in_journal` із функціями `set_journal_mark` і `clear_journal_mark` (T-069), `ops.keepalive()`, довідники розкладу `terms`, `bell_slots`, `calendar_days` (T-070), виправлення T-023C (`20261206120000_revoke_private_fn_execute`).
 - **Ще не реалізовано:** зміни `lessons` (4.6), `schedule_entries`, `lesson_plan_items`, `day_overrides`, `bell_day_exceptions`, функції розкладу й `generate_lessons`, тригер захисту «відсутній без оцінок» (O-3). Міграції T-071–T-073 і T-078 виконує Grok послідовно, кожна приймається Claude до наступної.
-- **Перенесення на новий проєкт:** кроки S0–S6 виконано (розділ 12). Лишилися S7–S12: користувач-власник, seed, тести, секрети GitHub і keepalive, заміна старого ref у документах, сигнал Grok.
+- **Перенесення на новий проєкт:** кроки S0–S10 виконано (розділ 12; журнал — `projects/school_journal/MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): власник у Auth із роллю `owner`, seed і демо-дані застосовано, тести `security.sql`, `in_journal.sql`, `t070_dictionaries.sql` пройдено, keepalive workflow працює (змінні репозиторію, запуски зі статусом HTTP 200). Лишилися S11–S12: заміна старого ref у документах, сигнал Grok.
 - Історія: v1.1 ACCEPTED 2026-11-21; v1.2 ACCEPTED власником 2026-11-29; v1.3 очікує підтвердження.
 
 ## 10. Правила розкладу, плану, нумерації та заміни
@@ -381,7 +382,7 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 ## 12. Перенесення на новий проєкт Supabase (нове у v1.3)
 
 ### 12.1 Причина і обсяг
-Доступ до попереднього проєкту втрачено. Важливих даних у ньому не було, тому відновлено лише схему (міграції з репозиторію) і демо-дані. Новий проєкт: ref `jhvlgjjpwtxpxmshdqza`, регіон eu-west-2, створено 2026-12-06. Покроковий план і журнал виконання ведуться в окремому файлі `MIGRATION_TO_NEW_SUPABASE.md`.
+Доступ до попереднього проєкту втрачено. Важливих даних у ньому не було, тому відновлено лише схему (міграції з репозиторію) і демо-дані. Новий проєкт: ref `jhvlgjjpwtxpxmshdqza`, регіон eu-west-2, створено 2026-12-06. Покроковий план і журнал виконання ведуться в окремому файлі `MIGRATION_TO_NEW_SUPABASE.md` (репозиторій AI_CONTEXT_HUB, `projects/school_journal/`).
 
 ### 12.2 Застосовані міграції (нова база, 2026-12-06)
 | Пакет | Міграція | Примітка |
@@ -390,12 +391,16 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 | M2 | `security_hardening` (20261101232000), `board_exclusivity` | RLS перевірено: `rowsecurity = true` для всіх 11 таблиць |
 | M3 | `assessment_kinds_independent_control`, `revoke_trigger_fn_execute`, `keepalive` (20261118000100), `assessment_in_journal` | `ops.keepalive()` перевірено, відповідь без помилки |
 | T-070 | `schedule_dictionaries` | `terms`, `bell_slots`, `calendar_days` створено, 0 рядків |
+| T-023C | `revoke_private_fn_execute` (20261206120000) | Grok; виправлення п. 11 у `security.sql`, застосовано 2026-12-06 |
+| S8 | `seed.sql`, `seed_demo.sql` | classes 1, students 10, subjects 2, behavior_marks 6, journals 1, lessons 5, lesson_records 50, assessments 8, terms 1, bell_slots 7, calendar_days 3 |
+| S9 | тести | `security.sql` 9/9 pass, `in_journal.sql` 6/6 PASS, `t070_dictionaries.sql` ALL PASSED |
+| S10 | keepalive workflow | Змінні репозиторію `SJ_SUPABASE_URL`, `SJ_SUPABASE_ANON_KEY`; запуски #12 (ручний) і #13: success, HTTP status: 200 (2026-12-07) |
 
 Пропущено як superseded (no-op `select 1;`, у файлах позначка «Do not apply»): `20261101230224_security_hardening.sql`, `20261117120000_keepalive.sql`. Рекомендація: прибрати ці файли з плану перенесення; у репозиторії їх залишено для чистоти історії git.
 
-Лишилося: S7 (власник у Auth і роль `owner`), S8 (seed), S9 (тести: `security.sql`, `in_journal.sql`, `t070_dictionaries.sql`), S10 (секрети GitHub, keepalive workflow), S11 (заміна старого ref у документах обох репозиторіїв), S12 (сигнал Grok для T-071).
+Лишилося: S11 (заміна старого ref у документах обох репозиторіїв), S12 (сигнал Grok для T-071).
 
-Відомий нюанс S7: `handle_new_user` створює профіль із роллю `teacher`; роль `owner` призначається лише через SQL. Потрібне рішення власника щодо способу призначення (див. розділ 3).
+Нюанс S7 (виконано): `handle_new_user` створює профіль із роллю `teacher`; роль `owner` призначено через SQL. Спосіб призначення потребує підтвердження власника (див. розділ 12.3, п. 2 і розділ 3).
 
 ### 12.3 Відкриті уточнення для власника
 1. **Видимість репозиторію `school_journal`:** розділ 0 цього контракту і хаб описують його як PUBLIC; у робочих нотатках зазначено «приватний». Від цього залежить, чи є URL і anon-ключ відкритими. Потрібно підтвердити фактичний стан.
