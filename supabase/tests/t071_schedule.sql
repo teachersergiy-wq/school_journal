@@ -7,7 +7,6 @@ declare
   v_teacher uuid;
   v_journal uuid;
   v_class uuid;
-  v_subj_alg uuid;
   v_subj_other uuid;
   v_journal2 uuid;
   v_fail text := '';
@@ -29,14 +28,12 @@ begin
     raise exception 'T-071 test: no journal for owner';
   end if;
 
-  select id into v_subj_alg from public.subjects where name = 'Алгебра' limit 1;
   select id into v_subj_other from public.subjects where name is distinct from 'Алгебра' limit 1;
   if v_subj_other is null then
     insert into public.subjects (name) values ('[ДЕМО] Геометрія T-071')
     returning id into v_subj_other;
   end if;
 
-  -- second journal same class different subject (owner)
   select id into v_journal2 from public.journals
   where class_id = v_class and subject_id = v_subj_other and teacher_id = v_teacher limit 1;
   if v_journal2 is null then
@@ -158,21 +155,27 @@ begin
     v_fail := v_fail || format('teacher mismatch outer: %s; ', sqlerrm);
   end;
 
-  -- get_day_schedule: content + times (demo week may already have entries)
+  -- ensure Tuesday slot 3 entry for 2026-09-08 (ISO weekday 2)
   begin
     set local role authenticated;
     perform set_config(
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    -- ensure one known entry: Tuesday 2026-09-08 is ISO weekday 2; use slot 3
-    insert into public.schedule_entries (
-      teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
-    ) values (
-      v_teacher, v_journal, 2, 3, '101', date '2026-09-01', date '2026-12-24'
-    )
-    on conflict do nothing;
-    -- if conflict from unique exclusion, update path not available; ignore
-    exception when others then null;
+    if not exists (
+      select 1 from public.schedule_entries
+      where teacher_id = v_teacher and journal_id = v_journal
+        and weekday = 2 and slot_number = 3
+        and valid_from <= date '2026-09-08'
+        and (valid_to is null or valid_to >= date '2026-09-08')
+    ) then
+      insert into public.schedule_entries (
+        teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
+      ) values (
+        v_teacher, v_journal, 2, 3, '101', date '2026-09-01', date '2026-12-24'
+      );
+    end if;
+  exception when others then
+    v_fail := v_fail || format('ensure demo row: %s; ', sqlerrm);
   end;
 
   begin
@@ -193,7 +196,6 @@ begin
     v_fail := v_fail || format('get_day_schedule: %s; ', sqlerrm);
   end;
 
-  -- calendar off-day
   begin
     set local role authenticated;
     perform set_config(
@@ -209,7 +211,6 @@ begin
     v_fail := v_fail || format('off-day: %s; ', sqlerrm);
   end;
 
-  -- date outside term → 0 rows (no null times)
   begin
     set local role authenticated;
     perform set_config(
@@ -225,7 +226,6 @@ begin
     v_fail := v_fail || format('outside term: %s; ', sqlerrm);
   end;
 
-  -- week schedule
   begin
     set local role authenticated;
     perform set_config(
@@ -237,7 +237,6 @@ begin
     v_fail := v_fail || format('get_week_schedule: %s; ', sqlerrm);
   end;
 
-  -- non-owner sees 0 schedule rows
   begin
     set local role authenticated;
     perform set_config(
@@ -256,7 +255,6 @@ begin
     v_fail := v_fail || format('stranger: %s; ', sqlerrm);
   end;
 
-  -- anon denied
   begin
     set local role anon;
     begin
