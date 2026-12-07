@@ -1,6 +1,6 @@
 # Next steps — after schema applied
 
-Project: `dtpyvyedcptdkdsowmco` (eu-central-1, Free)
+Project: `jhvlgjjpwtxpxmshdqza` (eu-west-2, Free)
 
 ## 1. Apply remaining migrations (SQL Editor)
 
