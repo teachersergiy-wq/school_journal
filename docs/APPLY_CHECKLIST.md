@@ -1,6 +1,6 @@
 # Apply checklist (after T-005)
 
-Project: `dtpyvyedcptdkdsowmco` (eu-central-1, Free, ACTIVE_HEALTHY)
+Project: `jhvlgjjpwtxpxmshdqza` (eu-west-2, Free)
 
 ## Already done
 - [x] Core schema migration applied (20261101190138)
