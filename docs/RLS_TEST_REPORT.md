@@ -1,5 +1,7 @@
 # RLS_TEST_REPORT — T-023B / post T-024
 
+> Історія: цей звіт про попередню базу `dtpyvyedcptdkdsowmco` (недоступна, не використовується). Поточна база: `jhvlgjjpwtxpxmshdqza`.
+
 PROJECT: school_journal  
 DB: `dtpyvyedcptdkdsowmco`  
 T-023A applied: **YES**  
