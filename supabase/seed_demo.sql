@@ -1,4 +1,4 @@
--- T-024 / T-069 / T-070 synthetic demo data
+-- T-024 / T-069 / T-070 / T-071 synthetic demo data
 -- ONLY fictional names («Учень NN»). Idempotent for pure-demo journals.
 -- Requires: migrations, starter seed, profiles.role = 'owner'.
 -- Topics/terms/calendar names prefixed «[ДЕМО]».
@@ -45,9 +45,6 @@ begin
   select id into v_mark_active from public.behavior_marks where code = 'active';
   select id into v_mark_helps from public.behavior_marks where code = 'helps';
 
-  -- ------------------------------------------------------------------
-  -- T-070: demo term — only if missing or already named [ДЕМО]…
-  -- ------------------------------------------------------------------
   select id, name into v_term, v_term_name
   from public.terms
   where school_year = 2026 and number = 1
@@ -55,7 +52,7 @@ begin
 
   if v_term is not null and (v_term_name is null or v_term_name not like '[ДЕМО]%') then
     raise exception
-      'seed_demo: term 2026/1 already exists as non-demo (%). Refusing to overwrite. Use another year/number or rename.',
+      'seed_demo: term 2026/1 already exists as non-demo (%). Refusing to overwrite.',
       v_term_name;
   end if;
 
@@ -78,7 +75,6 @@ begin
     set starts_at = excluded.starts_at,
         ends_at = excluded.ends_at;
 
-  -- Calendar: abort if date exists without [ДЕМО] name; never ON CONFLICT DO UPDATE on non-demo
   if exists (
     select 1 from public.calendar_days c
     where c.day = date '2026-10-01'
@@ -112,9 +108,6 @@ begin
     values (date '2026-11-03', 'break', '[ДЕМО] Осінні канікули (зразок)');
   end if;
 
-  -- ------------------------------------------------------------------
-  -- Journal + demo lessons
-  -- ------------------------------------------------------------------
   select id into v_journal from public.journals
   where class_id = v_class and subject_id = v_subject and teacher_id = v_owner limit 1;
 
@@ -122,6 +115,21 @@ begin
     insert into public.journals (class_id, subject_id, teacher_id)
     values (v_class, v_subject, v_owner)
     returning id into v_journal;
+  end if;
+
+  -- T-071: weekly schedule (Tue slot 3 → 2026-09-08)
+  if to_regclass('public.schedule_entries') is not null then
+    if not exists (
+      select 1 from public.schedule_entries
+      where journal_id = v_journal and weekday = 2 and slot_number = 3
+        and valid_from = date '2026-09-01' and valid_to = date '2026-12-24'
+    ) then
+      insert into public.schedule_entries (
+        teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
+      ) values (
+        v_owner, v_journal, 2, 3, '[ДЕМО] 101', date '2026-09-01', date '2026-12-24'
+      );
+    end if;
   end if;
 
   select count(*) into v_non_demo
@@ -284,5 +292,5 @@ begin
     end loop;
   end loop;
 
-  raise notice 'seed_demo OK: term %, journal %, demo lessons + bells', v_term, v_journal;
+  raise notice 'seed_demo OK: term %, journal %, schedule + lessons', v_term, v_journal;
 end $$;

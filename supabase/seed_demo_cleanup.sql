@@ -1,5 +1,6 @@
--- Demo cleanup: remove ONLY demo lessons and demo dictionary rows marked [ДЕМО].
--- Journal deleted only if no lessons remain. Students/class kept.
+-- Demo cleanup: remove ONLY [ДЕМО]-marked rows.
+-- Schedule: delete solely where room like '[ДЕМО]%'.
+-- Journal deleted only if no lessons remain. Real schedule rows are never date-wiped.
 
 do $$
 declare
@@ -14,20 +15,20 @@ begin
   where grade = 8 and letter = 'А' and school_year = 2026 limit 1;
   select id into v_subject from public.subjects where name = 'Алгебра' limit 1;
 
-  -- T-070 demo calendar / term
-  delete from public.calendar_days
-  where name like '[ДЕМО]%';
+  if to_regclass('public.schedule_entries') is not null then
+    delete from public.schedule_entries
+    where room like '[ДЕМО]%';
+  end if;
+
+  delete from public.calendar_days where name like '[ДЕМО]%';
 
   delete from public.bell_slots
-  where term_id in (
-    select id from public.terms where name like '[ДЕМО]%'
-  );
+  where term_id in (select id from public.terms where name like '[ДЕМО]%');
 
-  delete from public.terms
-  where name like '[ДЕМО]%';
+  delete from public.terms where name like '[ДЕМО]%';
 
   if v_owner is null or v_class is null or v_subject is null then
-    raise notice 'seed_demo cleanup: dictionaries cleaned; journal skipped (owner/class/subject missing)';
+    raise notice 'seed_demo cleanup: dictionaries cleaned; journal skipped';
     return;
   end if;
 
@@ -70,9 +71,10 @@ begin
 
   select count(*) into v_left from public.lessons where journal_id = v_journal;
   if v_left = 0 then
+    -- remaining schedule for this journal cascades via FK if any
     delete from public.journals where id = v_journal;
-    raise notice 'seed_demo cleanup OK: demo lessons + term removed; empty journal deleted';
+    raise notice 'seed_demo cleanup OK: demo rows removed; empty journal deleted';
   else
-    raise notice 'seed_demo cleanup OK: demo lessons + term removed; journal kept (% non-demo lessons)', v_left;
+    raise notice 'seed_demo cleanup OK: demo rows removed; journal kept (% non-demo lessons)', v_left;
   end if;
 end $$;
