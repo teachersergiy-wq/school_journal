@@ -345,7 +345,7 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 
 - **Реалізовано й застосовано на новій базі** (`jhvlgjjpwtxpxmshdqza`): ядро схеми (v1.1), безпека T-023A, виключність board, види оцінок independent/control, `in_journal` із функціями `set_journal_mark` і `clear_journal_mark` (T-069), `ops.keepalive()`, довідники розкладу `terms`, `bell_slots`, `calendar_days` (T-070), виправлення T-023C (`20261206120000_revoke_private_fn_execute`), `schedule_entries` з функціями `get_day_schedule` і `get_week_schedule` (T-071, застосовано 2026-12-08; тести `t071_schedule.sql` і перевірки безпеки пройдено).
 - **Ще не реалізовано:** зміни `lessons` (4.6), `lesson_plan_items`, `day_overrides`, `bell_day_exceptions`, функції `get_journal_sequence` і `generate_lessons`, розширення `get_day_schedule` полями статусу, виду, наскрізного номера й теми, тригер захисту «відсутній без оцінок» (O-3). Міграції T-072–T-073 і T-078 виконує Grok послідовно, кожна приймається Claude до наступної.
-- **Файл міграції T-071** (`20261208090000_schedule_entries.sql`) станом на 2026-12-08 лежить у гілці `grok/T-071` і ще не злитий у `main`; у базі її застосовано під іменем `schedule_entries`. Потрібно злити гілку, щоб репозиторій відповідав базі.
+- **Файл міграції T-071** (`20261208090000_schedule_entries.sql`) злито в `main` (PR #23, 2026-12-08); у базі її застосовано під іменем `schedule_entries`. Потрібно злити гілку, щоб репозиторій відповідав базі.
 - **Перенесення на новий проєкт: завершено** (розділ 12; журнал — `projects/school_journal/MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): кроки S0–S12 виконано. Власник у Auth із роллю `owner`, seed і демо-дані застосовано, тести `security.sql`, `in_journal.sql`, `t070_dictionaries.sql` пройдено, keepalive workflow працює (змінні репозиторію, запуски зі статусом HTTP 200), старий ref замінено в документах обох репозиторіїв (school_journal PR #22, AI_CONTEXT_HUB PR #19), сигнал Grok дано.
 - Історія: v1.1 ACCEPTED 2026-11-21; v1.2 ACCEPTED власником 2026-11-29; v1.3 очікує підтвердження.
 
@@ -404,7 +404,7 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 | S9 | тести | `security.sql` 9/9 pass, `in_journal.sql` 6/6 PASS, `t070_dictionaries.sql` ALL PASSED |
 | S10 | keepalive workflow | Змінні репозиторію `SJ_SUPABASE_URL`, `SJ_SUPABASE_ANON_KEY`; запуски #12 (ручний) і #13: success, HTTP status: 200 (2026-12-07) |
 | S11 | заміна старого ref у документах | school_journal PR #22 і AI_CONTEXT_HUB PR #19 злито (2026-12-07); історичні звіти навмисно не змінено |
-| T-071 | `schedule_entries` (файл `20261208090000_schedule_entries.sql`, гілка `grok/T-071`) | Застосовано 2026-12-08 під іменем `schedule_entries`; `btree_gist` у схемі `extensions`; демо-запис вівторок, слот 3. Тест `t071_schedule.sql` без виключень, перевірки безпеки 13/13 pass |
+| T-071 | `schedule_entries` (файл `20261208090000_schedule_entries.sql`, PR #23) | Застосовано 2026-12-08 під іменем `schedule_entries`; `btree_gist` у схемі `extensions`; демо-запис вівторок, слот 3. Тест `t071_schedule.sql` без виключень, перевірки безпеки 13/13 pass |
 
 Пропущено як superseded (no-op `select 1;`, у файлах позначка «Do not apply»): `20261101230224_security_hardening.sql`, `20261117120000_keepalive.sql`. Рекомендація: прибрати ці файли з плану перенесення; у репозиторії їх залишено для чистоти історії git.
 
