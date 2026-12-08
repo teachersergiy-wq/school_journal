@@ -15,6 +15,7 @@ declare
   v_id uuid;
   v_n int;
   v_starts time;
+  v_ends time;
   v_ok boolean;
   v_msg text;
 begin
@@ -183,25 +184,28 @@ begin
     v_fail := v_fail || format('teacher mismatch outer: %s; ', sqlerrm);
   end;
 
+  -- 2026-09-08: assert times on slot 3 specifically
   begin
     set local role authenticated;
     perform set_config(
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    select count(*), min(starts_at) into v_n, v_starts
-    from public.get_day_schedule(date '2026-09-08');
+    select count(*), min(starts_at), min(ends_at)
+      into v_n, v_starts, v_ends
+    from public.get_day_schedule(date '2026-09-08', null)
+    where slot_number = 3;
     if v_n < 1 then
-      v_fail := v_fail || 'get_day_schedule 2026-09-08 expected >=1 (run seed_demo); ';
-    elsif v_starts is null then
-      v_fail := v_fail || 'get_day_schedule times null; ';
+      v_fail := v_fail || 'get_day_schedule slot 3 expected >=1 (run seed_demo); ';
+    elsif v_starts is null or v_ends is null then
+      v_fail := v_fail || 'get_day_schedule slot 3 times null; ';
     else
-      raise notice 'PASS get_day_schedule % rows starts %', v_n, v_starts;
+      raise notice 'PASS get_day_schedule slot 3 starts % ends %', v_starts, v_ends;
     end if;
   exception when others then
-    v_fail := v_fail || format('get_day_schedule: %s; ', sqlerrm);
+    v_fail := v_fail || format('get_day_schedule slot3: %s; ', sqlerrm);
   end;
 
-  -- Slot without bell (demo term has slots 1–7): entry in slot 8 must not appear
+  -- Slot without bell: shown with NULL times
   begin
     set local role authenticated;
     perform set_config(
@@ -212,13 +216,16 @@ begin
     ) values (
       v_teacher, v_journal, 2, 8, 'T-071-no-bell', date '2026-09-01', date '2026-12-24'
     ) returning id into v_id;
-    select count(*) into v_n
-    from public.get_day_schedule(date '2026-09-08')
+    select count(*), min(starts_at), min(ends_at)
+      into v_n, v_starts, v_ends
+    from public.get_day_schedule(date '2026-09-08', null)
     where slot_number = 8;
-    if v_n <> 0 then
-      v_fail := v_fail || format('no-bell slot returned %s rows; ', v_n);
+    if v_n <> 1 then
+      v_fail := v_fail || format('no-bell slot expected 1 row got %s; ', v_n);
+    elsif v_starts is not null or v_ends is not null then
+      v_fail := v_fail || 'no-bell times expected NULL; ';
     else
-      raise notice 'PASS slot without bell hidden';
+      raise notice 'PASS slot without bell shown with NULL times';
     end if;
     delete from public.schedule_entries where id = v_id;
   exception when others then
@@ -226,12 +233,63 @@ begin
     delete from public.schedule_entries where room = 'T-071-no-bell';
   end;
 
+  -- Teacher filter (owner)
   begin
     set local role authenticated;
     perform set_config(
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    select count(*) into v_n from public.get_day_schedule(date '2026-11-03');
+    select count(*) into v_n from public.get_day_schedule(date '2026-09-08', null);
+    if v_n < 1 then
+      v_fail := v_fail || 'owner null filter expected >=1; ';
+    else
+      raise notice 'PASS owner p_teacher_id null rows=%', v_n;
+    end if;
+    select count(*) into v_n from public.get_day_schedule(date '2026-09-08', v_teacher);
+    if v_n < 1 then
+      v_fail := v_fail || 'owner own id filter expected >=1; ';
+    else
+      raise notice 'PASS owner p_teacher_id=own rows=%', v_n;
+    end if;
+    select count(*) into v_n
+    from public.get_day_schedule(
+      date '2026-09-08',
+      '00000000-0000-4000-8000-000000000099'::uuid
+    );
+    if v_n <> 0 then
+      v_fail := v_fail || format('owner random teacher expected 0 got %s; ', v_n);
+    else
+      raise notice 'PASS owner random teacher 0 rows';
+    end if;
+  exception when others then
+    v_fail := v_fail || format('teacher filter owner: %s; ', sqlerrm);
+  end;
+
+  -- Non-owner with owner's id → 0 (RLS)
+  begin
+    set local role authenticated;
+    perform set_config(
+      'request.jwt.claims',
+      json_build_object(
+        'sub', '00000000-0000-4000-8000-000000000099',
+        'role', 'authenticated'
+      )::text, true);
+    select count(*) into v_n from public.get_day_schedule(date '2026-09-08', v_teacher);
+    if v_n <> 0 then
+      v_fail := v_fail || format('non-owner with owner id expected 0 got %s; ', v_n);
+    else
+      raise notice 'PASS non-owner filter owner id → 0';
+    end if;
+  exception when others then
+    v_fail := v_fail || format('non-owner filter: %s; ', sqlerrm);
+  end;
+
+  begin
+    set local role authenticated;
+    perform set_config(
+      'request.jwt.claims',
+      json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+    select count(*) into v_n from public.get_day_schedule(date '2026-11-03', null);
     if v_n <> 0 then
       v_fail := v_fail || format('off-day returned %s; ', v_n);
     else
@@ -246,7 +304,7 @@ begin
     perform set_config(
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    select count(*) into v_n from public.get_day_schedule(date '2027-03-02');
+    select count(*) into v_n from public.get_day_schedule(date '2027-03-02', null);
     if v_n <> 0 then
       v_fail := v_fail || format('outside term returned %s; ', v_n);
     else
@@ -261,7 +319,7 @@ begin
     perform set_config(
       'request.jwt.claims',
       json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
-    select count(*) into v_n from public.get_week_schedule(date '2026-09-07');
+    select count(*) into v_n from public.get_week_schedule(date '2026-09-07', null);
     if v_n < 1 then
       v_fail := v_fail || 'get_week_schedule expected >=1; ';
     else
@@ -283,7 +341,7 @@ begin
     if v_n <> 0 then
       v_fail := v_fail || format('stranger saw %s rows; ', v_n);
     else
-      raise notice 'PASS non-owner 0 rows';
+      raise notice 'PASS non-owner 0 schedule rows';
     end if;
   exception when others then
     v_fail := v_fail || format('stranger: %s; ', sqlerrm);

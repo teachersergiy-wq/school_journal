@@ -161,8 +161,16 @@ create policy schedule_entries_delete on public.schedule_entries
     or (select private.is_owner())
   );
 
--- Entries without a matching bell_slots row are omitted (times always present).
-create or replace function public.get_day_schedule(p_day date)
+-- Drop any one-arg overloads from earlier drafts of this migration.
+drop function if exists public.get_day_schedule(date);
+drop function if exists public.get_week_schedule(date);
+
+-- p_teacher_id null → all rows visible via RLS; not null → that teacher only.
+-- Slot without bell: left join → NULL starts_at/ends_at (owner decision c).
+create or replace function public.get_day_schedule(
+  p_day date,
+  p_teacher_id uuid default null
+)
 returns table (
   slot_number smallint,
   starts_at time,
@@ -219,21 +227,25 @@ as $$
     on se.weekday = di.wd
    and se.valid_from <= di.d
    and (se.valid_to is null or se.valid_to >= di.d)
+   and (p_teacher_id is null or se.teacher_id = p_teacher_id)
   join public.journals j on j.id = se.journal_id
   join public.classes c on c.id = j.class_id
   join public.subjects s on s.id = j.subject_id
-  join bells b on b.slot_number = se.slot_number
+  left join bells b on b.slot_number = se.slot_number
   where not di.is_off
   order by se.slot_number;
 $$;
 
-revoke all on function public.get_day_schedule(date) from public, anon;
-grant execute on function public.get_day_schedule(date) to authenticated;
+revoke all on function public.get_day_schedule(date, uuid) from public, anon;
+grant execute on function public.get_day_schedule(date, uuid) to authenticated;
 
-comment on function public.get_day_schedule(date) is
-  'Day schedule: requires term + bell for slot; empty on calendar_days / outside term; no day_overrides yet.';
+comment on function public.get_day_schedule(date, uuid) is
+  'Day schedule: requires covering term; empty on calendar_days; optional teacher filter; no bell → NULL times; no day_overrides yet.';
 
-create or replace function public.get_week_schedule(p_week_start date)
+create or replace function public.get_week_schedule(
+  p_week_start date,
+  p_teacher_id uuid default null
+)
 returns table (
   day date,
   slot_number smallint,
@@ -269,12 +281,12 @@ as $$
     d.teacher_id,
     d.room
   from generate_series(0, 6) as gs(i)
-  cross join lateral public.get_day_schedule((p_week_start + gs.i)::date) d
+  cross join lateral public.get_day_schedule((p_week_start + gs.i)::date, p_teacher_id) d
   order by 1, d.slot_number;
 $$;
 
-revoke all on function public.get_week_schedule(date) from public, anon;
-grant execute on function public.get_week_schedule(date) to authenticated;
+revoke all on function public.get_week_schedule(date, uuid) from public, anon;
+grant execute on function public.get_week_schedule(date, uuid) to authenticated;
 
-comment on function public.get_week_schedule(date) is
-  'Seven calendar days from p_week_start (prefer ISO Monday); date arithmetic only.';
+comment on function public.get_week_schedule(date, uuid) is
+  'Seven calendar days from p_week_start; optional teacher filter passed to get_day_schedule.';
