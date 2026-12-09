@@ -1,4 +1,5 @@
 import { createSupabaseClient } from './supabase-client.js';
+import { buildJournalGrid } from './journal-grid-model.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const toArray = (value) => {
@@ -182,6 +183,24 @@ export class SupabaseJournalRepository {
       if (error?.message?.startsWith('Не вдалося')) throw error;
       throw new Error('Не вдалося додати урок. Перевірте дані та права доступу.');
     }
+  }
+
+  async getJournalGrid({ journalId, from, to }) {
+    const rows = [];
+    for (let offset = 0; ; offset += 1000) {
+      const page = await this.client.get('v_lesson_window', {
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,student_id,full_name,is_active,is_absent,assessments,journal_value',
+        journal_id: 'eq.' + journalId,
+        lesson_date: 'gte.' + from,
+        and: '(lesson_date.lte.' + to + ')',
+        order: 'lesson_date.asc,lesson_number.asc,full_name.asc,student_id.asc',
+        limit: 1000,
+        offset
+      });
+      rows.push(...(page ?? []));
+      if (!Array.isArray(page) || page.length < 1000) break;
+    }
+    return buildJournalGrid(rows);
   }
 
   async getLessonWindow(lessonId) {
