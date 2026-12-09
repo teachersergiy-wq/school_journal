@@ -50,3 +50,7 @@
 - Synthetic seed (behavior marks, subjects, one class, 10 fictional students).
 - No secrets, no real student data.
 - 2026-12-02 — T-081: Replaced `DATA_CONTRACT.md` with the owner-approved v1.2 content byte-for-byte (SHA-256: `e32eb32c21a69a72fd5e0402fe5541db59de5cb09db9ca955d38010b4aa6259a`).
+
+## 2026-12-02 — T-061 class journal grid
+- Added a student-by-lesson journal grid with month navigation, selected journal marks, absent markers, highlighted independent/control columns, and lesson-window navigation.
+- Added mock/Supabase `getJournalGrid` support with 1000-row pagination and expanded synthetic fixtures.
