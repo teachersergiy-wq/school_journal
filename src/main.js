@@ -3,7 +3,7 @@ import { createNavigationState, journalsForClass, journalsForPair, navigateBack,
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
-const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null };
+const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null };
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (v) =>
@@ -72,7 +72,7 @@ function subjects() {
 }
 
 function lessonDates() {
-  app.innerHTML = `${header(s.journal.subject + ' · ' + s.journal.className)}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><section class="journal-summary"><div class="subject-icon">${s.journal.subject === 'Алгебра' ? '∑' : '△'}</div><div><h1>${esc(s.journal.subject)}</h1><p>${esc(s.journal.className)} клас · ${s.journal.studentsCount} учнів</p></div><span class="year-chip">2026–27</span></section><div class="section-heading"><div><h2>Дати уроків</h2><p class="muted">Оберіть урок для перегляду</p></div><span class="count-pill">${s.lessons.length} уроків</span></div><form id="add-lesson" class="add-lesson-form"><label>Дата<input name="date" type="date" required></label><label>Номер уроку<select name="number" required>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label><label>Тема<input name="topic" maxlength="300" required></label><button class="primary-button">Додати урок</button><p class="form-error" id="lesson-error" role="alert" hidden></p></form><section class="lesson-list">${s.lessons
+  app.innerHTML = `${header(s.journal.subject + ' · ' + s.journal.className)}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><section class="journal-summary"><div class="subject-icon">${s.journal.subject === 'Алгебра' ? '∑' : '△'}</div><div><h1>${esc(s.journal.subject)}</h1><p>${esc(s.journal.className)} клас · ${s.journal.studentsCount} учнів</p></div><span class="year-chip">2026–27</span></section><button class="secondary-button journal-grid-open" data-action="grid">Відкрити таблицю журналу</button><div class="section-heading"><div><h2>Дати уроків</h2><p class="muted">Оберіть урок для перегляду</p></div><span class="count-pill">${s.lessons.length} уроків</span></div><form id="add-lesson" class="add-lesson-form"><label>Дата<input name="date" type="date" required></label><label>Номер уроку<select name="number" required>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label><label>Тема<input name="topic" maxlength="300" required></label><button class="primary-button">Додати урок</button><p class="form-error" id="lesson-error" role="alert" hidden></p></form><section class="lesson-list">${s.lessons
     .map(
       (l, i) =>
         `<button class="lesson-card ${s.focusDate === l.date ? 'focused-lesson' : ''}" data-lesson="${esc(l.id)}" ${s.focusDate === l.date ? 'aria-current="date"' : ''}><span class="date-tile"><strong>${new Date(l.date + 'T12:00:00').getDate()}</strong><small>${new Intl.DateTimeFormat('uk-UA', { month: 'short' }).format(new Date(l.date + 'T12:00:00')).replace('.', '')}</small></span><span class="lesson-main"><strong>${esc(l.topic)}</strong><span>${date(l.date)} · урок ${l.number}</span>${i === 0 ? '<small class="latest-tag">Останній запис</small>' : ''}</span><span class="card-chevron">›</span></button>`
@@ -107,6 +107,71 @@ function lessonDates() {
       errorBox.hidden = false;
     }
   });
+}
+
+function monthShift(month, amount) {
+  const [year, number] = month.split('-').map(Number);
+  const next = new Date(year, number - 1 + amount, 1);
+  return next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0');
+}
+function openStudentLesson(lessonId, studentId) {
+  // Temporary T-061 navigation; T-064 will replace this behavior.
+  s.lesson = s.lessons.find((item) => item.id === lessonId);
+  if (!s.lesson) return;
+  repo.getLessonWindow(lessonId, s.journal.id).then((windowData) => {
+    s.windowData = windowData;
+    s.focusStudentId = studentId;
+    s.nav = navigateTo(s.nav, 'lesson', { lessonId, journalId: s.journal.id, studentId });
+    s.screen = 'lesson';
+    render();
+    const card = [...app.querySelectorAll('[data-student-card]')].find((item) => item.dataset.studentCard === studentId);
+    card?.scrollIntoView?.({ block: 'center' });
+    card?.querySelector('button,input,select')?.focus?.({ preventScroll: true });
+  });
+}
+async function openJournalGrid(month = null, focusLessonId = null) {
+  if (!s.journal) return;
+  if (!s.lessons.length) s.lessons = await repo.getLessons(s.journal.id);
+  const latest = [...s.lessons].sort((a, b) => b.date.localeCompare(a.date))[0];
+  s.gridMonth = month ?? latest?.date.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
+  s.gridFocusLessonId = focusLessonId;
+  const [year, number] = s.gridMonth.split('-').map(Number);
+  const from = s.gridMonth + '-01';
+  const to = s.gridMonth + '-' + String(new Date(year, number, 0).getDate()).padStart(2, '0');
+  s.gridData = await repo.getJournalGrid({ journalId: s.journal.id, from, to });
+  s.nav = navigateTo(s.nav, 'grid', { journalId: s.journal.id, month: s.gridMonth, focusLessonId });
+  s.screen = 'grid';
+  render();
+}
+function journalGrid() {
+  const g = s.gridData ?? { lessons: [], students: [], cells: {} };
+  const label = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(new Date(s.gridMonth + '-01T12:00:00'));
+  const monthTitle = label.charAt(0).toLocaleUpperCase('uk') + label.slice(1);
+  const today = new Date().toLocaleDateString('en-CA');
+  const lessons = g.lessons;
+  const body = lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
+    const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
+    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="Відкрити урок ${day}">${day}</button></th>`;
+  }).join('')}</tr></thead><tbody>${g.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${esc(student.fullName)}</th>${lessons.map((lesson) => {
+    const cell = g.cells[`${lesson.id}:${student.id}`] ?? { isAbsent: false, mark: null };
+    const value = cell.mark ?? '';
+    const aria = `${student.fullName}, ${lesson.date}, ${value || 'порожньо'}`;
+    return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
+  }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${s.lessons.length ? 'У цьому місяці уроків немає' : 'Журнал поки порожній'}</strong><p>${s.lessons.length ? 'Оберіть інший місяць або поверніться до списку уроків.' : 'Коли в журналі з’являться уроки та учні, тут буде таблиця оцінок.'}</p></div>`;
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+  app.querySelectorAll('[data-month-shift]').forEach((button) => button.addEventListener('click', () => openJournalGrid(monthShift(s.gridMonth, Number(button.dataset.monthShift)))));
+  app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => {
+    s.lesson = s.lessons.find((item) => item.id === button.dataset.gridLesson);
+    if (!s.lesson) return;
+    repo.getLessonWindow(s.lesson.id, s.journal.id).then((windowData) => {
+      s.windowData = windowData; s.focusStudentId = null;
+      s.nav = navigateTo(s.nav, 'lesson', { lessonId: s.lesson.id, journalId: s.journal.id });
+      s.screen = 'lesson'; render();
+    });
+  }));
+  app.querySelectorAll('[data-grid-cell]').forEach((button) => button.addEventListener('click', () =>
+    openStudentLesson(button.dataset.gridCell, button.dataset.gridStudent)
+  ));
 }
 
 function lessonWindow() {
@@ -247,6 +312,7 @@ function render() {
   if (s.screen === 'journals') return journals();
   if (s.screen === 'subjects') return subjects();
   if (s.screen === 'lessons') return lessonDates();
+  if (s.screen === 'grid') return journalGrid();
   if (s.screen === 'lesson') return lessonWindow();
 }
 
@@ -276,17 +342,8 @@ document.addEventListener('click', (e) => {
     s.screen = 'lessons';
     render();
   }
-  if (b.dataset.action === 'journal') {
-    s.focusDate = s.lesson?.date ?? null;
-    s.nav = navigateTo(s.nav, 'lessons', {
-      classId: s.journal.classId,
-      subjectId: s.journal.subjectId,
-      journalId: s.journal.id,
-      focusDate: s.focusDate
-    });
-    s.screen = 'lessons';
-    render();
-  }
+  if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null);
+  if (b.dataset.action === 'grid') openJournalGrid();
   if (b.dataset.action === 'profile') alert('Демонстраційний профіль учителя');
 });
 
