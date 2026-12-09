@@ -1,5 +1,7 @@
 # T-023A Handoff — Security hardening (teacher-ready)
 
+> Історія: цей документ про попередню базу `dtpyvyedcptdkdsowmco` (недоступна, не використовується). Поточна база: `jhvlgjjpwtxpxmshdqza`.
+
 PROJECT: school_journal
 
 CHANGED:

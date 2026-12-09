@@ -19,3 +19,6 @@ TODO:
 Claude ACCEPTED → merge → apply on jhvlgjjpwtxpxmshdqza → re-run security.sql → signal S12 / T-071
 
 FILES: listed under CHANGED.
+
+## STATUS (07.12.2026, Claude)
+Applied on live `jhvlgjjpwtxpxmshdqza` on 06.12.2026; `supabase/tests/security.sql` item 13: 9/9 pass. Merged in PR #20.
