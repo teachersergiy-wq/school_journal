@@ -58,6 +58,9 @@
 | 14 | Відсутній учень не може мати оцінок за урок, а учня з оцінками не можна позначити відсутнім (правило застосунку) (2026-11-23) | ACCEPTED |
 | 15 | Заміна і додатковий урок змінюють тематичний план так, як описано в розділі 10; заміна за іншого вчителя пишеться в журнал «клас + предмет» під ім'ям власника, з власною темою, поза планом (2026-11-23) | ACCEPTED |
 | 16 | Дати самостійних і контрольних робіт виділяються в журналі (жовті колонки); це тип уроку (2026-11-21) | ACCEPTED |
+| 17 | Підгруп класу немає: два журнали одного класу не можуть мати однакові день тижня й слот із перетином дат дії (O-1) (2026-12-08) | ACCEPTED, реалізовано в T-071 |
+| 18 | Власник бачить розклад усіх вчителів або обирає одного (параметр `p_teacher_id`); вчитель бачить лише свій розклад (2026-12-08) | ACCEPTED, реалізовано в T-071 |
+| 19 | Запис розкладу в слоті, для якого немає рядка в розкладі дзвінків, усе одно показується в `get_day_schedule`/`get_week_schedule`, але з порожнім часом початку й кінця (2026-12-08) | ACCEPTED, реалізовано в T-071 |
 
 ## 2. Сутності й зв'язки
 
@@ -287,7 +290,8 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 | terms, bell_slots, calendar_days, bell_day_exceptions, bell_day_exception_slots | S I U D | S |
 | journals | S I U D | S (свої) |
 | lessons | S I U D | S I U D (свої) |
-| lesson_records, lesson_record_behavior, lesson_exits | S I U D | S I U D (свої) |
+| lesson_records | S I U D | S I U D (свої) |
+| lesson_record_behavior, lesson_exits | S I D (у базі немає UPDATE-політики — запис замінюється видаленням і вставкою, перевірено 2026-12-09) | S I D (свої) |
 | assessments | S I U D | S I U D (свої) |
 | schedule_entries, lesson_plan_items, day_overrides, day_override_entries | S I U D | S I U D (свої) |
 
@@ -341,12 +345,13 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 
 ## 9. Готовність
 
-Станом на 2026-12-08:
+Станом на 2026-12-09:
 
 - **Реалізовано й застосовано на новій базі** (`jhvlgjjpwtxpxmshdqza`): ядро схеми (v1.1), безпека T-023A, виключність board, види оцінок independent/control, `in_journal` із функціями `set_journal_mark` і `clear_journal_mark` (T-069), `ops.keepalive()`, довідники розкладу `terms`, `bell_slots`, `calendar_days` (T-070), виправлення T-023C (`20261206120000_revoke_private_fn_execute`), `schedule_entries` з функціями `get_day_schedule` і `get_week_schedule` (T-071, застосовано 2026-12-08; тести `t071_schedule.sql` і перевірки безпеки пройдено).
 - **Ще не реалізовано:** зміни `lessons` (4.6), `lesson_plan_items`, `day_overrides`, `bell_day_exceptions`, функції `get_journal_sequence` і `generate_lessons`, розширення `get_day_schedule` полями статусу, виду, наскрізного номера й теми, тригер захисту «відсутній без оцінок» (O-3). Міграції T-072–T-073 і T-078 виконує Grok послідовно, кожна приймається Claude до наступної.
 - **Файл міграції T-071** (`20261208090000_schedule_entries.sql`) злито в `main` (PR #23, 2026-12-08); у базі її застосовано під іменем `schedule_entries`.
-- **Перенесення на новий проєкт: завершено** (розділ 12; журнал — `projects/school_journal/MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): кроки S0–S12 виконано. Власник у Auth із роллю `owner`, seed і демо-дані застосовано, тести `security.sql`, `in_journal.sql`, `t070_dictionaries.sql` пройдено, keepalive workflow працює (змінні репозиторію, запуски зі статусом HTTP 200), старий ref замінено в документах обох репозиторіїв (school_journal PR #22, AI_CONTEXT_HUB PR #19), сигнал Grok дано.
+- **Перенесення на новий проєкт: завершено** (розділ 12; журнал — `projects/school_journal/MIGRATION_TO_NEW_SUPABASE.md` в AI_CONTEXT_HUB): кроки S0–S12 виконано. Власник у Auth із роллю `owner`, seed і демо-дані застосовано, тести `security.sql`, `in_journal.sql`, `t070_dictionaries.sql`, `t071_schedule.sql` незалежно перезапущено Claude 2026-12-09 — усі пройдено (security.sql 9/9, in_journal.sql 6/6, t070 і t071 ALL PASSED), keepalive workflow працює (змінні репозиторію, запуски зі статусом HTTP 200, anon виконує `ops.keepalive()` — перевірено SQL), старий ref замінено в документах обох репозиторіїв (school_journal PR #22, AI_CONTEXT_HUB PR #19), сигнал Grok дано.
+- **T-007 на новому проєкті — виявлено прогалину, закрито 2026-12-09:** перемикач «Allow new users to sign up» лишався увімкненим від створення нового проєкту (2026-12-05) до перевірки власником 2026-12-09; «Allow manual linking» і «Allow anonymous sign-ins» увесь час були вимкнені правильно. Публічної реєстрації ніхто не використав (URL проєкту ніде не публікувався), але вікно було реальним. Власник вимкнув перемикач і зберіг налаштування 2026-12-09; Site URL і Redirect URLs також виправлено того ж дня (`https://teachersergiy-wq.github.io/school_journal/`, було `http://localhost:3000`).
 - Історія: v1.1 ACCEPTED 2026-11-21; v1.2 ACCEPTED власником 2026-11-29; v1.3 очікує підтвердження.
 
 ## 10. Правила розкладу, плану, нумерації та заміни
@@ -400,13 +405,17 @@ S — SELECT, I — INSERT, U — UPDATE, D — DELETE. «Свої» = пов'я
 | M3 | `assessment_kinds_independent_control`, `revoke_trigger_fn_execute`, `keepalive` (20261118000100), `assessment_in_journal` | `ops.keepalive()` перевірено, відповідь без помилки |
 | T-070 | `schedule_dictionaries` | `terms`, `bell_slots`, `calendar_days` створено, 0 рядків |
 | T-023C | `revoke_private_fn_execute` (20261206120000) | Grok; виправлення п. 11 у `security.sql`, застосовано 2026-12-06 |
-| S8 | `seed.sql`, `seed_demo.sql` | classes 1, students 10, subjects 2, behavior_marks 6, journals 1, lessons 5, lesson_records 50, assessments 8, terms 1, bell_slots 7, calendar_days 3 |
+| S8 | `seed.sql`, `seed_demo.sql` | classes 1, students 10, subjects 2, behavior_marks 6, journals 1, lessons 5, lesson_records 50, assessments 8 (станом на S8; станом на 2026-12-09 — 10, два додано тестовими прогонами T-069/T-071), terms 1, bell_slots 7, calendar_days 3 |
 | S9 | тести | `security.sql` 9/9 pass, `in_journal.sql` 6/6 PASS, `t070_dictionaries.sql` ALL PASSED |
 | S10 | keepalive workflow | Змінні репозиторію `SJ_SUPABASE_URL`, `SJ_SUPABASE_ANON_KEY`; запуски #12 (ручний) і #13: success, HTTP status: 200 (2026-12-07) |
 | S11 | заміна старого ref у документах | school_journal PR #22 і AI_CONTEXT_HUB PR #19 злито (2026-12-07); історичні звіти навмисно не змінено |
 | T-071 | `schedule_entries` (файл `20261208090000_schedule_entries.sql`, PR #23) | Застосовано 2026-12-08 під іменем `schedule_entries`; `btree_gist` у схемі `extensions`; демо-запис вівторок, слот 3. Тест `t071_schedule.sql` без виключень, перевірки безпеки 13/13 pass |
 
 Пропущено як superseded (no-op `select 1;`, у файлах позначка «Do not apply»): `20261101230224_security_hardening.sql`, `20261117120000_keepalive.sql`. Рекомендація: прибрати ці файли з плану перенесення; у репозиторії їх залишено для чистоти історії git.
+
+**Примітка щодо версій міграцій:** назви файлів вище (наприклад `20261101232000`) — це timestamp'и з історії репозиторію, збережені для читабельності. Фактичні версії в історії застосованої бази інші, оскільки Supabase присвоює версію за часом застосування, а не за іменем файлу (наприклад, `security_hardening` має версію `20261206112808`, `revoke_private_fn_execute` — `20261206210152`, `schedule_entries` — `20261208012058`; повний список — `list_migrations`). Розбіжності це не означає; звіряти застосовані міграції слід за `list_migrations`, а не за іменами файлів.
+
+**Виявлено й виправлено 2026-12-09 (повторна перевірка Grok + Claude):** на новому проєкті «Allow new users to sign up» (T-007) лишався увімкненим від створення проєкту (2026-12-05) до цієї перевірки — контракт описував реєстрацію як вимкнену (успадковано зі старого проєкту), але для нового проєкту це налаштування забули повторити. «Allow manual linking» і «Allow anonymous sign-ins» весь час були вимкнені правильно, Confirm email — увімкнено правильно. Власник вимкнув реєстрацію й зберіг зміну 2026-12-09; одночасно виправлено Site URL і Redirect URLs (були `http://localhost:3000`, стало `https://teachersergiy-wq.github.io/school_journal/`). Ознак використання реєстрації сторонніми не знайдено.
 
 Перенесення завершено: S0–S12 виконано. Далі міграції T-072+ приймає Claude і застосовує після сигналу власника.
 
