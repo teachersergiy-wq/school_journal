@@ -76,6 +76,9 @@ test('mock repository enforces absence and board-refusal rules in both direction
     }),
     /Спочатку зніміть відмову біля дошки/
   );
+  await repository.saveLessonRecord(lessonId, boardStudent, {
+    isAbsent: false, boardRefused: false, assessments: []
+  });
   const boardGrade = await repository.createAssessment({
     lessonId, studentId: boardStudent, value: 10, kind: 'board'
   });
