@@ -34,7 +34,7 @@ export class MockJournalRepository {
   }
   async saveLessonRecord(lessonId, studentId, values) {
     const record = records[lessonId]?.[studentId];
-    const currentAssessments = values.assessments ?? record?.assessments ?? [];
+    const currentAssessments = record?.assessments ?? values.assessments ?? [];
     if (values.isAbsent && currentAssessments.length) {
       throw new Error('Спершу видаліть оцінки, потім позначайте учня відсутнім.');
     }
@@ -63,8 +63,9 @@ export class MockJournalRepository {
   }
   async updateAssessment({ lessonId, studentId, assessmentId, value, kind, boardRefused = false, isAbsent = false }) {
     const changes = { value, kind };
-    if (isAbsent) throw new Error('Для відсутнього учня спочатку зніміть позначку «н».');
-    if (boardRefused && changes.kind === 'board') throw new Error('Спочатку зніміть відмову біля дошки, потім додайте оцінку за дошку.');
+    const existingRecord = records[lessonId]?.[studentId];
+    if (isAbsent || existingRecord?.isAbsent) throw new Error('Для відсутнього учня спочатку зніміть позначку «н».');
+    if ((boardRefused || existingRecord?.boardRefused) && changes.kind === 'board') throw new Error('Спочатку зніміть відмову біля дошки, потім додайте оцінку за дошку.');
     if (!Number.isInteger(Number(changes.value)) || Number(changes.value) < 1 || Number(changes.value) > 12) throw new Error('Оцінка має бути від 1 до 12.');
     const assessment = records[lessonId]?.[studentId]?.assessments?.find((item) => item.id === assessmentId);
     if (!assessment) throw new Error('Оцінку не знайдено.');
