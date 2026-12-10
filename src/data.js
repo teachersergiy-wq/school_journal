@@ -34,7 +34,7 @@ export class MockJournalRepository {
   }
   async saveLessonRecord(lessonId, studentId, values) {
     if (values.isAbsent && (values.assessments ?? []).length) {
-      throw new Error('Спочатку видаліть оцінки, потім позначайте учня відсутнім.');
+      throw new Error('Спершу видаліть оцінки, потім позначайте учня відсутнім.');
     }
     if (values.boardRefused && (values.assessments ?? []).some((assessment) => assessment.kind === 'board')) {
       throw new Error('Спочатку видаліть оцінку за дошку, а потім позначайте відмову.');
@@ -72,6 +72,28 @@ export class MockJournalRepository {
     const record = records[lessonId]?.[studentId];
     if (!record) return;
     record.assessments = (record.assessments ?? []).filter((item) => item.id !== assessmentId);
+  }
+
+  async setJournalMark(assessmentId) {
+    for (const lessonRecords of Object.values(records)) {
+      for (const record of Object.values(lessonRecords ?? {})) {
+        const assessment = (record.assessments ?? []).find((item) => item.id === assessmentId);
+        if (!assessment) continue;
+        if (record.isAbsent) throw new Error('Для відсутнього учня не можна обрати оцінку.');
+        for (const item of record.assessments) item.inJournal = item.id === assessmentId;
+        return;
+      }
+    }
+    throw new Error('Оцінку не знайдено.');
+  }
+  async clearJournalMark(lessonId, studentId) {
+    const record = records[lessonId]?.[studentId];
+    for (const assessment of record?.assessments ?? []) assessment.inJournal = false;
+  }
+  async getJournalCell(lessonId, studentId) {
+    const record = records[lessonId]?.[studentId] ?? {};
+    const selected = (record.assessments ?? []).find((assessment) => assessment.inJournal);
+    return { isAbsent: Boolean(record.isAbsent), mark: record.isAbsent ? 'н' : selected?.value ?? null };
   }
   async getJournalGrid({ journalId, from, to }) {
     const items = (lessons[journalId] ?? []).filter((lesson) => lesson.date >= from && lesson.date <= to);
