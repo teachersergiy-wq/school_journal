@@ -3,9 +3,6 @@
 -- DATA_CONTRACT v1.3 §§4.6, 6, 10.2–10.3. No plan_item_id (T-073).
 -- Do not apply until Claude ACCEPTED + owner signal.
 
--- ---------------------------------------------------------------------------
--- A. Enums + lessons columns
--- ---------------------------------------------------------------------------
 do $$
 begin
   if not exists (select 1 from pg_type where typname = 'lesson_status') then
@@ -25,28 +22,14 @@ alter table public.lessons
   add column if not exists work_type public.work_type,
   add column if not exists note text;
 
--- Existing lessons (pre-status) are treated as held
-update public.lessons
-set status = 'held'
-where status = 'planned'
-  and (
-    exists (select 1 from public.lesson_records lr where lr.lesson_id = lessons.id)
-    or exists (select 1 from public.assessments a where a.lesson_id = lessons.id)
-    or topic is not null
-  );
-
--- Demo / any remaining rows without activity still marked held if they predated this migration:
--- card: "Existing lessons become held."
-update public.lessons set status = 'held' where status = 'planned';
+-- Card: existing lessons become held
+update public.lessons set status = 'held';
 
 comment on column public.lessons.status is 'planned|held|cancelled|replaced';
 comment on column public.lessons.kind is 'regular|extra|substitution';
 comment on column public.lessons.work_type is 'independent|control or null = ordinary';
 comment on column public.lessons.note is 'Optional note (e.g. who substituted)';
 
--- ---------------------------------------------------------------------------
--- B. generate_lessons(p_term_id)
--- ---------------------------------------------------------------------------
 create or replace function public.generate_lessons(p_term_id uuid)
 returns table (
   created integer,
@@ -72,11 +55,10 @@ begin
     raise exception 'generate_lessons: term % not found or not visible', p_term_id;
   end if;
 
-  -- T-078 will plug day_overrides / bell_day_exceptions here for effective schedule.
+  -- T-078: day_overrides / bell_day_exceptions plug in here for effective schedule.
   for r in
     select se.journal_id, se.weekday, se.slot_number, se.valid_from, se.valid_to
     from public.schedule_entries se
-    -- RLS: teacher sees own journals' entries; owner sees all
   loop
     v_d := v_starts;
     while v_d <= v_ends loop
@@ -119,90 +101,6 @@ grant execute on function public.generate_lessons(uuid) to authenticated;
 comment on function public.generate_lessons(uuid) is
   'Idempotent: create planned regular lessons from schedule_entries for a term; skip calendar_days and existing rows.';
 
--- ---------------------------------------------------------------------------
--- C. get_journal_sequence
--- ---------------------------------------------------------------------------
-create or replace function public.get_journal_sequence(
-  p_journal_id uuid,
-  p_term_id uuid
-)
-returns table (
-  continuous_number integer,
-  lesson_id uuid,
-  lesson_date date,
-  slot_number smallint,
-  starts_at time,
-  topic text,
-  status public.lesson_status,
-  kind public.lesson_kind,
-  work_type public.work_type
-)
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
-  with term as (
-    select t.starts_on, t.ends_on, t.id as term_id
-    from public.terms t
-    where t.id = p_term_id
-  ),
-  lessons_in_term as (
-    select
-      l.id,
-      l.lesson_date,
-      l.lesson_number,
-      l.topic,
-      l.status,
-      l.kind,
-      l.work_type,
-      case
-        when l.status in ('planned', 'held') then
-          row_number() over (
-            partition by case when l.status in ('planned', 'held') then 1 else 0 end
-            order by l.lesson_date, l.lesson_number
-          )
-        else null
-      end as cont_raw
-    from public.lessons l
-    join term t on l.lesson_date between t.starts_on and t.ends_on
-    where l.journal_id = p_journal_id
-  ),
-  numbered as (
-    select
-      lit.*,
-      case
-        when lit.status in ('planned', 'held') then
-          (row_number() over (
-            order by lit.lesson_date, lit.lesson_number
-          ))::integer
-        else null
-      end as continuous_number
-    from lessons_in_term lit
-    where lit.status in ('planned', 'held')
-    union all
-    select lit.*, null::integer as continuous_number
-    from lessons_in_term lit
-    where lit.status not in ('planned', 'held')
-  )
-  select
-    n.continuous_number,
-    n.id as lesson_id,
-    n.lesson_date,
-    n.lesson_number as slot_number,
-    bs.starts_at,
-    n.topic,
-    n.status,
-    n.kind,
-    n.work_type
-  from numbered n
-  left join term t on true
-  left join public.bell_slots bs
-    on bs.term_id = t.term_id and bs.slot_number = n.lesson_number
-  order by n.lesson_date, n.lesson_number;
-$$;
-
--- Fix continuous number: only rank planned/held, cancelled/replaced get NULL
 create or replace function public.get_journal_sequence(
   p_journal_id uuid,
   p_term_id uuid
@@ -251,7 +149,7 @@ as $$
     where l.journal_id = p_journal_id
   )
   select
-    case when b.status in ('planned', 'held') then b.continuous_number else null end,
+    b.continuous_number,
     b.id,
     b.lesson_date,
     b.lesson_number,
@@ -271,11 +169,8 @@ revoke all on function public.get_journal_sequence(uuid, uuid) from public, anon
 grant execute on function public.get_journal_sequence(uuid, uuid) to authenticated;
 
 comment on function public.get_journal_sequence(uuid, uuid) is
-  'Journal lessons in a term with continuous number (planned/held only; cancelled/replaced NULL).';
+  'Journal lessons in a term; continuous_number only for planned/held (no gaps for cancelled/replaced).';
 
--- ---------------------------------------------------------------------------
--- D. Extend get_day_schedule / get_week_schedule
--- ---------------------------------------------------------------------------
 drop function if exists public.get_day_schedule(date, uuid);
 drop function if exists public.get_week_schedule(date, uuid);
 
@@ -366,7 +261,7 @@ as $$
     les.status as lesson_status,
     les.kind as lesson_kind,
     les.work_type as lesson_work_type,
-    case when les.status in ('planned', 'held') then les.continuous_number else null end,
+    les.continuous_number,
     les.topic as lesson_topic
   from day_info di
   join term_for_day td on true
@@ -454,9 +349,6 @@ grant execute on function public.get_week_schedule(date, uuid) to authenticated;
 comment on function public.get_week_schedule(date, uuid) is
   'Seven days from p_week_start; passes teacher filter and lesson columns from get_day_schedule.';
 
--- ---------------------------------------------------------------------------
--- E. v_lesson_window: append status, work_type
--- ---------------------------------------------------------------------------
 create or replace view public.v_lesson_window
 with (security_invoker = true)
 as
