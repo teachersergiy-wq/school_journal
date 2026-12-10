@@ -3,7 +3,7 @@ import { createNavigationState, journalsForClass, journalsForPair, navigateBack,
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
-const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null };
+const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0 };
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (v) =>
@@ -114,20 +114,34 @@ function monthShift(month, amount) {
   const next = new Date(year, number - 1 + amount, 1);
   return next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0');
 }
-function openStudentLesson(lessonId, studentId) {
-  // Temporary T-061 navigation; T-064 will replace this behavior.
+async function openStudentLesson(lessonId, studentId) {
   s.lesson = s.lessons.find((item) => item.id === lessonId);
   if (!s.lesson) return;
-  repo.getLessonWindow(lessonId, s.journal.id).then((windowData) => {
-    s.windowData = windowData;
-    s.focusStudentId = studentId;
-    s.nav = navigateTo(s.nav, 'lesson', { lessonId, journalId: s.journal.id, studentId });
+  const gridScroll = app.querySelector('.journal-grid-scroll');
+  s.gridScrollLeft = gridScroll?.scrollLeft ?? 0;
+  s.gridScrollTop = gridScroll?.scrollTop ?? 0;
+  try {
+    s.windowData = await repo.getLessonWindow(lessonId, s.journal.id);
+    s.dialogStudentId = studentId;
+    s.dialogMode = true;
     s.screen = 'lesson';
     render();
-    const card = [...app.querySelectorAll('[data-student-card]')].find((item) => item.dataset.studentCard === studentId);
-    card?.scrollIntoView?.({ block: 'center' });
-    card?.querySelector('button,input,select')?.focus?.({ preventScroll: true });
-  });
+    app.querySelector('[role="dialog"] [data-dialog-close]')?.focus({ preventScroll: true });
+  } catch (error) {
+    alert(error.message || 'Не вдалося відкрити дані учня за урок.');
+  }
+}
+function closeStudentDialog() {
+  if (!s.dialogMode) return;
+  const studentId = s.dialogStudentId;
+  s.dialogMode = false;
+  s.dialogStudentId = null;
+  s.screen = 'grid';
+  render();
+  const gridScroll = app.querySelector('.journal-grid-scroll');
+  if (gridScroll) { gridScroll.scrollLeft = s.gridScrollLeft; gridScroll.scrollTop = s.gridScrollTop; }
+  const cell = [...app.querySelectorAll('[data-grid-cell]')].find((item) => item.dataset.gridCell === s.lesson?.id && item.dataset.gridStudent === studentId);
+  cell?.focus({ preventScroll: true });
 }
 async function openJournalGrid(month = null, focusLessonId = null) {
   if (!s.journal) return;
