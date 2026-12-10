@@ -33,13 +33,14 @@ export class MockJournalRepository {
     return lesson;
   }
   async saveLessonRecord(lessonId, studentId, values) {
-    if (values.isAbsent && (values.assessments ?? []).length) {
+    const record = records[lessonId]?.[studentId];
+    const currentAssessments = values.assessments ?? record?.assessments ?? [];
+    if (values.isAbsent && currentAssessments.length) {
       throw new Error('Спершу видаліть оцінки, потім позначайте учня відсутнім.');
     }
-    if (values.boardRefused && (values.assessments ?? []).some((assessment) => assessment.kind === 'board')) {
+    if (values.boardRefused && currentAssessments.some((assessment) => assessment.kind === 'board')) {
       throw new Error('Спочатку видаліть оцінку за дошку, а потім позначайте відмову.');
     }
-    const record = records[lessonId]?.[studentId];
     const assessments = record?.assessments ?? [];
     if (!records[lessonId]) records[lessonId] = {};
     records[lessonId][studentId] = values.isAbsent
@@ -48,11 +49,12 @@ export class MockJournalRepository {
   }
   async createAssessment({ lessonId, studentId, value, kind, boardRefused = false, isAbsent = false }) {
     const assessment = { value, kind };
-    if (isAbsent) throw new Error('Для відсутнього учня спочатку зніміть позначку «н».');
-    if (boardRefused && assessment.kind === 'board') throw new Error('Спочатку зніміть відмову біля дошки, потім додайте оцінку за дошку.');
+    const existingRecord = records[lessonId]?.[studentId];
+    if (isAbsent || existingRecord?.isAbsent) throw new Error('Для відсутнього учня спочатку зніміть позначку «н».');
+    if ((boardRefused || existingRecord?.boardRefused) && assessment.kind === 'board') throw new Error('Спочатку зніміть відмову біля дошки, потім додайте оцінку за дошку.');
     if (!Number.isInteger(Number(assessment.value)) || Number(assessment.value) < 1 || Number(assessment.value) > 12) throw new Error('Оцінка має бути від 1 до 12.');
     if (!records[lessonId]) records[lessonId] = {};
-    const record = records[lessonId][studentId] ?? { isAbsent: false, behavior: [], exits: [], assessments: [] };
+    const record = existingRecord ?? { isAbsent: false, behavior: [], exits: [], assessments: [] };
     record.assessments ??= [];
     const created = { id: `mock-assessment-${mockAssessmentId++}`, value: Number(assessment.value), kind: assessment.kind };
     record.assessments.push(created);
