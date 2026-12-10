@@ -251,7 +251,9 @@ function lessonWindow() {
   const refresh = async (skipKey) => {
     const drafts = captureDrafts();
     const scrollY = window.scrollY;
-    const anchor = [...app.querySelectorAll('[data-student-card]')].find((card) => card.getBoundingClientRect().bottom > 0);
+    const dialogBody = app.querySelector('.student-dialog-body');
+    const dialogScrollTop = dialogBody?.scrollTop ?? 0;
+    const anchor = dialogMode ? null : [...app.querySelectorAll('[data-student-card]')].find((card) => card.getBoundingClientRect().bottom > 0);
     const anchorId = anchor?.dataset.studentCard;
     const anchorTop = anchor?.getBoundingClientRect().top;
     s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
@@ -261,6 +263,11 @@ function lessonWindow() {
     }
     render();
     restoreDrafts(drafts, skipKey);
+    if (dialogMode) {
+      const nextDialogBody = app.querySelector('.student-dialog-body');
+      if (nextDialogBody) nextDialogBody.scrollTop = dialogScrollTop;
+      return;
+    }
     if (anchorId) {
       const nextAnchor = [...app.querySelectorAll('[data-student-card]')].find((card) => card.dataset.studentCard === anchorId);
       const nextTop = nextAnchor?.getBoundingClientRect().top;
