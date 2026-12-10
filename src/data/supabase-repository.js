@@ -1,5 +1,5 @@
 import { createSupabaseClient } from './supabase-client.js';
-import { buildJournalGrid } from './journal-grid-model.js';
+import { buildJournalGrid, getJournalCell as mapJournalCell } from './journal-grid-model.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const toArray = (value) => {
@@ -42,7 +42,7 @@ export class SupabaseJournalRepository {
 
   async saveLessonRecord(lessonId, studentId, values, behaviorMarks = []) {
     if (values.isAbsent && (values.assessments ?? []).length) {
-      throw new Error('Спочатку видаліть оцінки, потім позначайте учня відсутнім.');
+      throw new Error('Спершу видаліть оцінки, потім позначайте учня відсутнім.');
     }
     if (values.boardRefused && (values.assessments ?? []).some((assessment) => assessment.kind === 'board')) {
       throw new Error('Спочатку видаліть оцінку за дошку, а потім позначайте відмову.');
@@ -113,6 +113,34 @@ export class SupabaseJournalRepository {
     } catch {
       throw new Error('Не вдалося видалити оцінку. Перевірте доступ і повторіть спробу.');
     }
+  }
+
+  async setJournalMark(assessmentId) {
+    try {
+      return await this.client.rpc('set_journal_mark', { p_assessment_id: assessmentId });
+    } catch {
+      throw new Error('Не вдалося обрати оцінку для клітинки журналу. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async clearJournalMark(lessonId, studentId) {
+    try {
+      return await this.client.rpc('clear_journal_mark', {
+        p_lesson_id: lessonId, p_student_id: studentId
+      });
+    } catch {
+      throw new Error('Не вдалося очистити клітинку журналу. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async getJournalCell(lessonId, studentId) {
+    const rows = await this.client.get('v_lesson_window', {
+      select: 'lesson_id,student_id,is_absent,journal_value',
+      lesson_id: 'eq.' + lessonId,
+      student_id: 'eq.' + studentId,
+      limit: 1
+    });
+    return mapJournalCell(rows?.[0] ?? {});
   }
 
   async getJournals() {
@@ -206,7 +234,7 @@ export class SupabaseJournalRepository {
   async getLessonWindow(lessonId) {
     const [rows, marks] = await Promise.all([
       this.client.get('v_lesson_window', {
-        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments',
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
         lesson_id: 'eq.' + lessonId,
         order: 'full_name.asc'
       }),
@@ -222,9 +250,16 @@ export class SupabaseJournalRepository {
       label: mark.label
     }));
     const students = (rows ?? []).map((row) => {
-      const record = row.record_id ? {
-        id: row.record_id,
-        isAbsent: row.is_absent,
+      const assessments = toArray(row.assessments).map((assessment) => ({
+        id: assessment.id,
+        value: Number(assessment.value),
+        kind: String(assessment.kind),
+        inJournal: Boolean(assessment.in_journal) || assessment.id === row.journal_assessment_id
+      }));
+      const hasRecord = Boolean(row.record_id) || assessments.length > 0 || Boolean(row.journal_assessment_id);
+      const record = hasRecord ? {
+        id: row.record_id ?? null,
+        isAbsent: Boolean(row.is_absent),
         homework: row.homework,
         hasNotebook: row.has_notebook,
         hasTextbook: row.has_textbook,
@@ -233,11 +268,10 @@ export class SupabaseJournalRepository {
         lateMinutes: row.late_minutes,
         behavior: toArray(row.behavior_codes),
         exits: toArray(row.exit_reasons).map((reason) => ({ reason })),
-        assessments: toArray(row.assessments).map((assessment) => ({
-          id: assessment.id,
-          value: Number(assessment.value),
-          kind: String(assessment.kind)
-        }))
+        assessments,
+        journalAssessmentId: row.journal_assessment_id ?? null,
+        journalValue: row.journal_value ?? null,
+        journalKind: row.journal_kind ?? null
       } : null;
       return {
         id: row.student_id,
