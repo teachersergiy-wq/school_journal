@@ -255,6 +255,10 @@ function lessonWindow() {
     const anchorId = anchor?.dataset.studentCard;
     const anchorTop = anchor?.getBoundingClientRect().top;
     s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
+    if (dialogMode) {
+      const cell = await repo.getJournalCell(s.lesson.id, s.dialogStudentId);
+      s.gridData.cells[`${s.lesson.id}:${s.dialogStudentId}`] = cell;
+    }
     render();
     restoreDrafts(drafts, skipKey);
     if (anchorId) {
@@ -330,6 +334,20 @@ function lessonWindow() {
       errorBox.hidden = false;
     }
   }));
+
+  app.querySelectorAll('[data-journal-mark]').forEach((input) => input.addEventListener('change', async () => {
+    const studentId = input.dataset.studentId;
+    const errorBox = input.closest('.assessment-editor').querySelector('[data-journal-mark-error]');
+    errorBox.hidden = true;
+    try {
+      if (input.value) await repo.setJournalMark(input.value);
+      else await repo.clearJournalMark(s.lesson.id, studentId);
+      await refresh(`journal-mark:${studentId}`);
+    } catch (error) {
+      errorBox.textContent = error.message;
+      errorBox.hidden = false;
+    }
+  }));
 }
 function render() {
   if (!s.user) return signIn();
@@ -340,6 +358,18 @@ function render() {
   if (s.screen === 'grid') return journalGrid();
   if (s.screen === 'lesson') return lessonWindow();
 }
+
+document.addEventListener('keydown', (event) => {
+  if (!s.dialogMode) return;
+  if (event.key === 'Escape') { event.preventDefault(); closeStudentDialog(); return; }
+  if (event.key !== 'Tab') return;
+  const dialog = app.querySelector('[role="dialog"]');
+  const focusable = [...(dialog?.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])].filter((item) => !item.hidden);
+  if (!focusable.length) return;
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-action]');
