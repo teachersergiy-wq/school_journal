@@ -1,4 +1,5 @@
 import { createRepository } from './data.js';
+import { runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 
 const app = document.querySelector('#app');
@@ -114,6 +115,27 @@ function monthShift(month, amount) {
   const next = new Date(year, number - 1 + amount, 1);
   return next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0');
 }
+function syncGridCellFromWindowData(lessonId, studentId) {
+  const student = s.windowData?.students?.find((item) => item.id === studentId);
+  const record = student?.record ?? {};
+  const assessments = record.assessments ?? [];
+  const selectedId = record.journalAssessmentId ?? assessments.find((item) => item.inJournal)?.id ?? null;
+  const selected = assessments.find((item) => item.id === selectedId);
+  if (s.gridData?.cells) {
+    s.gridData.cells[`${lessonId}:${studentId}`] = {
+      isAbsent: Boolean(record.isAbsent),
+      mark: record.isAbsent ? 'н' : selected?.value ?? record.journalValue ?? null
+    };
+  }
+}
+function updateWindowStudentRecord(studentId, update) {
+  const student = s.windowData?.students?.find((item) => item.id === studentId);
+  if (!student) return;
+  student.record ??= { isAbsent: false, assessments: [], behavior: [], exits: [] };
+  update(student.record);
+  syncGridCellFromWindowData(s.lesson.id, studentId);
+}
+
 async function openStudentLesson(lessonId, studentId) {
   s.lesson = s.lessons.find((item) => item.id === lessonId);
   if (!s.lesson) return;
@@ -253,19 +275,32 @@ function lessonWindow() {
     const scrollY = window.scrollY;
     const dialogBody = app.querySelector('.student-dialog-body');
     const dialogScrollTop = dialogBody?.scrollTop ?? 0;
+    const active = document.activeElement;
+    const activeForm = active?.closest?.('form[data-form-key]');
+    const focus = activeForm ? {
+      formKey: activeForm.dataset.formKey,
+      name: active.name || '',
+      nameIndex: active.name ? [...activeForm.elements].filter((item) => item.name === active.name).indexOf(active) : -1,
+      tag: active.tagName?.toLowerCase(),
+      tagIndex: [...activeForm.querySelectorAll(active.tagName?.toLowerCase() || 'button')].indexOf(active)
+    } : null;
     const anchor = dialogMode ? null : [...app.querySelectorAll('[data-student-card]')].find((card) => card.getBoundingClientRect().bottom > 0);
     const anchorId = anchor?.dataset.studentCard;
     const anchorTop = anchor?.getBoundingClientRect().top;
     s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
-    if (dialogMode) {
-      const cell = await repo.getJournalCell(s.lesson.id, s.dialogStudentId);
-      s.gridData.cells[`${s.lesson.id}:${s.dialogStudentId}`] = cell;
-    }
+    if (dialogMode) syncGridCellFromWindowData(s.lesson.id, s.dialogStudentId);
     render();
     restoreDrafts(drafts, skipKey);
     if (dialogMode) {
       const nextDialogBody = app.querySelector('.student-dialog-body');
       if (nextDialogBody) nextDialogBody.scrollTop = dialogScrollTop;
+      let nextFocus = null;
+      if (focus) {
+        const nextForm = [...app.querySelectorAll('form[data-form-key]')].find((item) => item.dataset.formKey === focus.formKey);
+        if (nextForm && focus.name) nextFocus = [...nextForm.elements].filter((item) => item.name === focus.name)[focus.nameIndex];
+        else if (nextForm && focus.tag) nextFocus = nextForm.querySelectorAll(focus.tag)[focus.tagIndex];
+      }
+      (nextFocus ?? app.querySelector('[data-dialog-close]') ?? app.querySelector('[role="dialog"]'))?.focus?.({ preventScroll: true });
       return;
     }
     if (anchorId) {
@@ -273,6 +308,25 @@ function lessonWindow() {
       const nextTop = nextAnchor?.getBoundingClientRect().top;
       window.scrollTo(0, scrollY + (Number.isFinite(nextTop) && Number.isFinite(anchorTop) ? nextTop - anchorTop : 0));
     } else window.scrollTo(0, scrollY);
+  };
+  const runWriteAndRefresh = async (form, errorBox, save, skipKey = form.dataset.formKey) => {
+    const outcome = await saveOnceWithRefresh(form._saveState ??= {}, {
+      save,
+      refresh: () => refresh(skipKey),
+      setBusy: (busy) => form.querySelectorAll('button, input, select').forEach((control) => { control.disabled = busy; }),
+      onRefreshError: () => {
+        errorBox.textContent = 'Збережено, але не вдалося оновити екран.';
+        errorBox.hidden = false;
+      }
+    });
+    if (outcome.status === 'save-failed') {
+      errorBox.textContent = outcome.error?.message || 'Не вдалося зберегти зміни.';
+      errorBox.hidden = false;
+    } else if (outcome.status === 'saved-refresh-failed') {
+      const submit = form.querySelector('button[type="submit"], button:not([type])');
+      if (submit) { submit.disabled = true; submit.textContent = 'Збережено'; }
+    }
+    return outcome;
   };
   app.querySelectorAll('[data-record-form]').forEach((form) => {
     form.querySelector('[data-add-exit]').addEventListener('click', () => {
@@ -298,13 +352,8 @@ function lessonWindow() {
       };
       const errorBox = form.querySelector('[data-error]');
       errorBox.hidden = true;
-      try {
-        await repo.saveLessonRecord(s.lesson.id, student.id, values, d.behaviorMarks);
-        await refresh(form.dataset.formKey);
-      } catch (error) {
-        errorBox.textContent = error.message;
-        errorBox.hidden = false;
-      }
+      updateWindowStudentRecord(student.id, (record) => Object.assign(record, values));
+      await runWriteAndRefresh(form, errorBox, () => repo.saveLessonRecord(s.lesson.id, student.id, values, d.behaviorMarks));
     });
   });
   app.querySelectorAll('[data-assessment-form], [data-new-assessment]').forEach((form) => form.addEventListener('submit', async (event) => {
@@ -318,42 +367,73 @@ function lessonWindow() {
       lessonId: s.lesson.id, studentId: student.id, value: data.get('value'), kind: data.get('kind'),
       boardRefused: Boolean(student.record?.boardRefused), isAbsent: Boolean(student.record?.isAbsent)
     };
-    try {
-      if (existing) await repo.updateAssessment({ ...values, assessmentId: existing });
-      else await repo.createAssessment(values);
-      await refresh(form.dataset.formKey);
-    } catch (error) {
-      errorBox.textContent = error.message;
-      errorBox.hidden = false;
-    }
+    const outcome = await runWriteAndRefresh(form, errorBox, async () => {
+      if (existing) {
+        await repo.updateAssessment({ ...values, assessmentId: existing });
+        updateWindowStudentRecord(student.id, (record) => {
+          const item = (record.assessments ?? []).find((assessment) => assessment.id === existing);
+          if (item) { item.value = Number(values.value); item.kind = values.kind; }
+        });
+      } else {
+        const created = await repo.createAssessment(values);
+        updateWindowStudentRecord(student.id, (record) => { (record.assessments ??= []).push(created); });
+        return created;
+      }
+    });
+    if (outcome.status === 'already-saved') return;
   }));
   app.querySelectorAll('[data-delete-assessment]').forEach((button) => button.addEventListener('click', async () => {
     if (!confirm('Видалити цю оцінку?')) return;
     const errorBox = button.closest('.assessment-editor').querySelector('[data-assessment-error]');
     errorBox.hidden = true;
-    try {
-      await repo.deleteAssessment({
-        lessonId: s.lesson.id, studentId: button.dataset.studentId, assessmentId: button.dataset.deleteAssessment
-      });
-      await refresh(`assessment:${button.dataset.studentId}:${button.dataset.deleteAssessment}`);
-    } catch (error) {
-      errorBox.textContent = error.message;
-      errorBox.hidden = false;
-    }
+    const studentId = button.dataset.studentId;
+    const outcome = await saveOnceWithRefresh(button._saveState ??= {}, {
+      save: async () => {
+        await repo.deleteAssessment({ lessonId: s.lesson.id, studentId, assessmentId: button.dataset.deleteAssessment });
+        updateWindowStudentRecord(studentId, (record) => {
+          record.assessments = (record.assessments ?? []).filter((item) => item.id !== button.dataset.deleteAssessment);
+        });
+      },
+      refresh: () => refresh(`assessment:${studentId}:${button.dataset.deleteAssessment}`),
+      setBusy: (busy) => { button.disabled = busy; },
+      onRefreshError: () => { errorBox.textContent = 'Збережено, але не вдалося оновити екран.'; errorBox.hidden = false; }
+    });
+    if (outcome.status === 'save-failed') { errorBox.textContent = outcome.error?.message || 'Не вдалося видалити оцінку.'; errorBox.hidden = false; }
+    if (outcome.status === 'saved-refresh-failed') { button.disabled = true; button.textContent = 'Видалено'; }
   }));
 
   app.querySelectorAll('[data-journal-mark]').forEach((input) => input.addEventListener('change', async () => {
     const studentId = input.dataset.studentId;
-    const errorBox = input.closest('.assessment-editor').querySelector('[data-journal-mark-error]');
+    const editor = input.closest('.assessment-editor');
+    const errorBox = editor.querySelector('[data-journal-mark-error]');
+    const radios = [...editor.querySelectorAll('[data-journal-mark]')];
+    const previousValue = input.dataset.previousValue ?? '';
+    const nextValue = input.value;
     errorBox.hidden = true;
-    try {
-      if (input.value) await repo.setJournalMark(input.value);
-      else await repo.clearJournalMark(s.lesson.id, studentId);
-      await refresh(`journal-mark:${studentId}`);
-    } catch (error) {
-      errorBox.textContent = error.message;
-      errorBox.hidden = false;
-    }
+    await runJournalMarkChange({
+      previousValue,
+      nextValue,
+      persist: async (value) => {
+        if (value) await repo.setJournalMark(value);
+        else await repo.clearJournalMark(s.lesson.id, studentId);
+      },
+      setSelection: (value) => radios.forEach((radio) => { radio.checked = radio.value === value; }),
+      setBusy: (busy) => editor.querySelectorAll('button, input, select').forEach((control) => { control.disabled = busy; }),
+      onError: (error) => { errorBox.textContent = error.message; errorBox.hidden = false; },
+      afterSave: async () => {
+        updateWindowStudentRecord(studentId, (record) => {
+          record.journalAssessmentId = nextValue || null;
+          for (const assessment of record.assessments ?? []) assessment.inJournal = Boolean(nextValue) && assessment.id === nextValue;
+        });
+        radios.forEach((radio) => { radio.dataset.previousValue = nextValue; });
+        try {
+          await refresh(`journal-mark:${studentId}`);
+        } catch {
+          errorBox.textContent = 'Збережено, але не вдалося оновити екран.';
+          errorBox.hidden = false;
+        }
+      }
+    });
   }));
 }
 function render() {
