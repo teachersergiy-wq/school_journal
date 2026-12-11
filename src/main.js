@@ -121,10 +121,11 @@ function syncGridCellFromWindowData(lessonId, studentId) {
   const assessments = record.assessments ?? [];
   const selectedId = record.journalAssessmentId ?? assessments.find((item) => item.inJournal)?.id ?? null;
   const selected = assessments.find((item) => item.id === selectedId);
+  const hasExplicitSelection = Object.prototype.hasOwnProperty.call(record, 'journalAssessmentId') || assessments.some((item) => Object.prototype.hasOwnProperty.call(item, 'inJournal'));
   if (s.gridData?.cells) {
     s.gridData.cells[`${lessonId}:${studentId}`] = {
       isAbsent: Boolean(record.isAbsent),
-      mark: record.isAbsent ? 'н' : selected?.value ?? record.journalValue ?? null
+      mark: record.isAbsent ? 'н' : selected?.value ?? (hasExplicitSelection ? null : record.journalValue ?? null)
     };
   }
 }
