@@ -96,3 +96,23 @@ test('mock repository enforces absence and board-refusal rules in both direction
     /Спочатку видаліть оцінку за дошку/
   );
 });
+
+test('mock lesson window returns a copy so a newly created assessment is not added twice', async () => {
+  const repository = new MockJournalRepository();
+  const lessonId = 'alg-13';
+  const studentId = 'student-01';
+  const windowData = await repository.getLessonWindow(lessonId, 'algebra-8a');
+  const windowRecord = windowData.students.find((student) => student.id === studentId).record;
+
+  const created = await repository.createAssessment({
+    lessonId, studentId, value: 10, kind: 'current'
+  });
+
+  // Mirrors the UI update after createAssessment: the returned window record
+  // is updated optimistically before the next refresh.
+  windowRecord.assessments.push(created);
+
+  const refreshedRecord = (await repository.getLessonWindow(lessonId, 'algebra-8a'))
+    .students.find((student) => student.id === studentId).record;
+  assert.equal(refreshedRecord.assessments.filter((item) => item.id === created.id).length, 1);
+});
