@@ -93,11 +93,6 @@ export class MockJournalRepository {
     const record = records[lessonId]?.[studentId];
     for (const assessment of record?.assessments ?? []) assessment.inJournal = false;
   }
-  async getJournalCell(lessonId, studentId) {
-    const record = records[lessonId]?.[studentId] ?? {};
-    const selected = (record.assessments ?? []).find((assessment) => assessment.inJournal);
-    return { isAbsent: Boolean(record.isAbsent), mark: record.isAbsent ? 'н' : selected?.value ?? null };
-  }
   async getJournalGrid({ journalId, from, to }) {
     const items = (lessons[journalId] ?? []).filter((lesson) => lesson.date >= from && lesson.date <= to);
     const rows = [];
