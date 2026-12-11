@@ -1,5 +1,12 @@
 # Changelog — school_journal
 
+## 2026-12-11 — T-064 REWORK
+- Roll back a failed journal-radio selection and disable dialog controls while the request is pending.
+- Separate a successful write from a failed screen refresh; prevent duplicate submissions after the write has succeeded.
+- Restore dialog focus after DOM refresh and derive the grid cell from the refreshed lesson window, without a separate cell request.
+- Add focused tests for journal-choice rollback/busy state and save-once behaviour after refresh failure.
+
+
 ## 2026-11-22 — T-060 journal navigation
 - Added the signed-in home stub and class → subject → journal navigation flow for mock and Supabase repositories.
 - Added persistent home and level-by-level back controls plus navigation-state tests.

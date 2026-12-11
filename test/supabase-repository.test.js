@@ -24,7 +24,8 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
         is_absent: false, homework: 'done', has_notebook: true, has_textbook: false,
         not_taking_notes: false, board_refused: false, late_minutes: 4,
         behavior_codes: ['active'], exit_reasons: ['toilet'],
-        assessments: [{ id: 'assessment-1', value: 9, kind: 'future_kind' }]
+        assessments: [{ id: 'assessment-1', value: 9, kind: 'future_kind', in_journal: true }],
+        journal_assessment_id: 'assessment-1', journal_value: 9, journal_kind: 'future_kind'
       }];
       throw new Error('Unexpected endpoint in test');
     }
@@ -44,7 +45,8 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
     id: 'record-1', isAbsent: false, homework: 'done', hasNotebook: true,
     hasTextbook: false, notTakingNotes: false, boardRefused: false, lateMinutes: 4,
     behavior: ['active'], exits: [{ reason: 'toilet' }],
-    assessments: [{ id: 'assessment-1', value: 9, kind: 'future_kind' }]
+    assessments: [{ id: 'assessment-1', value: 9, kind: 'future_kind', inJournal: true }],
+    journalAssessmentId: 'assessment-1', journalValue: 9, journalKind: 'future_kind'
   });
   assert.deepEqual(windowData.behaviorMarks, [{ id: 'active', label: 'Активна участь' }]);
   assert.equal(calls.find((call) => call.path === 'lessons').query.order, 'lesson_date.desc,lesson_number.desc');
@@ -106,4 +108,27 @@ test('saves lesson marks through named RPC arguments and manages assessments dir
   await assert.rejects(repository.saveLessonRecord('lesson-1', 'student-1', {
     isAbsent: false, boardRefused: true, assessments: [{ kind: 'board' }]
   }), /Спочатку видаліть оцінку за дошку/);
+});
+
+
+test('Supabase repository calls journal-mark RPCs without an extra cell query', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, params) { calls.push({ method: 'rpc', name, params }); return null; },
+    async get() { throw new Error('No extra cell query should be made'); }
+  });
+  await repository.setJournalMark('assessment-1');
+  await repository.clearJournalMark('lesson-1', 'student-1');
+  assert.deepEqual(calls, [
+    { method: 'rpc', name: 'set_journal_mark', params: { p_assessment_id: 'assessment-1' } },
+    { method: 'rpc', name: 'clear_journal_mark', params: { p_lesson_id: 'lesson-1', p_student_id: 'student-1' } }
+  ]);
+});
+
+test('Supabase journal-mark RPC failures are shown as friendly Ukrainian messages', async () => {
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc() { throw new Error('raw SQL error detail'); }
+  });
+  await assert.rejects(repository.setJournalMark('assessment-1'), /Не вдалося обрати оцінку для клітинки журналу/);
+  await assert.rejects(repository.clearJournalMark('lesson-1', 'student-1'), /Не вдалося очистити клітинку журналу/);
 });

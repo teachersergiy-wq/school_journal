@@ -25,12 +25,12 @@ async function exerciseAssessmentContract(repository, lessonId, studentId) {
     lessonId, studentId, assessmentId: created.id,
     value: 11, kind: 'control', boardRefused: false, isAbsent: false
   });
+  await assert.rejects(repository.saveLessonRecord(lessonId, studentId, {
+    isAbsent: true, assessments: [created]
+  }), /Спершу видаліть оцінки/);
   await repository.deleteAssessment({
     lessonId, studentId, assessmentId: created.id
   });
-  await assert.rejects(repository.saveLessonRecord(lessonId, studentId, {
-    isAbsent: true, assessments: [created]
-  }), /Спочатку видаліть оцінки/);
   await assert.rejects(repository.createAssessment({
     lessonId, studentId, value: 7, kind: 'current', isAbsent: true
   }), /спочатку зніміть позначку «н»/);
