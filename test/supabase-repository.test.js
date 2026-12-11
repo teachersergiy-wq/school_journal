@@ -111,29 +111,18 @@ test('saves lesson marks through named RPC arguments and manages assessments dir
 });
 
 
-test('Supabase repository calls the journal-mark RPCs and reads one updated cell', async () => {
+test('Supabase repository calls journal-mark RPCs without an extra cell query', async () => {
   const calls = [];
   const repository = new SupabaseJournalRepository({}, {
     async rpc(name, params) { calls.push({ method: 'rpc', name, params }); return null; },
-    async get(path, query) {
-      calls.push({ method: 'get', path, query });
-      return [{ lesson_id: 'lesson-1', student_id: 'student-1', is_absent: false, journal_value: 12 }];
-    }
+    async get() { throw new Error('No extra cell query should be made'); }
   });
   await repository.setJournalMark('assessment-1');
   await repository.clearJournalMark('lesson-1', 'student-1');
-  assert.deepEqual(calls.slice(0, 2), [
+  assert.deepEqual(calls, [
     { method: 'rpc', name: 'set_journal_mark', params: { p_assessment_id: 'assessment-1' } },
     { method: 'rpc', name: 'clear_journal_mark', params: { p_lesson_id: 'lesson-1', p_student_id: 'student-1' } }
   ]);
-  assert.deepEqual(await repository.getJournalCell('lesson-1', 'student-1'), { isAbsent: false, mark: 12 });
-  assert.deepEqual(calls[2], {
-    method: 'get', path: 'v_lesson_window',
-    query: {
-      select: 'lesson_id,student_id,is_absent,journal_value',
-      lesson_id: 'eq.lesson-1', student_id: 'eq.student-1', limit: 1
-    }
-  });
 });
 
 test('Supabase journal-mark RPC failures are shown as friendly Ukrainian messages', async () => {
