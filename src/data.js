@@ -116,7 +116,10 @@ export class MockJournalRepository {
     if (!journal || !lesson) throw Error('Урок не знайдено.');
     return {
       journal, lesson, behaviorMarks,
-      students: students.map((student) => ({ ...student, record: records[lessonId]?.[student.id] ?? null }))
+      students: students.map((student) => ({
+        ...student,
+        record: records[lessonId]?.[student.id] ? structuredClone(records[lessonId][student.id]) : null
+      }))
     };
   }
 }
