@@ -196,6 +196,7 @@ as $$
 $$;
 
 revoke all on function private.plan_assignments(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.plan_assignments(uuid, uuid) to authenticated;
 
 -- C+D. get_journal_sequence extended
 drop function if exists public.get_journal_sequence(uuid, uuid);
@@ -332,7 +333,6 @@ as $$
     from public.bell_slots bs
     join term_for_day td on td.term_id = bs.term_id
   ),
-  -- continuous number over whole term per journal (one window, not nested per slot)
   seq as (
     select
       l.id as lesson_id,
@@ -356,7 +356,6 @@ as $$
     from public.lessons l
     join term_for_day td on l.lesson_date between td.starts_on and td.ends_on
   ),
-  -- plan assignments for every journal that appears in today's schedule entries
   journals_today as (
     select distinct se.journal_id
     from day_info di
@@ -571,7 +570,6 @@ begin
     raise exception 'save_lesson_plan: p_items must be a JSON array';
   end if;
 
-  -- Collect ids that must remain (fixed to a lesson)
   for v_fixed in
     select i.id
     from public.lesson_plan_items i
@@ -590,7 +588,6 @@ begin
     end if;
   end loop;
 
-  -- Two-step renumber to avoid unique clashes
   update public.lesson_plan_items
   set position = position + 100000
   where journal_id = p_journal_id and term_id = p_term_id;
