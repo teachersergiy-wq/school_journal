@@ -155,7 +155,7 @@ begin
   from generate_series(0, 8) g;
   select count(*) into v_n
   from public.get_journal_sequence(v_journal, v_term)
-  where status = 'planned' and effective_topic is null and lesson_number = 9;
+  where status = 'planned' and effective_topic is null and slot_number = 9;
   if v_n < 1 then
     v_fail := v_fail || 'expected NULL topics when plan exhausted; ';
   else
