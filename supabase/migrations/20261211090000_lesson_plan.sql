@@ -81,7 +81,7 @@ comment on column public.lessons.plan_item_id is
   'Fixed plan item when held; at most one lesson per item. Contract §10.4: only a held lesson occupies the item.';
 
 -- B2. Leaving held frees the plan item (decision 12 / §10.4).
--- Clear plan_item_id; clear topic only when it still matches the plan item topic.
+-- Clear plan_item_id; clear topic / work_type only when they still match the plan item.
 create or replace function public.clear_plan_on_unhold()
 returns trigger
 language plpgsql
@@ -90,12 +90,13 @@ set search_path = ''
 as $$
 declare
   v_plan_topic text;
+  v_plan_work public.work_type;
 begin
   if old.status = 'held'
      and new.status is distinct from 'held'
      and old.plan_item_id is not null
   then
-    select i.topic into v_plan_topic
+    select i.topic, i.work_type into v_plan_topic, v_plan_work
     from public.lesson_plan_items i
     where i.id = old.plan_item_id;
 
@@ -105,6 +106,14 @@ begin
        and new.topic is not distinct from v_plan_topic
     then
       new.topic := null;
+    end if;
+
+    -- Avoid leaving a cancelled/replaced lesson marked as control/independent
+    -- solely because work_type was copied from the plan at hold time.
+    if v_plan_work is not null
+       and new.work_type is not distinct from v_plan_work
+    then
+      new.work_type := null;
     end if;
   end if;
 
@@ -120,7 +129,7 @@ create trigger lessons_clear_plan_on_unhold
 revoke all on function public.clear_plan_on_unhold() from public, anon, authenticated;
 
 comment on function public.clear_plan_on_unhold() is
-  '§10.4: when a held lesson becomes cancelled/replaced/planned, free plan_item_id; clear topic only if it still equals the plan item topic.';
+  '§10.4: leaving held frees plan_item_id; clears topic/work_type only if they still equal the plan item values.';
 
 -- Helper: computed plan assignments for journal+term (SECURITY INVOKER, private)
 create or replace function private.plan_assignments(
