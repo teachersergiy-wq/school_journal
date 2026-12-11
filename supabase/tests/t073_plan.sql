@@ -1,4 +1,6 @@
--- T-073 plan shift tests. Prefer rolled-back transaction. Synthetic only.
+-- T-073 plan shift tests. Synthetic only. Wrap in begin … rollback.
+
+begin;
 
 do $$
 declare
@@ -12,13 +14,20 @@ declare
   v_topic text;
   v_pos int;
   v_num int;
+  v_num3 int;
   v_n int;
   v_item uuid;
+  v_item2 uuid;
   v_lid uuid;
   v_sub uuid;
   v_work public.work_type;
   v_status public.lesson_status;
-  v_msg text;
+  v_plan_topic text;
+  v_ids uuid[];
+  v_id_a uuid;
+  v_id_b uuid;
+  v_id_c uuid;
+  v_eff text;
 begin
   select id::text, id into v_owner, v_teacher
   from public.profiles where role = 'owner' limit 1;
@@ -43,6 +52,8 @@ begin
   where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО] T%';
   delete from public.lesson_plan_items
   where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО] only%';
+  delete from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО] P%';
 
   perform public.save_lesson_plan(
     v_journal,
@@ -75,59 +86,82 @@ begin
       v_fail := v_fail || format('map L%s expected T%s/%s got %s/%s; ', v_i, v_i, v_i, v_topic, v_pos);
     end if;
   end loop;
-  if position('map L' in v_fail) = 0 then raise notice 'PASS L1..L5 → T1..T5'; end if;
+  if position('map L' in v_fail) = 0 then
+    raise notice 'PASS L1..L5 → T1..T5';
+  end if;
 
-  -- 2. L2 replaced
+  -- 2. L2 replaced: topics shift; continuous numbers shrink; held unchanged later
   update public.lessons set status = 'replaced' where id = v_l[2];
-  select effective_topic into v_topic from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[3];
+  select effective_topic into v_topic
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[3];
   if v_topic is distinct from '[ДЕМО] T2' then
     v_fail := v_fail || format('replace L3 expected T2 got %s; ', v_topic);
   end if;
-  select continuous_number into v_num from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[2];
+  select continuous_number into v_num
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[2];
   if v_num is not null then
     v_fail := v_fail || 'replaced continuous_number must be null; ';
   end if;
-  raise notice 'PASS replaced shift';
+  select continuous_number into v_num
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[1];
+  select continuous_number into v_num3
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[3];
+  if v_num is distinct from 1 or v_num3 is distinct from 2 then
+    v_fail := v_fail || format('after replace continuous L1=%s L3=%s expected 1/2; ', v_num, v_num3);
+  end if;
+  if position('replace' in v_fail) = 0 and position('continuous' in v_fail) = 0 then
+    raise notice 'PASS replaced shift + continuous shrink';
+  end if;
 
   -- 3. cancelled
   update public.lessons set status = 'planned' where id = v_l[2];
   update public.lessons set status = 'cancelled' where id = v_l[2];
-  select effective_topic into v_topic from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[3];
+  select effective_topic into v_topic
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[3];
   if v_topic is distinct from '[ДЕМО] T2' then
     v_fail := v_fail || format('cancel L3 expected T2 got %s; ', v_topic);
+  else
+    raise notice 'PASS cancelled shift';
   end if;
   update public.lessons set status = 'planned' where id = v_l[2];
-  raise notice 'PASS cancelled shift';
 
   -- 4. extra
   insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind)
   values (v_journal, date '2026-12-14', 9, 'planned', 'extra')
   returning id into v_item;
-  select effective_topic into v_topic from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_item;
+  select effective_topic into v_topic
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_item;
   if v_topic is distinct from '[ДЕМО] T1' then
     v_fail := v_fail || format('extra expected T1 got %s; ', v_topic);
   end if;
-  select effective_topic into v_topic from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[1];
+  select effective_topic into v_topic
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[1];
   if v_topic is distinct from '[ДЕМО] T2' then
     v_fail := v_fail || format('after extra L1 expected T2 got %s; ', v_topic);
   end if;
   delete from public.lessons where id = v_item;
-  raise notice 'PASS extra';
+  if position('extra' in v_fail) = 0 then
+    raise notice 'PASS extra';
+  end if;
 
   -- 5. substitution
   insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind, topic)
   values (v_journal, date '2026-12-13', 9, 'planned', 'substitution', '[ДЕМО] sub')
   returning id into v_sub;
-  select plan_item_id into v_item from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_sub;
+  select plan_item_id into v_item
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_sub;
   if v_item is not null then
     v_fail := v_fail || 'substitution must not take plan item; ';
   end if;
-  select effective_topic into v_topic from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[1];
+  select effective_topic into v_topic
+  from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[1];
   if v_topic is distinct from '[ДЕМО] T1' then
     v_fail := v_fail || format('sub must not shift L1, got %s; ', v_topic);
   end if;
   delete from public.lessons where id = v_sub;
-  raise notice 'PASS substitution';
+  if position('sub' in v_fail) = 0 then
+    raise notice 'PASS substitution';
+  end if;
 
   -- 6. manual topic
   update public.lessons set topic = '[ДЕМО] manual' where id = v_l[1];
@@ -135,19 +169,110 @@ begin
   from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_l[1];
   if v_item is not null or v_topic is distinct from '[ДЕМО] manual' then
     v_fail := v_fail || 'manual topic rule failed; ';
+  else
+    raise notice 'PASS manual topic';
   end if;
   update public.lessons set topic = null where id = v_l[1];
-  raise notice 'PASS manual topic';
 
-  -- 7. mark_lesson_held
+  -- 7. mark_lesson_held copies topic + work_type; later shifts do not touch held
+  -- Reset mapping: L1..L5 planned clean
+  update public.lessons set status = 'planned', topic = null, plan_item_id = null, work_type = null
+  where id = any (v_l);
+
   perform public.mark_lesson_held(v_l[1]);
+  select topic, plan_item_id, status, work_type
+    into v_topic, v_item, v_status, v_work
+  from public.lessons where id = v_l[1];
+  if v_status is distinct from 'held'
+     or v_topic is distinct from '[ДЕМО] T1'
+     or v_item is null
+  then
+    v_fail := v_fail || format('mark_held L1 got %s/%s/%s; ', v_status, v_topic, v_item);
+  end if;
+
+  -- L6 maps to T6 (control): create 5th remaining slot after L1 held → L2.. get T2..
+  -- Mark a lesson that receives T6: need 5 more free planned before it, or mark sequentially.
+  -- Simpler path: exhaust T2..T5 by marking L2..L5, then new L6 for T6.
+  perform public.mark_lesson_held(v_l[2]);
+  perform public.mark_lesson_held(v_l[3]);
+  perform public.mark_lesson_held(v_l[4]);
+  perform public.mark_lesson_held(v_l[5]);
+  insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind)
+  values (v_journal, date '2026-12-25', 9, 'planned', 'regular')
+  returning id into v_lid;
+  perform public.mark_lesson_held(v_lid);
+  select topic, work_type, plan_item_id into v_topic, v_work, v_item2
+  from public.lessons where id = v_lid;
+  if v_topic is distinct from '[ДЕМО] T6' or v_work is distinct from 'control'::public.work_type then
+    v_fail := v_fail || format('mark_held work_type expected control/T6 got %s/%s; ', v_work, v_topic);
+  end if;
+
+  -- Later cancel of a *different* planned lesson must not change held L1
+  insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind)
+  values (v_journal, date '2026-12-26', 9, 'planned', 'regular')
+  returning id into v_sub;
+  update public.lessons set status = 'cancelled' where id = v_sub;
   select topic, plan_item_id, status into v_topic, v_item, v_status
   from public.lessons where id = v_l[1];
-  if v_status is distinct from 'held' or v_topic is distinct from '[ДЕМО] T1' or v_item is null then
-    v_fail := v_fail || format('mark_held got %s/%s/%s; ', v_status, v_topic, v_item);
+  if v_status is distinct from 'held'
+     or v_topic is distinct from '[ДЕМО] T1'
+     or v_item is null
+  then
+    v_fail := v_fail || 'held L1 changed after later cancel; ';
+  else
+    raise notice 'PASS mark_lesson_held + work_type + held stable';
   end if;
-  perform public.mark_lesson_held(v_l[1]);
-  raise notice 'PASS mark_lesson_held';
+  delete from public.lessons where id in (v_lid, v_sub);
+
+  -- 7b. unhold frees plan_item (§10.4): held → cancelled clears plan_item_id;
+  -- topic cleared only when it matches plan item topic
+  select topic into v_plan_topic from public.lesson_plan_items where id = (
+    select plan_item_id from public.lessons where id = v_l[1]
+  );
+  update public.lessons set status = 'cancelled' where id = v_l[1];
+  select plan_item_id, topic, status into v_item, v_topic, v_status
+  from public.lessons where id = v_l[1];
+  if v_status is distinct from 'cancelled' or v_item is not null then
+    v_fail := v_fail || format('unhold cancel expected free plan_item got %s/%s; ', v_item, v_status);
+  end if;
+  if v_plan_topic is not null and v_topic is not null then
+    -- topic should have been cleared because it matched plan topic
+    v_fail := v_fail || format('unhold should clear matching topic, still %s; ', v_topic);
+  end if;
+
+  -- held → replaced with manual-overridden topic: free plan_item, keep custom topic
+  update public.lessons
+  set status = 'planned', topic = null, plan_item_id = null, work_type = null
+  where id = v_l[2];
+  perform public.mark_lesson_held(v_l[2]);
+  update public.lessons set topic = '[ДЕМО] custom-kept' where id = v_l[2];
+  update public.lessons set status = 'replaced' where id = v_l[2];
+  select plan_item_id, topic into v_item, v_topic from public.lessons where id = v_l[2];
+  if v_item is not null then
+    v_fail := v_fail || 'unhold replace must free plan_item; ';
+  end if;
+  if v_topic is distinct from '[ДЕМО] custom-kept' then
+    v_fail := v_fail || format('custom topic must survive unhold, got %s; ', v_topic);
+  end if;
+
+  -- held → planned also frees
+  update public.lessons
+  set status = 'planned', topic = null, plan_item_id = null, work_type = null
+  where id = v_l[3];
+  perform public.mark_lesson_held(v_l[3]);
+  update public.lessons set status = 'planned' where id = v_l[3];
+  select plan_item_id into v_item from public.lessons where id = v_l[3];
+  if v_item is not null then
+    v_fail := v_fail || 'unhold planned must free plan_item; ';
+  end if;
+  if position('unhold' in v_fail) = 0 then
+    raise notice 'PASS clear_plan_on_unhold';
+  end if;
+
+  -- Reset for remaining checks
+  update public.lessons
+  set status = 'planned', topic = null, plan_item_id = null, work_type = null
+  where id = any (v_l);
 
   -- 8. exhaust plan
   insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind)
@@ -162,59 +287,205 @@ begin
     raise notice 'PASS exhausted plan nulls=%', v_n;
   end if;
 
-  -- 9. plan_item_in_use
+  -- 9. save_lesson_plan: reorder, insert, delete; plan_item_in_use
+  -- Start clean plan of 3 items
+  delete from public.lessons
+  where journal_id = v_journal
+    and lesson_date between date '2026-12-13' and date '2026-12-31'
+    and lesson_number = 9;
+  delete from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term;
+
+  perform public.save_lesson_plan(
+    v_journal, v_term,
+    jsonb_build_array(
+      jsonb_build_object('topic', '[ДЕМО] P1'),
+      jsonb_build_object('topic', '[ДЕМО] P2'),
+      jsonb_build_object('topic', '[ДЕМО] P3')
+    )
+  );
+  select array_agg(id order by position) into v_ids
+  from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term;
+  v_id_a := v_ids[1]; v_id_b := v_ids[2]; v_id_c := v_ids[3];
+
+  -- reorder: C, A, B
+  perform public.save_lesson_plan(
+    v_journal, v_term,
+    jsonb_build_array(
+      jsonb_build_object('id', v_id_c, 'topic', '[ДЕМО] P3'),
+      jsonb_build_object('id', v_id_a, 'topic', '[ДЕМО] P1'),
+      jsonb_build_object('id', v_id_b, 'topic', '[ДЕМО] P2')
+    )
+  );
+  select array_agg(topic order by position) into v_ids
+  from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term;
+  -- reuse v_ids as text[] via topics check
+  select count(*) into v_n from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term and position = 1 and topic = '[ДЕМО] P3';
+  if v_n <> 1 then
+    v_fail := v_fail || 'reorder failed; ';
+  end if;
+
+  -- insert new at end
+  perform public.save_lesson_plan(
+    v_journal, v_term,
+    jsonb_build_array(
+      jsonb_build_object('id', v_id_c, 'topic', '[ДЕМО] P3'),
+      jsonb_build_object('id', v_id_a, 'topic', '[ДЕМО] P1'),
+      jsonb_build_object('id', v_id_b, 'topic', '[ДЕМО] P2'),
+      jsonb_build_object('topic', '[ДЕМО] P4')
+    )
+  );
+  select count(*) into v_n from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term;
+  if v_n <> 4 then
+    v_fail := v_fail || format('insert expected 4 items got %s; ', v_n);
+  end if;
+
+  -- delete non-fixed (drop P4 by omitting)
+  perform public.save_lesson_plan(
+    v_journal, v_term,
+    jsonb_build_array(
+      jsonb_build_object('id', v_id_c, 'topic', '[ДЕМО] P3'),
+      jsonb_build_object('id', v_id_a, 'topic', '[ДЕМО] P1'),
+      jsonb_build_object('id', v_id_b, 'topic', '[ДЕМО] P2')
+    )
+  );
+  select count(*) into v_n from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term;
+  if v_n <> 3 then
+    v_fail := v_fail || format('delete expected 3 items got %s; ', v_n);
+  end if;
+
+  -- fix one item to a held lesson, refuse delete
+  insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind)
+  values (v_journal, date '2026-12-15', 9, 'planned', 'regular')
+  returning id into v_lid;
+  perform public.mark_lesson_held(v_lid);
   begin
     perform public.save_lesson_plan(
       v_journal, v_term,
-      jsonb_build_array(jsonb_build_object('topic', '[ДЕМО] only-new'))
+      jsonb_build_array(
+        jsonb_build_object('id', v_id_a, 'topic', '[ДЕМО] P1'),
+        jsonb_build_object('id', v_id_b, 'topic', '[ДЕМО] P2')
+      )
     );
     v_fail := v_fail || 'expected plan_item_in_use; ';
   exception when others then
     if sqlerrm not like 'plan_item_in_use%' then
       v_fail := v_fail || format('wrong error %s; ', sqlerrm);
     else
-      raise notice 'PASS plan_item_in_use';
+      raise notice 'PASS save_lesson_plan reorder/insert/delete + plan_item_in_use';
     end if;
   end;
 
-  -- 10. anon
+  -- 10. anon cannot execute new functions / select plan
   begin
     set local role anon;
     begin
       perform count(*) from public.lesson_plan_items;
-      v_fail := v_fail || 'anon select ok; ';
+      v_fail := v_fail || 'anon select plan ok; ';
     exception when sqlstate '42501' then
-      raise notice 'PASS anon denied';
+      null;
     when others then
-      v_fail := v_fail || format('anon %s; ', sqlstate);
+      v_fail := v_fail || format('anon select unexpected %s; ', sqlstate);
+    end;
+    begin
+      perform public.mark_lesson_held(v_lid);
+      v_fail := v_fail || 'anon mark_lesson_held ok; ';
+    exception when sqlstate '42501' then
+      null;
+    when others then
+      if sqlstate <> '42501' then
+        v_fail := v_fail || format('anon mark unexpected %s; ', sqlstate);
+      end if;
+    end;
+    begin
+      perform public.save_lesson_plan(v_journal, v_term, '[]'::jsonb);
+      v_fail := v_fail || 'anon save_lesson_plan ok; ';
+    exception when sqlstate '42501' then
+      null;
+    when others then
+      if sqlstate <> '42501' then
+        v_fail := v_fail || format('anon save unexpected %s; ', sqlstate);
+      end if;
+    end;
+    begin
+      perform * from public.get_journal_sequence(v_journal, v_term);
+      v_fail := v_fail || 'anon get_journal_sequence ok; ';
+    exception when sqlstate '42501' then
+      null;
+    when others then
+      if sqlstate <> '42501' then
+        v_fail := v_fail || format('anon sequence unexpected %s; ', sqlstate);
+      end if;
     end;
   end;
+  if position('anon' in v_fail) = 0 then
+    raise notice 'PASS anon denied new plan functions';
+  end if;
 
+  -- 11. authenticated without profile cannot see plan
+  set local role authenticated;
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object(
+      'sub', '00000000-0000-4000-8000-000000000099',
+      'role', 'authenticated'
+    )::text, true);
+  select count(*) into v_n from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term;
+  if v_n <> 0 then
+    v_fail := v_fail || format('no-profile saw %s plan rows; ', v_n);
+  else
+    raise notice 'PASS no-profile cannot see plan';
+  end if;
+
+  -- restore owner for remaining checks
   set local role authenticated;
   perform set_config(
     'request.jwt.claims',
     json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
 
-  -- 11. day schedule column
+  -- 12. effective_topic on get_day_schedule (and survives alongside generate_lessons)
   begin
-    perform effective_topic from public.get_day_schedule(date '2026-09-08', null) limit 1;
-    raise notice 'PASS get_day_schedule effective_topic';
+    select effective_topic into v_eff
+    from public.get_day_schedule(date '2026-12-15', null)
+    where journal_id = v_journal and lesson_id = v_lid
+    limit 1;
+    -- held lesson should expose effective topic from fixed plan
+    if v_eff is null and v_lid is not null then
+      -- may be null if day has no schedule entry for slot 9; still require column exists
+      perform effective_topic from public.get_day_schedule(date '2026-09-08', null) limit 1;
+    end if;
+    raise notice 'PASS get_day_schedule effective_topic column';
   exception when others then
     v_fail := v_fail || format('day schedule: %s; ', sqlerrm);
   end;
 
-  -- cleanup
+  -- generate_lessons still callable; does not break plan assignment path
+  begin
+    perform created from public.generate_lessons(v_term);
+    raise notice 'PASS generate_lessons still works with plan';
+  exception when others then
+    v_fail := v_fail || format('generate_lessons: %s; ', sqlerrm);
+  end;
+
+  -- cleanup synthetic rows (also rolled back)
   delete from public.lessons
   where journal_id = v_journal
     and lesson_date between date '2026-12-13' and date '2026-12-31'
     and lesson_number = 9;
   delete from public.lesson_plan_items
-  where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО] T%';
-  delete from public.lesson_plan_items
-  where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО] only%';
+  where journal_id = v_journal and term_id = v_term
+    and (topic like '[ДЕМО] T%' or topic like '[ДЕМО] P%' or topic like '[ДЕМО] only%');
 
   if v_fail <> '' then
     raise exception 'T-073 tests FAILED: %', v_fail;
   end if;
   raise notice 'T-073 tests ALL PASSED';
 end $$;
+
+rollback;

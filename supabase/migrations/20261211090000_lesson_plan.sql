@@ -78,7 +78,49 @@ create unique index if not exists lessons_one_plan_item
   where plan_item_id is not null;
 
 comment on column public.lessons.plan_item_id is
-  'Fixed plan item when held; at most one lesson per item.';
+  'Fixed plan item when held; at most one lesson per item. Contract §10.4: only a held lesson occupies the item.';
+
+-- B2. Leaving held frees the plan item (decision 12 / §10.4).
+-- Clear plan_item_id; clear topic only when it still matches the plan item topic.
+create or replace function public.clear_plan_on_unhold()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_plan_topic text;
+begin
+  if old.status = 'held'
+     and new.status is distinct from 'held'
+     and old.plan_item_id is not null
+  then
+    select i.topic into v_plan_topic
+    from public.lesson_plan_items i
+    where i.id = old.plan_item_id;
+
+    new.plan_item_id := null;
+
+    if v_plan_topic is not null
+       and new.topic is not distinct from v_plan_topic
+    then
+      new.topic := null;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists lessons_clear_plan_on_unhold on public.lessons;
+create trigger lessons_clear_plan_on_unhold
+  before update of status on public.lessons
+  for each row execute function public.clear_plan_on_unhold();
+
+revoke all on function public.clear_plan_on_unhold() from public, anon, authenticated;
+
+comment on function public.clear_plan_on_unhold() is
+  '§10.4: when a held lesson becomes cancelled/replaced/planned, free plan_item_id; clear topic only if it still equals the plan item topic.';
 
 -- Helper: computed plan assignments for journal+term (SECURITY INVOKER, private)
 create or replace function private.plan_assignments(
@@ -281,7 +323,7 @@ grant execute on function public.get_journal_sequence(uuid, uuid) to authenticat
 comment on function public.get_journal_sequence(uuid, uuid) is
   'Journal sequence + effective_topic / plan_item from plan shift rules.';
 
--- E. Extend day/week schedule with effective_topic (one plan_assignments CTE per term, not per row)
+-- E. Extend day/week schedule with effective_topic (one plan_assignments per journal/term, not per row)
 drop function if exists public.get_day_schedule(date, uuid);
 drop function if exists public.get_week_schedule(date, uuid);
 
