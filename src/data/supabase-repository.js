@@ -1,5 +1,5 @@
 import { createSupabaseClient } from './supabase-client.js';
-import { buildJournalGrid, getJournalCell as mapJournalCell } from './journal-grid-model.js';
+import { buildJournalGrid } from './journal-grid-model.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const toArray = (value) => {
@@ -131,16 +131,6 @@ export class SupabaseJournalRepository {
     } catch {
       throw new Error('Не вдалося очистити клітинку журналу. Перевірте доступ і повторіть спробу.');
     }
-  }
-
-  async getJournalCell(lessonId, studentId) {
-    const rows = await this.client.get('v_lesson_window', {
-      select: 'lesson_id,student_id,is_absent,journal_value',
-      lesson_id: 'eq.' + lessonId,
-      student_id: 'eq.' + studentId,
-      limit: 1
-    });
-    return mapJournalCell(rows?.[0] ?? {});
   }
 
   async getJournals() {
