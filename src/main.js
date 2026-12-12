@@ -423,7 +423,7 @@ function journalGrid() {
 
 function renderLessonWindowPreservingDrafts() {
   const drafts = captureLessonDrafts(app);
-  const focus = captureLessonFocus(app, document.activeElement);
+  const focus = captureLessonFocus(document.activeElement);
   render();
   restoreLessonDrafts(app, drafts);
   restoreLessonFocus(app, focus);
