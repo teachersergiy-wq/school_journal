@@ -32,6 +32,28 @@ export class MockJournalRepository {
     items.push(lesson);
     return lesson;
   }
+  async updateLesson(lessonId, { date, number, topic }) {
+    const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
+    if (!entry) throw new Error('Урок не знайдено.');
+    const [journalId, items] = entry;
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || !String(topic ?? '').trim()) {
+      throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
+    }
+    if (items.some((lesson) => lesson.id !== lessonId && lesson.date === date && lesson.number === Number(number))) {
+      throw new Error('У цьому журналі вже є урок на цю дату з таким номером.');
+    }
+    const lesson = items.find((item) => item.id === lessonId);
+    Object.assign(lesson, { date, number: Number(number), topic: String(topic).trim() });
+    return { ...lesson, journalId };
+  }
+  async deleteLesson(lessonId) {
+    const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
+    if (!entry) throw new Error('Урок не знайдено.');
+    const [journalId, items] = entry;
+    items.splice(items.findIndex((lesson) => lesson.id === lessonId), 1);
+    delete records[lessonId];
+    return { id: lessonId, journalId };
+  }
   async saveLessonRecord(lessonId, studentId, values) {
     const record = records[lessonId]?.[studentId];
     const currentAssessments = record?.assessments ?? values.assessments ?? [];
