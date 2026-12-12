@@ -1,5 +1,6 @@
 -- T-094 part 1b: reports + append columns (D+E)
 -- Continues 20261212210000_replacements_held_rule.sql
+-- REWORK: revoke ALL from authenticated on views, then GRANT SELECT only.
 
 create or replace function private.bell_times_for_date(
   p_date date,
@@ -475,5 +476,9 @@ left join public.v_lesson_numbers n on n.lesson_id = l.id;
 comment on view public.v_lesson_window is
   'Lesson window + kind/number/other_teacher_name. RLS via security_invoker.';
 
-revoke all on table public.v_lesson_window from anon, public;
+-- Least privilege: strip any default INSERT/UPDATE/DELETE/TRUNCATE/etc., SELECT only.
+revoke all on table public.v_lesson_window from public, anon, authenticated;
 grant select on public.v_lesson_window to authenticated;
+
+revoke all on table public.v_lesson_numbers from public, anon, authenticated;
+grant select on public.v_lesson_numbers to authenticated;
