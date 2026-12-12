@@ -5,6 +5,7 @@ import { getLessonImpact } from './data/lesson-impact.js';
 import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
+import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 
 const app = document.querySelector('#app');
@@ -138,9 +139,7 @@ async function openLessonById(lessonId) {
   s.lesson = s.lessons.find((item) => item.id === lessonId);
   if (!s.lesson) return;
   s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
-  s.lessonStatusConfirm = null;
-  s.lessonStatusNote = s.lesson.note ?? '';
-  s.lessonManagementError = '';
+  resetLessonManagementState(s, s.lesson);
   s.focusStudentId = null;
   s.nav = navigateTo(s.nav, 'lesson', { lessonId: s.lesson.id, journalId: s.journal.id });
   s.screen = 'lesson';
@@ -175,7 +174,7 @@ async function saveLessonMutation(save) {
       ? 'Збережено, але не вдалося оновити екран.'
       : '';
   }
-  render();
+  renderLessonWindowPreservingDrafts();
 }
 
 async function saveLessonStatus(status, confirmed = false) {
@@ -184,7 +183,7 @@ async function saveLessonStatus(status, confirmed = false) {
   if (status !== 'held' && requiresLessonStatusConfirmation(impact) && !confirmed) {
     s.lessonStatusConfirm = status;
     s.lessonStatusNote = note;
-    render();
+    renderLessonWindowPreservingDrafts();
     return;
   }
   await saveLessonMutation(() => status === 'held'
@@ -323,6 +322,7 @@ async function openStudentLesson(lessonId, studentId) {
   s.gridScrollTop = gridScroll?.scrollTop ?? 0;
   try {
     s.windowData = await repo.getLessonWindow(lessonId, s.journal.id);
+    resetLessonManagementState(s, s.lesson);
     s.dialogStudentId = studentId;
     s.dialogMode = true;
     s.screen = 'lesson';
@@ -421,6 +421,14 @@ function journalGrid() {
   });
 }
 
+function renderLessonWindowPreservingDrafts() {
+  const drafts = captureLessonDrafts(app);
+  const focus = captureLessonFocus(app, document.activeElement);
+  render();
+  restoreLessonDrafts(app, drafts);
+  restoreLessonFocus(app, focus);
+}
+
 function lessonWindow() {
   const d = s.windowData;
   const dialogMode = Boolean(s.dialogMode && s.dialogStudentId);
@@ -457,7 +465,7 @@ function lessonWindow() {
     app.querySelector('[data-cancel-lesson-status]')?.addEventListener('click', () => {
       s.lessonStatusConfirm = null;
       s.lessonManagementError = '';
-      render();
+      renderLessonWindowPreservingDrafts();
     });
     app.querySelector('[name="lesson-note"]')?.addEventListener('input', (event) => {
       s.lessonStatusNote = event.currentTarget.value;
@@ -472,41 +480,8 @@ function lessonWindow() {
     app.querySelector('[data-dialog-backdrop]')?.addEventListener('click', (event) => { if (event.target === event.currentTarget) closeStudentDialog(); });
   }
 
-  const captureDrafts = () => [...app.querySelectorAll('form[data-form-key]')].map((form) => {
-    const occurrences = new Map();
-    const fields = [...form.elements].filter((field) => field.name).map((field) => {
-      const index = occurrences.get(field.name) ?? 0;
-      occurrences.set(field.name, index + 1);
-      return { name: field.name, index, value: field.value, checked: field.checked };
-    });
-    return { key: form.dataset.formKey, fields };
-  });
-  const restoreDrafts = (drafts, skipKey) => {
-    for (const draft of drafts) {
-      if (draft.key === skipKey) continue;
-      const form = [...app.querySelectorAll('form[data-form-key]')].find((item) => item.dataset.formKey === draft.key);
-      if (!form) continue;
-      const desiredExitCount = draft.fields.filter((field) => field.name === 'exits').length;
-      const exitList = form.querySelector('[data-exit-list]');
-      if (exitList) {
-        while (exitList.querySelectorAll('select[name="exits"]').length > desiredExitCount) exitList.lastElementChild?.remove();
-        while (exitList.querySelectorAll('select[name="exits"]').length < desiredExitCount) {
-          const row = document.createElement('div');
-          row.className = 'exit-row';
-          row.innerHTML = '<select name="exits"><option value="" selected>Не позначено</option><option value="toilet">Туалет</option><option value="phone">Телефон</option><option value="other">Інше</option></select><button type="button" class="text-button" data-remove-exit aria-label="Прибрати вихід">−</button>';
-          exitList.append(row);
-        }
-      }
-      for (const saved of draft.fields) {
-        const field = [...form.elements].filter((item) => item.name === saved.name)[saved.index];
-        if (!field) continue;
-        if (field.type === 'checkbox' || field.type === 'radio') field.checked = saved.checked;
-        else field.value = saved.value;
-      }
-    }
-  };
   const refresh = async (skipKey) => {
-    const drafts = captureDrafts();
+    const drafts = captureLessonDrafts(app);
     const scrollY = window.scrollY;
     const dialogBody = app.querySelector('.student-dialog-body');
     const dialogScrollTop = dialogBody?.scrollTop ?? 0;
@@ -525,7 +500,7 @@ function lessonWindow() {
     s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
     if (dialogMode) syncGridCellFromWindowData(s.lesson.id, s.dialogStudentId);
     render();
-    restoreDrafts(drafts, skipKey);
+    restoreLessonDrafts(app, drafts, skipKey);
     if (dialogMode) {
       const nextDialogBody = app.querySelector('.student-dialog-body');
       if (nextDialogBody) nextDialogBody.scrollTop = dialogScrollTop;
