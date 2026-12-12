@@ -176,9 +176,9 @@ async function openLessonEditor(lessonId) {
     form.querySelectorAll('button, input, select').forEach((control) => { control.disabled = true; });
     try {
       await repo.updateLesson(lessonId, values);
-      await refreshLessonViews();
       layer.remove();
-      render();
+      try { await refreshLessonViews(); render(); }
+      catch { render(); alert('Урок збережено, але не вдалося оновити екран.'); }
     } catch (err) {
       error.textContent = err.message || 'Не вдалося змінити урок.';
       error.hidden = false;
@@ -201,10 +201,12 @@ async function openLessonDeleteConfirmation(lessonId) {
     button.disabled = true;
     try {
       await repo.deleteLesson(lessonId);
-      await refreshLessonViews();
       s.focusDate = null;
       s.screen = 'lessons';
+      s.nav = navigateTo(s.nav, 'lessons', { classId: s.journal.classId, subjectId: s.journal.subjectId, journalId: s.journal.id });
       layer.remove();
+      try { await refreshLessonViews(); }
+      catch { alert('Урок видалено, але не вдалося оновити екран журналу.'); }
       render();
     } catch (err) {
       error.textContent = err.message || 'Не вдалося видалити урок.';
@@ -332,15 +334,7 @@ function journalGrid() {
   }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${s.lessons.length ? 'У цьому місяці уроків немає' : 'Журнал поки порожній'}</strong><p>${s.lessons.length ? 'Оберіть інший місяць або поверніться до списку уроків.' : 'Коли в журналі з’являться уроки та учні, тут буде таблиця оцінок.'}</p></div>`;
   app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
   app.querySelectorAll('[data-month-shift]').forEach((button) => button.addEventListener('click', () => openJournalGrid(monthShift(s.gridMonth, Number(button.dataset.monthShift)))));
-  app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => {
-    s.lesson = s.lessons.find((item) => item.id === button.dataset.gridLesson);
-    if (!s.lesson) return;
-    repo.getLessonWindow(s.lesson.id, s.journal.id).then((windowData) => {
-      s.windowData = windowData; s.focusStudentId = null;
-      s.nav = navigateTo(s.nav, 'lesson', { lessonId: s.lesson.id, journalId: s.journal.id });
-      s.screen = 'lesson'; render();
-    });
-  }));
+  app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.gridLesson)));
   app.querySelectorAll('[data-grid-cell]').forEach((button) => button.addEventListener('click', () =>
     openStudentLesson(button.dataset.gridCell, button.dataset.gridStudent)
   ));
