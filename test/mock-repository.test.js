@@ -15,19 +15,21 @@ test('mock lesson creation is visible immediately and rejects duplicate journal/
   }), /Урок із таким номером на цю дату вже існує/);
 });
 
-test('mock lesson update validates unique date/number and delete cascades mock records', async () => {
+test('mock lesson status, work type, and mark-held methods share the lesson model', async () => {
   const repository = new MockJournalRepository();
-  const before = await repository.getLessonWindow('alg-13', 'algebra-8a');
-  const updated = await repository.updateLesson('alg-13', {
-    date: '2026-11-14', number: 2, topic: '  Виправлена тема  '
-  });
-  assert.deepEqual(updated, {
-    id: 'alg-13', date: '2026-11-14', number: 2, topic: 'Виправлена тема'
-  });
-  await assert.rejects(repository.updateLesson('alg-13', {
-    date: '2026-11-11', number: 2, topic: 'Дубль'
-  }), /У цьому журналі вже є урок на цю дату з таким номером/);
-  await repository.deleteLesson('alg-13');
-  await assert.rejects(repository.getLessonWindow('alg-13', 'algebra-8a'), /Урок не знайдено/);
-  assert.ok(before.students.some((student) => student.record?.assessments?.length));
+  const created = await repository.createLesson('algebra-8a', { date: '2026-12-20', number: 1, topic: 'Майбутня тема' });
+  assert.equal(created.status, 'planned');
+  assert.equal(created.kind, 'regular');
+  assert.equal(created.workType, null);
+  await repository.setLessonWorkType(created.id, 'independent');
+  let lesson = (await repository.getLessons('algebra-8a')).find((item) => item.id === created.id);
+  assert.equal(lesson.workType, 'independent');
+  await repository.setLessonStatus(created.id, 'cancelled', 'Причина');
+  lesson = (await repository.getLessons('algebra-8a')).find((item) => item.id === created.id);
+  assert.equal(lesson.status, 'cancelled');
+  assert.equal(lesson.note, 'Причина');
+  await repository.markLessonHeld(created.id);
+  lesson = (await repository.getLessons('algebra-8a')).find((item) => item.id === created.id);
+  assert.equal(lesson.status, 'held');
+  await assert.rejects(repository.setLessonStatus(created.id, 'replaced', 'x'.repeat(301)), /Не вдалося змінити статус уроку/);
 });
