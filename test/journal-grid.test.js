@@ -85,6 +85,8 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
   assert.equal(grid.lessons[0].highlighted, true);
   assert.deepEqual(grid.students.map((student) => student.number), [1]);
   assert.deepEqual(grid.cells['lesson-1:student-1'], { isAbsent: false, mark: 9 });
+  assert.match(fetchCalls[0].searchParams.get('select'), /lesson_status/);
+  assert.match(fetchCalls[0].searchParams.get('select'), /lesson_work_type/);
   assert.equal(fetchCalls[0].searchParams.get('journal_id'), 'eq.journal-1');
   assert.equal(fetchCalls[0].searchParams.get('lesson_date'), 'gte.2026-09-01');
   assert.equal(fetchCalls[0].searchParams.get('and'), '(lesson_date.lte.2026-09-30)');
