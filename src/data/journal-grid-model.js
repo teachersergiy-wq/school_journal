@@ -1,5 +1,5 @@
 export function isHighlightedLesson(workType) {
-  return workType === 'independent' || workType === 'control';
+  return workType !== null && workType !== undefined;
 }
 
 export function workTypeLabel(workType) {
