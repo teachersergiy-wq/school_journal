@@ -37,6 +37,16 @@ test('only lessons.work_type highlights a column; assessment kinds never do', ()
   assert.equal(fromLessonType.lessons[0].highlighted, true);
 });
 
+test('grid lesson metadata includes status, kind, work type and note', () => {
+  const grid = buildJournalGrid([row({ lesson_status: 'held', lesson_work_type: null })], [{
+    id: 'lesson-1', status: 'held', kind: 'substitution', workType: null, note: 'Заміна'
+  }]);
+  assert.equal(grid.lessons[0].status, 'held');
+  assert.equal(grid.lessons[0].kind, 'substitution');
+  assert.equal(grid.lessons[0].workType, null);
+  assert.equal(grid.lessons[0].note, 'Заміна');
+});
+
 test('grid hides cancelled/replaced and future planned lessons unless enabled', () => {
   const grid = buildJournalGrid([
     row({ lesson_id: 'held', lesson_status: 'held', lesson_date: '2026-12-01' }),
@@ -74,6 +84,12 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
     setTimeoutImpl: () => 1, clearTimeoutImpl: () => {},
     fetchImpl: async (url) => {
       const endpoint = new URL(url); fetchCalls.push(endpoint);
+      if (endpoint.pathname.endsWith('/lessons')) {
+        return new Response(JSON.stringify([{
+          id: 'lesson-1', lesson_date: '2026-09-02', lesson_number: 1, topic: 'Тема',
+          status: 'held', kind: 'regular', work_type: 'control', note: 'Примітка'
+        }]), { status: 200 });
+      }
       return new Response(JSON.stringify([row({ journal_value: 9, lesson_status: 'held', lesson_work_type: 'control', assessments: [{ kind: 'current' }] })]), { status: 200 });
     }
   });
@@ -82,6 +98,8 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
   assert.deepEqual(grid.lessons.map((lesson) => lesson.id), ['lesson-1']);
   assert.equal(grid.lessons[0].status, 'held');
   assert.equal(grid.lessons[0].workType, 'control');
+  assert.equal(grid.lessons[0].kind, 'regular');
+  assert.equal(grid.lessons[0].note, 'Примітка');
   assert.equal(grid.lessons[0].highlighted, true);
   assert.deepEqual(grid.students.map((student) => student.number), [1]);
   assert.deepEqual(grid.cells['lesson-1:student-1'], { isAbsent: false, mark: 9 });
@@ -105,6 +123,7 @@ test('Supabase grid paginates beyond 1000 rows without losing cells', async () =
   const offsets = [];
   const repository = new SupabaseJournalRepository({}, {
     async get(path, query) {
+      if (path === 'lessons') return [];
       assert.equal(path, 'v_lesson_window');
       offsets.push(Number(query.offset));
       return rows.slice(Number(query.offset), Number(query.offset) + Number(query.limit));
