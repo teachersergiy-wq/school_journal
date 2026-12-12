@@ -22,7 +22,7 @@ test('mock lesson update validates unique date/number and delete cascades mock r
     date: '2026-11-14', number: 2, topic: '  Виправлена тема  '
   });
   assert.deepEqual(updated, {
-    id: 'alg-13', date: '2026-11-14', number: 2, topic: 'Виправлена тема', journalId: 'algebra-8a'
+    id: 'alg-13', date: '2026-11-14', number: 2, topic: 'Виправлена тема'
   });
   await assert.rejects(repository.updateLesson('alg-13', {
     date: '2026-11-11', number: 2, topic: 'Дубль'
