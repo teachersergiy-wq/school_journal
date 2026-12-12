@@ -36,7 +36,7 @@ export class MockJournalRepository {
     const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
     if (!entry) throw new Error('Урок не знайдено.');
     const [journalId, items] = entry;
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || !String(topic ?? '').trim()) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || !String(topic ?? '').trim()) {
       throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
     }
     if (items.some((lesson) => lesson.id !== lessonId && lesson.date === date && lesson.number === Number(number))) {
