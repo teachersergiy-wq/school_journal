@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildJournalGrid, filterJournalGridByMonth, getJournalCell, isHighlightedLesson } from '../src/data/journal-grid-model.js';
+import { buildJournalGrid, filterJournalGridByMonth, filterVisibleLessons, getJournalCell, isHighlightedLesson } from '../src/data/journal-grid-model.js';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 import { createSupabaseClient } from '../src/data/supabase-client.js';
@@ -27,10 +27,27 @@ test('cell rule is absence marker, selected journal value, or empty', () => {
   assert.deepEqual(getJournalCell(row()), { isAbsent: false, mark: null });
 });
 
-test('independent and control assessments highlight a lesson column', () => {
-  assert.equal(isHighlightedLesson([{ kind: 'current' }, { kind: 'independent' }]), true);
-  assert.equal(isHighlightedLesson([{ kind: 'control' }]), true);
-  assert.equal(isHighlightedLesson([{ kind: 'current' }]), false);
+test('only lessons.work_type highlights a column; assessment kinds never do', () => {
+  assert.equal(isHighlightedLesson('independent'), true);
+  assert.equal(isHighlightedLesson('control'), true);
+  assert.equal(isHighlightedLesson(null), false);
+  const fromAssessmentOnly = buildJournalGrid([row({ assessments: [{ kind: 'control' }], lesson_work_type: null })]);
+  const fromLessonType = buildJournalGrid([row({ assessments: [{ kind: 'current' }], lesson_work_type: 'independent' })]);
+  assert.equal(fromAssessmentOnly.lessons[0].highlighted, false);
+  assert.equal(fromLessonType.lessons[0].highlighted, true);
+});
+
+test('grid hides cancelled/replaced and future planned lessons unless enabled', () => {
+  const grid = buildJournalGrid([
+    row({ lesson_id: 'held', lesson_status: 'held', lesson_date: '2026-12-01' }),
+    row({ lesson_id: 'planned-today', lesson_status: 'planned', lesson_date: '2026-12-12' }),
+    row({ lesson_id: 'planned-future', lesson_status: 'planned', lesson_date: '2026-12-13' }),
+    row({ lesson_id: 'cancelled', lesson_status: 'cancelled' }),
+    row({ lesson_id: 'replaced', lesson_status: 'replaced' })
+  ]);
+  assert.deepEqual(filterVisibleLessons(grid, { today: '2026-12-12' }).lessons.map((item) => item.id), ['held', 'planned-today']);
+  assert.deepEqual(filterVisibleLessons(grid, { today: '2026-12-12', showFuture: true }).lessons.map((item) => item.id),
+    ['held', 'planned-today', 'planned-future']);
 });
 
 test('filters grid lessons by selected month', () => {
@@ -57,12 +74,15 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
     setTimeoutImpl: () => 1, clearTimeoutImpl: () => {},
     fetchImpl: async (url) => {
       const endpoint = new URL(url); fetchCalls.push(endpoint);
-      return new Response(JSON.stringify([row({ journal_value: 9, assessments: [{ kind: 'independent' }] })]), { status: 200 });
+      return new Response(JSON.stringify([row({ journal_value: 9, lesson_status: 'held', lesson_work_type: 'control', assessments: [{ kind: 'current' }] })]), { status: 200 });
     }
   });
   const supabase = new SupabaseJournalRepository({ url: 'https://example.supabase.co', anonKey: 'public-key' }, client);
   const grid = await supabase.getJournalGrid({ journalId: 'journal-1', from: '2026-09-01', to: '2026-09-30' });
   assert.deepEqual(grid.lessons.map((lesson) => lesson.id), ['lesson-1']);
+  assert.equal(grid.lessons[0].status, 'held');
+  assert.equal(grid.lessons[0].workType, 'control');
+  assert.equal(grid.lessons[0].highlighted, true);
   assert.deepEqual(grid.students.map((student) => student.number), [1]);
   assert.deepEqual(grid.cells['lesson-1:student-1'], { isAbsent: false, mark: 9 });
   assert.equal(fetchCalls[0].searchParams.get('journal_id'), 'eq.journal-1');
