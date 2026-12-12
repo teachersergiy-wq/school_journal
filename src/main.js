@@ -612,7 +612,7 @@ function render() {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' && (s.lessonMenu || s.dialogMode || app.querySelector('[data-lesson-modal]'))) {
     event.preventDefault();
     if (s.lessonMenu && shouldCloseLessonMenu({ key: event.key, clickedInside: true })) closeLessonMenu();
     const modal = app.querySelector('[data-lesson-modal]');
