@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildJournalGrid, filterJournalGridByMonth, filterVisibleLessons, getJournalCell, isHighlightedLesson } from '../src/data/journal-grid-model.js';
+import { buildJournalGrid, filterJournalGridByMonth, filterVisibleLessons, getJournalCell, getJournalGridEmptyState, isHighlightedLesson } from '../src/data/journal-grid-model.js';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 import { createSupabaseClient } from '../src/data/supabase-client.js';
@@ -58,6 +58,21 @@ test('grid hides cancelled/replaced and future planned lessons unless enabled', 
   assert.deepEqual(filterVisibleLessons(grid, { today: '2026-12-12' }).lessons.map((item) => item.id), ['held', 'planned-today']);
   assert.deepEqual(filterVisibleLessons(grid, { today: '2026-12-12', showFuture: true }).lessons.map((item) => item.id),
     ['held', 'planned-today', 'planned-future']);
+});
+
+test('empty grid copy distinguishes an empty month from lessons hidden by filters', () => {
+  assert.deepEqual(getJournalGridEmptyState({ lessons: [], students: [] }, []), {
+    title: 'У цьому місяці уроків немає',
+    description: 'Оберіть інший місяць або поверніться до списку уроків.'
+  });
+  assert.equal(
+    getJournalGridEmptyState({ lessons: [{ id: 'future' }], students: [] }, []).title,
+    'Немає уроків для показу'
+  );
+  assert.equal(
+    getJournalGridEmptyState({ lessons: [{ id: 'held' }], students: [] }, [{ id: 'held' }]).title,
+    'Немає активних учнів'
+  );
 });
 
 test('filters grid lessons by selected month', () => {
