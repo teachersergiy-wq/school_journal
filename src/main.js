@@ -102,7 +102,14 @@ function showLessonMenu(lessonId, x, y) {
 function bindLessonContextTargets() {
   app.querySelectorAll('[data-lesson-menu-target]').forEach((target) => {
     let pressTimer = null;
+    let longPressed = false;
     const clearPress = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; };
+    target.addEventListener('click', (event) => {
+      if (!longPressed) return;
+      event.preventDefault();
+      event.stopPropagation();
+      longPressed = false;
+    }, true);
     target.addEventListener('contextmenu', (event) => {
       event.preventDefault();
       showLessonMenu(target.dataset.lessonMenuTarget, event.clientX, event.clientY);
@@ -111,6 +118,7 @@ function bindLessonContextTargets() {
       if (event.pointerType !== 'touch') return;
       clearPress();
       pressTimer = setTimeout(() => {
+        longPressed = true;
         const rect = target.getBoundingClientRect();
         showLessonMenu(target.dataset.lessonMenuTarget, rect.left + Math.min(rect.width / 2, 100), rect.bottom);
       }, 550);
