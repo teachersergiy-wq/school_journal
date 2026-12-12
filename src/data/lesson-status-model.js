@@ -8,6 +8,14 @@ export function getLessonStatusActions(lesson) {
   return actions;
 }
 
+export function getLessonWorkTypeOptions(workType) {
+  return [
+    { value: null, label: 'Звичайний' },
+    { value: 'independent', label: 'Самостійна робота' },
+    { value: 'control', label: 'Контрольна робота' }
+  ].map((option) => ({ ...option, selected: option.value === (workType ?? null) }));
+}
+
 export function requiresLessonStatusConfirmation(impact = {}) {
   return Number(impact.recordCount ?? 0) > 0 || Number(impact.assessmentCount ?? 0) > 0;
 }
