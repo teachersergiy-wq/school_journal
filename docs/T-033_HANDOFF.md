@@ -13,7 +13,7 @@ School Journal — edit/delete lessons, lesson context menu, and period CSV expo
 
 ## VERIFIED
 - Not run locally: this execution environment cannot resolve GitHub or clone the repository.
-- CI has not yet been observed for this branch. The PR CI is the required verification for static checks, tests, build, and Pages subpath.
+- GitHub Actions CI run #100 passed on head `ccc94d74482f252d4ba475f2d023c3f93681c83a`: static checks, unit tests, application build, and Pages subpath check all succeeded.
 - No live Supabase mutation was performed. RLS behavior is delegated to the authenticated lessons Data API operations; owner smoke test remains outstanding.
 
 ## DECISIONS
