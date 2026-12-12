@@ -290,7 +290,8 @@ export class SupabaseJournalRepository {
       rows.push(...(page ?? []));
       if (!Array.isArray(page) || page.length < 1000) break;
     }
-    return buildJournalGrid(rows);
+    const metadata = await this.getLessons(journalId);
+    return buildJournalGrid(rows, metadata.filter((lesson) => lesson.date >= from && lesson.date <= to));
   }
 
   async getLessonWindow(lessonId) {
