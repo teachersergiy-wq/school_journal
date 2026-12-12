@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getLessonStatusActions, requiresLessonStatusConfirmation } from '../src/data/lesson-status-model.js';
+import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from '../src/data/lesson-status-model.js';
 
 test('planned and held regular lessons offer the expected status actions', () => {
   assert.deepEqual(getLessonStatusActions({ status: 'planned', kind: 'regular' }), [
@@ -21,6 +21,15 @@ test('replaced action is unavailable for extra and substitution lessons', () => 
   }
   assert.deepEqual(getLessonStatusActions({ status: 'cancelled', kind: 'regular' }), []);
   assert.deepEqual(getLessonStatusActions({ status: 'replaced', kind: 'regular' }), []);
+});
+
+test('work-type select offers the three contract values and selects the current one', () => {
+  assert.deepEqual(getLessonWorkTypeOptions(null), [
+    { value: null, label: 'Звичайний', selected: true },
+    { value: 'independent', label: 'Самостійна робота', selected: false },
+    { value: 'control', label: 'Контрольна робота', selected: false }
+  ]);
+  assert.equal(getLessonWorkTypeOptions('control')[2].selected, true);
 });
 
 test('status confirmation is required only when lesson data exists', () => {
