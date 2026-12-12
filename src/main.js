@@ -4,7 +4,7 @@ import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
 import { filterVisibleLessons, workTypeLabel } from './data/journal-grid-model.js';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
-import { runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
+import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 
 const app = document.querySelector('#app');
@@ -147,13 +147,14 @@ async function openLessonById(lessonId) {
   render();
 }
 async function refreshLessonViews() {
-  s.lessons = await repo.getLessons(s.journal.id);
-  if (s.gridMonth) {
-    const [year, month] = s.gridMonth.split('-').map(Number);
-    const from = s.gridMonth + '-01';
-    const to = s.gridMonth + '-' + String(new Date(year, month, 0).getDate()).padStart(2, '0');
-    s.gridData = await repo.getJournalGrid({ journalId: s.journal.id, from, to });
-  }
+  const refreshed = await refreshLessonData({
+    journalId: s.journal.id,
+    gridMonth: s.gridMonth,
+    getLessons: (journalId) => repo.getLessons(journalId),
+    getJournalGrid: (query) => repo.getJournalGrid(query)
+  });
+  s.lessons = refreshed.lessons;
+  if (s.gridMonth) s.gridData = refreshed.gridData;
 }
 
 async function saveLessonMutation(save) {
