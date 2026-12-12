@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from '../src/data/lesson-status-model.js';
+import { refreshLessonData, saveOnceWithRefresh } from '../src/data/save-state.js';
 
 test('planned and held regular lessons offer the expected status actions', () => {
   assert.deepEqual(getLessonStatusActions({ status: 'planned', kind: 'regular' }), [
@@ -38,17 +39,47 @@ test('status confirmation is required only when lesson data exists', () => {
   assert.equal(requiresLessonStatusConfirmation({ recordCount: 0, assessmentCount: 1 }), true);
 });
 
-test('each lesson mutation refreshes the lesson and grid views after saving', async () => {
-  const { saveOnceWithRefresh } = await import('../src/data/save-state.js');
+test('status and work-type saves refresh both lesson list and grid data', async () => {
   for (const mutation of ['status', 'workType']) {
-    let saves = 0;
-    let refreshes = 0;
+    const calls = [];
+    const state = { lessons: [], gridData: null };
     const result = await saveOnceWithRefresh({ pending: false, saved: false }, {
-      save: async () => { saves += 1; return mutation; },
-      refresh: async () => { refreshes += 1; }
+      save: async () => mutation,
+      refresh: async () => {
+        const refreshed = await refreshLessonData({
+          journalId: 'journal-1',
+          gridMonth: '2026-12',
+          getLessons: async (journalId) => {
+            calls.push(['lessons', journalId]);
+            return [{ id: 'lesson-1', status: mutation === 'status' ? 'cancelled' : 'held' }];
+          },
+          getJournalGrid: async (query) => {
+            calls.push(['grid', query]);
+            return { lessons: [{ id: 'lesson-1', workType: mutation === 'workType' ? 'control' : null }] };
+          }
+        });
+        state.lessons = refreshed.lessons;
+        state.gridData = refreshed.gridData;
+      }
     });
     assert.equal(result.status, 'refreshed');
-    assert.equal(saves, 1);
-    assert.equal(refreshes, 1);
+    assert.deepEqual(calls, [
+      ['lessons', 'journal-1'],
+      ['grid', { journalId: 'journal-1', from: '2026-12-01', to: '2026-12-31' }]
+    ]);
+    assert.equal(state.lessons[0].id, 'lesson-1');
+    assert.equal(state.gridData.lessons[0].id, 'lesson-1');
   }
+});
+
+test('lesson refresh skips grid query when no month is active', async () => {
+  let gridCalls = 0;
+  const result = await refreshLessonData({
+    journalId: 'journal-1',
+    gridMonth: null,
+    getLessons: async () => [{ id: 'lesson-1' }],
+    getJournalGrid: async () => { gridCalls += 1; }
+  });
+  assert.deepEqual(result, { lessons: [{ id: 'lesson-1' }] });
+  assert.equal(gridCalls, 0);
 });
