@@ -48,7 +48,7 @@ export class MockJournalRepository {
     }
     const lesson = items.find((item) => item.id === lessonId);
     Object.assign(lesson, { date, number: Number(number), topic: String(topic).trim() });
-    return { id: lesson.id, date: lesson.date, number: lesson.number, topic: lesson.topic };
+    return { ...lesson };
   }
   async deleteLesson(lessonId) {
     const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
@@ -61,7 +61,7 @@ export class MockJournalRepository {
 
   async markLessonHeld(lessonId) {
     const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
-    if (!lesson) throw new Error('Урок не знайдено.');
+    if (!lesson) throw new Error('Не вдалося позначити урок проведеним. Перевірте доступ і повторіть спробу.');
     lesson.status = 'held';
     return { id: lessonId, status: 'held' };
   }
