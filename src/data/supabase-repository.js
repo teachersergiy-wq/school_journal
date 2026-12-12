@@ -166,7 +166,7 @@ export class SupabaseJournalRepository {
 
   async getLessons(journalId) {
     const rows = await this.client.get('lessons', {
-      select: 'id,lesson_date,lesson_number,topic',
+      select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note',
       journal_id: 'eq.' + journalId,
       order: 'lesson_date.desc,lesson_number.desc'
     });
@@ -174,7 +174,11 @@ export class SupabaseJournalRepository {
       id: row.id,
       date: row.lesson_date,
       number: Number(row.lesson_number),
-      topic: row.topic ?? ''
+      topic: row.topic ?? '',
+      status: row.status ?? 'planned',
+      kind: row.kind ?? 'regular',
+      workType: row.work_type ?? null,
+      note: row.note ?? ''
     }));
   }
 
@@ -230,11 +234,52 @@ export class SupabaseJournalRepository {
     }
   }
 
+  async markLessonHeld(lessonId) {
+    try {
+      await this.client.rpc('mark_lesson_held', { p_lesson_id: lessonId });
+      return { id: lessonId, status: 'held' };
+    } catch {
+      throw new Error('Не вдалося позначити урок проведеним. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async setLessonStatus(lessonId, status, note = '') {
+    if (!['cancelled', 'replaced'].includes(status) || String(note ?? '').length > 300) {
+      throw new Error('Не вдалося змінити статус уроку. Перевірте дані та права доступу.');
+    }
+    try {
+      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, {
+        status, note: String(note ?? '').trim() || null
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Урок не знайдено.');
+      return { id: row.id ?? lessonId, status: row.status ?? status, note: row.note ?? String(note ?? '').trim() };
+    } catch (error) {
+      if (error?.message?.startsWith('Урок не знайдено')) throw error;
+      throw new Error('Не вдалося змінити статус уроку. Перевірте дані та права доступу.');
+    }
+  }
+
+  async setLessonWorkType(lessonId, workType) {
+    if (![null, 'independent', 'control'].includes(workType)) {
+      throw new Error('Не вдалося змінити тип уроку. Перевірте дані та права доступу.');
+    }
+    try {
+      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, { work_type: workType });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Урок не знайдено.');
+      return { id: row.id ?? lessonId, workType: row.work_type ?? workType };
+    } catch (error) {
+      if (error?.message?.startsWith('Урок не знайдено')) throw error;
+      throw new Error('Не вдалося змінити тип уроку. Перевірте дані та права доступу.');
+    }
+  }
+
   async getJournalGrid({ journalId, from, to }) {
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
       const page = await this.client.get('v_lesson_window', {
-        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,student_id,full_name,is_active,is_absent,assessments,journal_value',
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,student_id,full_name,is_active,is_absent,assessments,journal_value',
         journal_id: 'eq.' + journalId,
         lesson_date: 'gte.' + from,
         and: '(lesson_date.lte.' + to + ')',
@@ -251,7 +296,7 @@ export class SupabaseJournalRepository {
   async getLessonWindow(lessonId) {
     const [rows, marks] = await Promise.all([
       this.client.get('v_lesson_window', {
-        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
         lesson_id: 'eq.' + lessonId,
         order: 'full_name.asc'
       }),
@@ -304,7 +349,9 @@ export class SupabaseJournalRepository {
         id: first.lesson_id,
         date: first.lesson_date,
         number: Number(first.lesson_number),
-        topic: first.topic ?? ''
+        topic: first.topic ?? '',
+        status: first.lesson_status ?? 'planned',
+        workType: first.lesson_work_type ?? null
       } : { id: lessonId },
       behaviorMarks,
       students
