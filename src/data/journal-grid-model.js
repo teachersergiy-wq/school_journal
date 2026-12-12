@@ -23,20 +23,47 @@ export function getJournalCell(row) {
 }
 
 export function buildJournalGrid(rows = [], lessonMetadata = []) {
-  const metadata = new Map((lessonMetadata ?? []).map((lesson) => [lesson.id, lesson]));
+  const metadata = new Map((lessonMetadata ?? []).filter((lesson) => lesson?.id).map((lesson) => [lesson.id, lesson]));
   const lessons = new Map();
   const students = new Map();
   const cells = {};
+
+  for (const source of metadata.values()) {
+    const lesson = {
+      id: source.id,
+      date: source.date,
+      number: Number(source.number),
+      topic: source.topic ?? '',
+      status: source.status ?? 'planned',
+      kind: source.kind ?? 'regular',
+      workType: source.workType ?? null,
+      note: source.note ?? '',
+      highlighted: isHighlightedLesson(source.workType)
+    };
+    lessons.set(source.id, lesson);
+  }
+
   for (const row of rows) {
     if (!row?.lesson_id || !row?.student_id) continue;
     const source = metadata.get(row.lesson_id);
     const lesson = lessons.get(row.lesson_id) ?? {
-      id: row.lesson_id, date: row.lesson_date, number: Number(row.lesson_number),
-      topic: row.topic ?? source?.topic ?? '', status: row.lesson_status ?? source?.status ?? 'planned',
-      kind: row.lesson_kind ?? source?.kind ?? 'regular',
-      workType: row.lesson_work_type ?? source?.workType ?? null,
-      note: row.lesson_note ?? source?.note ?? '', highlighted: false
+      id: row.lesson_id,
+      date: row.lesson_date,
+      number: Number(row.lesson_number),
+      topic: '',
+      status: 'planned',
+      kind: 'regular',
+      workType: null,
+      note: '',
+      highlighted: false
     };
+    lesson.date = row.lesson_date ?? lesson.date;
+    lesson.number = row.lesson_number == null ? lesson.number : Number(row.lesson_number);
+    lesson.topic = row.topic ?? lesson.topic ?? source?.topic ?? '';
+    lesson.status = row.lesson_status === undefined ? lesson.status : row.lesson_status;
+    lesson.kind = row.lesson_kind === undefined ? lesson.kind : row.lesson_kind;
+    lesson.workType = row.lesson_work_type === undefined ? lesson.workType : row.lesson_work_type;
+    lesson.note = row.lesson_note === undefined ? lesson.note : row.lesson_note;
     lesson.highlighted = isHighlightedLesson(lesson.workType);
     lessons.set(row.lesson_id, lesson);
     if (row.is_active !== false) students.set(row.student_id, {
