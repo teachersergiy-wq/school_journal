@@ -190,7 +190,7 @@ async function openLessonDeleteConfirmation(lessonId) {
   const lesson = s.lessons.find((item) => item.id === lessonId);
   if (!lesson) return;
   const windowData = await repo.getLessonWindow(lessonId, s.journal.id);
-  const { recordCount, assessmentCount } = getLessonImpact(windowData);
+  const { recordCount, assessmentCount } = getLessonImpact(windowData, repo.mode);
   app.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-lesson-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-labelledby="lesson-delete-title"><h2 id="lesson-delete-title">Видалити урок?</h2><p><strong>${date(lesson.date)} · урок ${lesson.number}</strong><br>${esc(lesson.topic)}</p><p>Буде безповоротно видалено ${recordCount} учнівських записів і ${assessmentCount} оцінок цього уроку. Відновити їх після видалення не можна.</p><p class="form-error" id="lesson-delete-error" role="alert" hidden></p><div class="lesson-modal-actions"><button type="button" class="secondary-button" data-modal-close>Скасувати</button><button type="button" class="danger-button" data-confirm-delete>Видалити урок</button></div></section></div>`);
   const layer = app.querySelector('[data-lesson-modal]');
   layer.querySelector('[data-modal-close]').addEventListener('click', () => layer.remove());
