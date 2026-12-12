@@ -154,7 +154,7 @@ async function openLessonEditor(lessonId) {
   const lesson = s.lessons.find((item) => item.id === lessonId);
   if (!lesson) return;
   const windowData = await repo.getLessonWindow(lessonId, s.journal.id);
-  const { recordCount } = getLessonImpact(windowData);
+  const { recordCount } = getLessonImpact(windowData, repo.mode);
   app.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-lesson-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-labelledby="lesson-edit-title"><h2 id="lesson-edit-title">Редагувати урок</h2><form id="lesson-edit-form"><label>Дата<input name="date" type="date" required value="${esc(lesson.date)}"></label><label>Номер уроку<select name="number" required>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${lesson.number === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label><label>Тема<input name="topic" maxlength="300" required value="${esc(lesson.topic)}"></label><p class="form-error" id="lesson-edit-error" role="alert" hidden></p><p class="lesson-confirm-note" id="lesson-edit-confirm" hidden>У цього уроку є ${recordCount} учнів із записами. Зміна дати або номера дозволена, але підтвердіть її, щоб зберегти прив’язку записів до уроку.</p><div class="lesson-modal-actions"><button type="button" class="secondary-button" data-modal-close>Скасувати</button><button class="primary-button">Зберегти</button></div></form></section></div>`);
   const layer = app.querySelector('[data-lesson-modal]');
   const form = layer.querySelector('#lesson-edit-form');
