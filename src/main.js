@@ -2,7 +2,7 @@ import { createRepository } from './data.js';
 import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
-import { filterVisibleLessons, workTypeLabel } from './data/journal-grid-model.js';
+import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
@@ -364,6 +364,7 @@ function journalGrid() {
   const monthTitle = label.charAt(0).toLocaleUpperCase('uk') + label.slice(1);
   const today = new Date().toLocaleDateString('en-CA');
   const lessons = filterVisibleLessons(g, { today, showFuture: s.showFutureLessons }).lessons;
+  const emptyState = getJournalGridEmptyState(g, lessons);
   const body = lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
     const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
     const type = workTypeLabel(lesson.workType);
@@ -374,7 +375,7 @@ function journalGrid() {
     const value = cell.mark ?? '';
     const aria = `${student.fullName}, ${lesson.date}, ${value || 'порожньо'}`;
     return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
-  }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${g.lessons.length ? 'У цьому місяці уроків немає' : 'Журнал поки порожній'}</strong><p>${g.lessons.length ? 'Оберіть інший місяць або поверніться до списку уроків.' : 'Коли в журналі з’являться уроки та учні, тут буде таблиця оцінок.'}</p></div>`;
+  }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
   app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label><details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
   app.querySelector('[data-show-future]')?.addEventListener('change', (event) => {
     s.showFutureLessons = event.currentTarget.checked;
