@@ -132,3 +132,31 @@ test('Supabase journal-mark RPC failures are shown as friendly Ukrainian message
   await assert.rejects(repository.setJournalMark('assessment-1'), /Не вдалося обрати оцінку для клітинки журналу/);
   await assert.rejects(repository.clearJournalMark('lesson-1', 'student-1'), /Не вдалося очистити клітинку журналу/);
 });
+
+test('updates lessons directly under RLS and maps unique clashes; deletes by lesson id', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async patch(path, query, body) {
+      calls.push({ method: 'patch', path, query, body });
+      if (body.lesson_number === 2) {
+        const error = new Error('duplicate');
+        error.code = '23505';
+        throw error;
+      }
+      return [{ id: 'lesson-1', lesson_date: body.lesson_date, lesson_number: body.lesson_number, topic: body.topic }];
+    },
+    async delete(path, query) { calls.push({ method: 'delete', path, query }); return null; }
+  });
+  assert.deepEqual(await repository.updateLesson('lesson-1', {
+    date: '2026-11-18', number: 3, topic: 'Нова тема'
+  }), { id: 'lesson-1', date: '2026-11-18', number: 3, topic: 'Нова тема' });
+  await assert.rejects(repository.updateLesson('lesson-1', {
+    date: '2026-11-17', number: 2, topic: 'Дубль'
+  }), /У цьому журналі вже є урок на цю дату з таким номером/);
+  await repository.deleteLesson('lesson-1');
+  assert.deepEqual(calls[0], {
+    method: 'patch', path: 'lessons', query: { id: 'eq.lesson-1' },
+    body: { lesson_date: '2026-11-18', lesson_number: 3, topic: 'Нова тема' }
+  });
+  assert.deepEqual(calls[2], { method: 'delete', path: 'lessons', query: { id: 'eq.lesson-1' } });
+});

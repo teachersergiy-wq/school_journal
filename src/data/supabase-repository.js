@@ -203,6 +203,33 @@ export class SupabaseJournalRepository {
     }
   }
 
+  async updateLesson(lessonId, { date, number, topic }) {
+    try {
+      validateLesson({ date, number, topic });
+      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, {
+        lesson_date: date, lesson_number: Number(number), topic: String(topic).trim()
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Урок не знайдено.');
+      return { id: row.id ?? lessonId, date: row.lesson_date ?? date, number: Number(row.lesson_number ?? number), topic: row.topic ?? String(topic).trim() };
+    } catch (error) {
+      if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату з таким номером.');
+      if (error?.message?.startsWith('Вкажіть') || error?.message?.startsWith('Урок не знайдено')) throw error;
+      throw new Error('Не вдалося змінити урок. Перевірте дані та права доступу.');
+    }
+  }
+
+  async deleteLesson(lessonId) {
+    try {
+      const rows = await this.client.delete('lessons', { id: 'eq.' + lessonId });
+      if (Array.isArray(rows) && rows.length === 0) throw new Error('Урок не знайдено.');
+      return { id: lessonId };
+    } catch (error) {
+      if (error?.message?.startsWith('Урок не знайдено')) throw error;
+      throw new Error('Не вдалося видалити урок. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
   async getJournalGrid({ journalId, from, to }) {
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
