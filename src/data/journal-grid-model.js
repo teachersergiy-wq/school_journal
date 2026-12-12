@@ -1,7 +1,20 @@
-export function isHighlightedLesson(assessments) {
-  return (Array.isArray(assessments) ? assessments : []).some((item) =>
-    item?.kind === 'independent' || item?.kind === 'control'
-  );
+export function isHighlightedLesson(workType) {
+  return workType === 'independent' || workType === 'control';
+}
+
+export function workTypeLabel(workType) {
+  if (workType === 'independent') return 'самостійна робота';
+  if (workType === 'control') return 'контрольна робота';
+  return '';
+}
+
+export function filterVisibleLessons(grid, { today, showFuture = false } = {}) {
+  const lessons = (grid?.lessons ?? []).filter((lesson) => {
+    if (lesson.status === 'held') return true;
+    if (lesson.status !== 'planned') return false;
+    return showFuture || String(lesson.date ?? '') <= String(today ?? '');
+  });
+  return { ...grid, lessons };
 }
 
 export function getJournalCell(row) {
@@ -15,12 +28,13 @@ export function buildJournalGrid(rows = []) {
   const cells = {};
   for (const row of rows) {
     if (!row?.lesson_id || !row?.student_id) continue;
-    const assessments = Array.isArray(row.assessments) ? row.assessments : [];
     const lesson = lessons.get(row.lesson_id) ?? {
       id: row.lesson_id, date: row.lesson_date, number: Number(row.lesson_number),
-      topic: row.topic ?? '', highlighted: false
+      topic: row.topic ?? '', status: row.lesson_status ?? 'planned',
+      kind: row.lesson_kind ?? 'regular', workType: row.lesson_work_type ?? null,
+      note: row.lesson_note ?? '', highlighted: false
     };
-    lesson.highlighted ||= isHighlightedLesson(assessments);
+    lesson.highlighted = isHighlightedLesson(lesson.workType);
     lessons.set(row.lesson_id, lesson);
     if (row.is_active !== false) students.set(row.student_id, {
       id: row.student_id, fullName: String(row.full_name ?? '')
