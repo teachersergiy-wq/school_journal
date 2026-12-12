@@ -49,8 +49,8 @@ export function captureLessonFocus(active = document.activeElement) {
   }
   if (active?.matches?.('[data-lesson-work-type]')) return { kind: 'selector', selector: '[data-lesson-work-type]' };
   if (active?.matches?.('[name="lesson-note"]')) return { kind: 'selector', selector: '[name="lesson-note"]' };
-  if (active?.matches?.('[data-confirm-lesson-status]')) return { kind: 'selector', selector: '[data-confirm-lesson-status]' };
-  if (active?.matches?.('[data-cancel-lesson-status]')) return { kind: 'selector', selector: '[data-cancel-lesson-status]' };
+  if (active?.matches?.('[data-confirm-lesson-status]')) return { kind: 'confirm' };
+  if (active?.matches?.('[data-cancel-lesson-status]')) return { kind: 'cancel' };
   const status = active?.dataset?.lessonStatusAction;
   if (status) return { kind: 'status', status };
   return null;
@@ -68,6 +68,9 @@ export function restoreLessonFocus(root, focus) {
     const form = [...root.querySelectorAll('form[data-form-key]')].find((item) => item.dataset.formKey === focus.formKey);
     if (form && focus.name) target = [...form.elements].filter((item) => item.name === focus.name)[focus.nameIndex];
     else if (form && focus.tag) target = form.querySelectorAll(focus.tag)[focus.tagIndex];
+  }
+  if (!target && ['status', 'confirm', 'cancel'].includes(focus.kind)) {
+    target = root.querySelector('[data-lesson-status-action]') ?? root.querySelector('[data-lesson-work-type]');
   }
   target?.focus?.({ preventScroll: true });
 }
