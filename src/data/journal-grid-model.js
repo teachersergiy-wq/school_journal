@@ -59,3 +59,27 @@ export function buildJournalGrid(rows = [], lessonMetadata = []) {
 export function filterJournalGridByMonth(grid, month) {
   return { ...grid, lessons: grid.lessons.filter((lesson) => lesson.date?.slice(0, 7) === month) };
 }
+export function getJournalGridEmptyState(grid, visibleLessons = []) {
+  if (!(grid?.lessons ?? []).length) {
+    return {
+      title: 'У цьому місяці уроків немає',
+      description: 'Оберіть інший місяць або поверніться до списку уроків.'
+    };
+  }
+  if (!visibleLessons.length) {
+    return {
+      title: 'Немає уроків для показу',
+      description: 'Усі уроки цього місяця приховані поточними фільтрами. Увімкніть «Показати майбутні», якщо хочете побачити заплановані уроки, або перевірте їхній статус.'
+    };
+  }
+  if (!(grid?.students ?? []).length) {
+    return {
+      title: 'Немає активних учнів',
+      description: 'У журналі поки немає учнів, для яких можна показати клітинки.'
+    };
+  }
+  return {
+    title: 'Журнал поки порожній',
+    description: 'Коли в журналі з’являться уроки та учні, тут буде таблиця оцінок.'
+  };
+}
