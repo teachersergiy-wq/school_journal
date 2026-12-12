@@ -12,7 +12,7 @@ test('CSV includes a UTF-8 BOM, Cyrillic, empty cells and absence markers', () =
   assert.equal(csv.charCodeAt(0), 0xFEFF);
   assert.match(csv, /Учень 01/);
   assert.match(csv, /2026-11-03 · №2/);
-  assert.match(csv, /Учень 01;11;\\r\\n/);
+  assert.match(csv, /Учень 01;11;\r\n/);
   assert.match(csv, /;н;/);
   assert.match(csv, /Учень 02;н;/);
 });
