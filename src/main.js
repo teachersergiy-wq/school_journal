@@ -610,8 +610,15 @@ function render() {
 }
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    if (s.lessonMenu && shouldCloseLessonMenu({ key: event.key, clickedInside: true })) closeLessonMenu();
+    const modal = app.querySelector('[data-lesson-modal]');
+    if (modal) modal.remove();
+    if (s.dialogMode) closeStudentDialog();
+    return;
+  }
   if (!s.dialogMode) return;
-  if (event.key === 'Escape') { event.preventDefault(); closeStudentDialog(); return; }
   if (event.key !== 'Tab') return;
   const dialog = app.querySelector('[role="dialog"]');
   const focusable = [...(dialog?.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])].filter((item) => !item.hidden);
@@ -619,6 +626,12 @@ document.addEventListener('keydown', (event) => {
   const first = focusable[0], last = focusable[focusable.length - 1];
   if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});
+
+document.addEventListener('click', (event) => {
+  if (!s.lessonMenu) return;
+  const clickedInside = Boolean(event.target.closest('.lesson-context-menu, [data-lesson-menu]'));
+  if (shouldCloseLessonMenu({ clickedInside })) closeLessonMenu();
 });
 
 document.addEventListener('click', (e) => {
