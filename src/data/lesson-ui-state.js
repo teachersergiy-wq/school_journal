@@ -35,7 +35,7 @@ export function restoreLessonDrafts(root, drafts, skipKey, createElement = (tag)
   }
 }
 
-export function captureLessonFocus(root, active = document.activeElement) {
+export function captureLessonFocus(active = document.activeElement) {
   const activeForm = active?.closest?.('form[data-form-key]');
   if (activeForm) {
     return {
