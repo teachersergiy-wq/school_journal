@@ -13,7 +13,7 @@
 .lesson-card-menu,.grid-lesson-menu{position:absolute;right:7px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;min-width:44px;border:1px solid #dce6ea;border-radius:10px;background:#fff;color:#34576a;font-size:22px;line-height:1;z-index:1}
 .grid-date-actions{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px}
 .grid-date-actions>[data-grid-lesson]{padding:8px 38px 8px 8px;min-height:44px}
-.grid-date-actions .grid-lesson-menu{right:0;width:36px;height:40px;min-width:36px;border:0;background:transparent}
+.grid-date-actions .grid-lesson-menu{right:0;width:44px;height:44px;min-width:44px;border:0;background:transparent}
 .lesson-context-menu{position:fixed;z-index:1000;display:grid;min-width:168px;padding:5px;background:#fff;border:1px solid #d8e3e8;border-radius:12px;box-shadow:0 12px 34px #102a4326}
 .lesson-context-menu button{min-height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#234357;text-align:left;font:inherit;font-size:14px}
 .lesson-context-menu button:hover,.lesson-context-menu button:focus-visible{background:#eef5f5;outline:2px solid #75aaa5;outline-offset:-2px}
