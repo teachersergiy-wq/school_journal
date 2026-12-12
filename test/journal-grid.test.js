@@ -47,6 +47,22 @@ test('grid lesson metadata includes status, kind, work type and note', () => {
   assert.equal(grid.lessons[0].note, 'Заміна');
 });
 
+test('grid retains lesson dates when the view has no student rows', () => {
+  const grid = buildJournalGrid([], [{
+    id: 'lesson-empty',
+    date: '2026-12-14',
+    number: 2,
+    topic: 'Тема',
+    status: 'planned',
+    kind: 'regular',
+    workType: null,
+    note: ''
+  }]);
+  assert.deepEqual(grid.lessons.map((lesson) => lesson.id), ['lesson-empty']);
+  assert.deepEqual(grid.students, []);
+  assert.equal(getJournalGridEmptyState(grid, grid.lessons).title, 'Немає активних учнів');
+});
+
 test('grid hides cancelled/replaced and future planned lessons unless enabled', () => {
   const grid = buildJournalGrid([
     row({ lesson_id: 'held', lesson_status: 'held', lesson_date: '2026-12-01' }),
