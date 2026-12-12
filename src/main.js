@@ -315,14 +315,14 @@ function journalGrid() {
   const lessons = g.lessons;
   const body = lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
     const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
-    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="Відкрити урок ${day}">${day}</button></th>`;
+    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="Відкрити урок ${day}">${day}</button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
   }).join('')}</tr></thead><tbody>${g.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${esc(student.fullName)}</th>${lessons.map((lesson) => {
     const cell = g.cells[`${lesson.id}:${student.id}`] ?? { isAbsent: false, mark: null };
     const value = cell.mark ?? '';
     const aria = `${student.fullName}, ${lesson.date}, ${value || 'порожньо'}`;
     return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
   }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${s.lessons.length ? 'У цьому місяці уроків немає' : 'Журнал поки порожній'}</strong><p>${s.lessons.length ? 'Оберіть інший місяць або поверніться до списку уроків.' : 'Коли в журналі з’являться уроки та учні, тут буде таблиця оцінок.'}</p></div>`;
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
   app.querySelectorAll('[data-month-shift]').forEach((button) => button.addEventListener('click', () => openJournalGrid(monthShift(s.gridMonth, Number(button.dataset.monthShift)))));
   app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => {
     s.lesson = s.lessons.find((item) => item.id === button.dataset.gridLesson);
@@ -336,6 +336,39 @@ function journalGrid() {
   app.querySelectorAll('[data-grid-cell]').forEach((button) => button.addEventListener('click', () =>
     openStudentLesson(button.dataset.gridCell, button.dataset.gridStudent)
   ));
+  bindLessonContextTargets();
+  app.querySelector('#journal-export-form')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    const error = form.querySelector('#journal-export-error');
+    error.hidden = true;
+    if (values.from > values.to) {
+      error.textContent = 'Початок періоду не може бути пізніше його завершення.';
+      error.hidden = false;
+      return;
+    }
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const exportGrid = await repo.getJournalGrid({ journalId: s.journal.id, from: values.from, to: values.to });
+      const csv = buildJournalCsv(exportGrid);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = journalCsvFilename(s.journal.className, s.journal.subject, values.from, values.to);
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      error.textContent = err.message || 'Не вдалося сформувати CSV.';
+      error.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 function lessonWindow() {
