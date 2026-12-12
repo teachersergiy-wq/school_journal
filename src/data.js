@@ -7,6 +7,9 @@ const behaviorMarks=[{id:'disrupts',label:'Заважає'},{id:'talks',label:'�
 const students=Array.from({length:20},(_,i)=>({id:`student-${String(i+1).padStart(2,'0')}`,fullName:`Учень ${String(i+1).padStart(2,'0')}`}));
 const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',studentsCount:20}];
 const lessons={'algebra-8a':[{id:'alg-01',date:'2026-09-02',number:1,topic:'Дійсні числа'},{id:'alg-02',date:'2026-09-04',number:2,topic:'Раціональні вирази'},{id:'alg-03',date:'2026-09-08',number:1,topic:'Степінь'},{id:'alg-04',date:'2026-09-11',number:2,topic:'Властивості степеня'},{id:'alg-05',date:'2026-09-15',number:1,topic:'Формули скороченого множення'},{id:'alg-06',date:'2026-09-18',number:1,topic:'Раціональні числа'},{id:'alg-07',date:'2026-10-02',number:1,topic:'Многочлени'},{id:'alg-08',date:'2026-10-06',number:2,topic:'Розкладання на множники'},{id:'alg-09',date:'2026-10-09',number:2,topic:'Множення коренів'},{id:'alg-10',date:'2026-10-13',number:1,topic:'Квадратні рівняння'},{id:'alg-11',date:'2026-11-04',number:1,topic:'Арифметичний квадратний корінь'},{id:'alg-12',date:'2026-11-06',number:2,topic:'Властивості коренів'},{id:'alg-13',date:'2026-11-09',number:1,topic:'Квадратні корені'},{id:'alg-14',date:'2026-11-11',number:2,topic:'Перетворення виразів'},{id:'alg-15',date:'2026-11-13',number:1,topic:'Контрольна робота'}],'geometry-8a':[{id:'geo-10',date:'2026-11-10',number:1,topic:'Паралельні прямі'},{id:'geo-12',date:'2026-11-12',number:2,topic:'Чотирикутники'}]};
+for (const journalLessons of Object.values(lessons)) {
+  for (const lesson of journalLessons) Object.assign(lesson, { status: 'held', kind: 'regular', workType: null, note: '' });
+}
 const records={'alg-13':{'student-01':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['active'],exits:[],assessments:[{value:11,kind:'current'}]},'student-02':{isAbsent:false,homework:'partial',hasNotebook:true,hasTextbook:false,notTakingNotes:false,boardRefused:false,lateMinutes:5,behavior:['talks'],exits:[],assessments:[]},'student-03':{isAbsent:true,homework:null,hasNotebook:null,hasTextbook:null,notTakingNotes:null,boardRefused:false,lateMinutes:null,behavior:[],exits:[],assessments:[]},'student-04':{isAbsent:false,homework:'not_done',hasNotebook:false,hasTextbook:true,notTakingNotes:true,boardRefused:true,lateMinutes:null,behavior:['uses_phone'],exits:[{reason:'toilet'}],assessments:[]},'student-05':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['helps'],exits:[],assessments:[{value:9,kind:'board'}]}}};
 
 export class MockJournalRepository {
@@ -28,7 +31,8 @@ export class MockJournalRepository {
     if (items.some((lesson) => lesson.date === date && lesson.number === Number(number))) {
       throw new Error('Урок із таким номером на цю дату вже існує.');
     }
-    const lesson = { id: `demo-${Date.now()}`, date, number: Number(number), topic: String(topic).trim() };
+    const lesson = { id: `demo-${Date.now()}`, date, number: Number(number), topic: String(topic).trim(),
+      status: 'planned', kind: 'regular', workType: null, note: '' };
     items.push(lesson);
     return lesson;
   }
@@ -44,7 +48,7 @@ export class MockJournalRepository {
     }
     const lesson = items.find((item) => item.id === lessonId);
     Object.assign(lesson, { date, number: Number(number), topic: String(topic).trim() });
-    return { ...lesson };
+    return { id: lesson.id, date: lesson.date, number: lesson.number, topic: lesson.topic };
   }
   async deleteLesson(lessonId) {
     const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
@@ -53,6 +57,32 @@ export class MockJournalRepository {
     items.splice(items.findIndex((lesson) => lesson.id === lessonId), 1);
     delete records[lessonId];
     return { id: lessonId };
+  }
+
+  async markLessonHeld(lessonId) {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    lesson.status = 'held';
+    return { id: lessonId, status: 'held' };
+  }
+  async setLessonStatus(lessonId, status, note = '') {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    if (!['cancelled', 'replaced'].includes(status) || (status === 'replaced' && lesson.kind !== 'regular') || String(note ?? '').length > 300) {
+      throw new Error('Не вдалося змінити статус уроку. Перевірте дані та права доступу.');
+    }
+    lesson.status = status;
+    lesson.note = String(note ?? '').trim();
+    return { id: lessonId, status, note: lesson.note };
+  }
+  async setLessonWorkType(lessonId, workType) {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    if (![null, 'independent', 'control'].includes(workType)) {
+      throw new Error('Не вдалося змінити тип уроку. Перевірте дані та права доступу.');
+    }
+    lesson.workType = workType;
+    return { id: lessonId, workType };
   }
   async saveLessonRecord(lessonId, studentId, values) {
     const record = records[lessonId]?.[studentId];
@@ -126,9 +156,10 @@ export class MockJournalRepository {
       }));
       const selected = assessments.find((assessment) => assessment.in_journal);
       rows.push({ lesson_id: lesson.id, journal_id: journalId, lesson_date: lesson.date,
-        lesson_number: lesson.number, topic: lesson.topic, student_id: student.id,
-        full_name: student.fullName, is_active: true, is_absent: Boolean(record.isAbsent),
-        assessments, journal_value: selected?.value ?? null });
+        lesson_number: lesson.number, topic: lesson.topic, lesson_status: lesson.status,
+        lesson_kind: lesson.kind, lesson_work_type: lesson.workType, lesson_note: lesson.note,
+        student_id: student.id, full_name: student.fullName, is_active: true,
+        is_absent: Boolean(record.isAbsent), assessments, journal_value: selected?.value ?? null });
     }
     return buildJournalGrid(rows);
   }
@@ -137,7 +168,7 @@ export class MockJournalRepository {
     const lesson = (lessons[journalId] ?? []).find((x) => x.id === lessonId);
     if (!journal || !lesson) throw Error('Урок не знайдено.');
     return {
-      journal, lesson, behaviorMarks,
+      journal, lesson: { ...lesson }, behaviorMarks,
       students: students.map((student) => ({
         ...student,
         record: records[lessonId]?.[student.id] ? structuredClone(records[lessonId][student.id]) : null
