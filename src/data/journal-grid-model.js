@@ -3,8 +3,8 @@ export function isHighlightedLesson(workType) {
 }
 
 export function workTypeLabel(workType) {
-  if (workType === 'independent') return 'самостійна робота';
-  if (workType === 'control') return 'контрольна робота';
+  if (workType === 'independent') return 'самостійна';
+  if (workType === 'control') return 'контрольна';
   return '';
 }
 
@@ -22,17 +22,20 @@ export function getJournalCell(row) {
   return { isAbsent, mark: isAbsent ? 'н' : row?.journal_value ?? null };
 }
 
-export function buildJournalGrid(rows = []) {
+export function buildJournalGrid(rows = [], lessonMetadata = []) {
+  const metadata = new Map((lessonMetadata ?? []).map((lesson) => [lesson.id, lesson]));
   const lessons = new Map();
   const students = new Map();
   const cells = {};
   for (const row of rows) {
     if (!row?.lesson_id || !row?.student_id) continue;
+    const source = metadata.get(row.lesson_id);
     const lesson = lessons.get(row.lesson_id) ?? {
       id: row.lesson_id, date: row.lesson_date, number: Number(row.lesson_number),
-      topic: row.topic ?? '', status: row.lesson_status ?? 'planned',
-      kind: row.lesson_kind ?? 'regular', workType: row.lesson_work_type ?? null,
-      note: row.lesson_note ?? '', highlighted: false
+      topic: row.topic ?? source?.topic ?? '', status: row.lesson_status ?? source?.status ?? 'planned',
+      kind: row.lesson_kind ?? source?.kind ?? 'regular',
+      workType: row.lesson_work_type ?? source?.workType ?? null,
+      note: row.lesson_note ?? source?.note ?? '', highlighted: false
     };
     lesson.highlighted = isHighlightedLesson(lesson.workType);
     lessons.set(row.lesson_id, lesson);
