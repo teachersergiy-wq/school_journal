@@ -160,7 +160,9 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
     body: { lesson_date: '2026-11-18', lesson_number: 3, topic: 'Нова тема' }
   });
   assert.deepEqual(calls[2], { method: 'delete', path: 'lessons', query: { id: 'eq.lesson-1' } });
-});test('lesson status and work-type methods use the dedicated RPC and RLS updates', async () => {
+});
+
+test('lesson status and work-type methods use the dedicated RPC and RLS updates', async () => {
   const calls = [];
   const repository = new SupabaseJournalRepository({}, {
     async rpc(name, params) { calls.push({ method: 'rpc', name, params }); return null; },
