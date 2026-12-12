@@ -1,9 +1,10 @@
 -- T-094 part 2: automatic held rule (D6)
 -- Continues 20261212210000_replacements_held_rule.sql
+-- REWORK: grant try_hold_lesson to authenticated; school_now/time_passed as Kyiv wall-clock.
 
--- =============================================================================
 -- F. Automatic held rule
--- =============================================================================
+-- school_now returns timestamptz of the current instant (no zone shift).
+-- lesson_time_passed compares Kyiv-local wall times derived from that instant.
 create or replace function private.school_now()
 returns timestamptz
 language sql
@@ -11,14 +12,14 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select timezone('Europe/Kyiv', clock_timestamp());
+  select clock_timestamp();
 $$;
 
 revoke all on function private.school_now() from public, anon, authenticated;
 grant execute on function private.school_now() to authenticated;
 
 comment on function private.school_now() is
-  'Current local time in Europe/Kyiv (D6).';
+  'Current instant (timestamptz). Lesson end times are interpreted in Europe/Kyiv.';
 
 create or replace function private.lesson_has_marks(p_lesson_id uuid)
 returns boolean
@@ -61,6 +62,8 @@ $$;
 revoke all on function private.lesson_has_marks(uuid) from public, anon, authenticated;
 grant execute on function private.lesson_has_marks(uuid) to authenticated;
 
+-- Compare Kyiv wall-clock: now in Kyiv vs (date + slot end) in Kyiv.
+-- p_now is optional explicit timestamptz for tests.
 create or replace function private.lesson_time_passed(
   p_lesson_date date,
   p_slot smallint,
@@ -73,20 +76,24 @@ security invoker
 set search_path = ''
 as $$
 declare
-  v_now timestamptz := coalesce(p_now, private.school_now());
+  v_now_ts timestamptz := coalesce(p_now, private.school_now());
+  v_now_local timestamp;
   v_ends time;
-  v_end_ts timestamptz;
+  v_end_local timestamp;
 begin
+  v_now_local := v_now_ts at time zone 'Europe/Kyiv';
+
   select bt.ends_at into v_ends
   from private.bell_times_for_date(p_lesson_date, p_slot) bt;
 
   if v_ends is null then
-    v_end_ts := (p_lesson_date + 1)::timestamp at time zone 'Europe/Kyiv';
+    -- no bell: eligible after end of calendar day in Kyiv
+    v_end_local := (p_lesson_date + time '23:59:59.999');
   else
-    v_end_ts := (p_lesson_date + v_ends) at time zone 'Europe/Kyiv';
+    v_end_local := (p_lesson_date + v_ends);
   end if;
 
-  return v_now >= v_end_ts;
+  return v_now_local >= v_end_local;
 end;
 $$;
 
@@ -163,7 +170,8 @@ begin
 end;
 $$;
 
-revoke all on function private.try_hold_lesson(uuid) from public, anon, authenticated;
+revoke all on function private.try_hold_lesson(uuid) from public, anon;
+grant execute on function private.try_hold_lesson(uuid) to authenticated;
 
 create or replace function public.sync_held_lessons(p_journal_id uuid default null)
 returns integer
