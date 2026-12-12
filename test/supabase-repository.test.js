@@ -15,7 +15,7 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
         classes: { grade: 8, letter: 'А' }, subjects: { name: 'Алгебра' }
       }];
       if (path === 'students') return [{ class_id: 'class-1' }, { class_id: 'class-1' }];
-      if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння' }];
+      if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння', status: 'held', kind: 'regular', work_type: 'control', note: 'Підсумкова робота' }];
       if (path === 'behavior_marks') return [{ code: 'active', label: 'Активна участь' }];
       if (path === 'v_lesson_window') return [{
         lesson_id: 'lesson-1', journal_id: 'journal-1', lesson_date: '2026-11-17',
@@ -37,9 +37,12 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   }]);
   assert.deepEqual(await repository.getLessons('journal-1'), [{
     id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння',
-    status: 'planned', kind: 'regular', workType: null, note: ''
+    status: 'held', kind: 'regular', workType: 'control', note: 'Підсумкова робота'
   }]);
   const windowData = await repository.getLessonWindow('lesson-1', 'journal-1');
+  assert.deepEqual(windowData.lesson, {
+    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', status: 'held', workType: null
+  });
   assert.equal(windowData.students[0].id, 'student-1');
   assert.equal(windowData.students[0].fullName, 'Учень 01');
   assert.deepEqual(windowData.students[0].record, {
