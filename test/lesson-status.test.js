@@ -132,3 +132,14 @@ test('lesson-management rerender restores keyboard focus to the work-type select
   restoreLessonFocus(root, focus);
   assert.equal(focused, true);
 });
+
+test('lesson confirmation rerender returns focus to an available status action', () => {
+  let focused = false;
+  const action = { dataset: { lessonStatusAction: 'cancelled' }, focus: () => { focused = true; } };
+  const root = {
+    querySelector: (query) => query === '[data-lesson-status-action]' ? action : null,
+    querySelectorAll: () => [action]
+  };
+  restoreLessonFocus(root, { kind: 'cancel' });
+  assert.equal(focused, true);
+});
