@@ -3,6 +3,8 @@
 -- Rebases on T-092 (v_lesson_numbers, get_* signatures).
 -- Do not apply until Claude ACCEPTED + owner signal.
 -- Part 1a: column A, D7 plan change, RPCs B+C. Parts 1b and 2 follow.
+-- REWORK: enforce_lesson_kind_rules does not null other_teacher_name (CHECK handles it);
+-- extra_topic_required only on INSERT extra or kind change to extra.
 
 do $$
 declare
@@ -251,6 +253,8 @@ grant execute on function public.mark_lesson_held(uuid) to authenticated;
 comment on function public.mark_lesson_held(uuid) is
   'Set held; fix topic/plan_item/work_type from plan for regular planned only (D7).';
 
+-- Kind rules: do NOT silently clear other_teacher_name (that would hide CHECK violations).
+-- extra_topic_required only when inserting extra or changing kind to extra.
 create or replace function public.enforce_lesson_kind_rules()
 returns trigger
 language plpgsql
@@ -268,16 +272,13 @@ begin
 
   if new.kind = 'extra'
      and (new.topic is null or btrim(new.topic) = '')
+     and (
+       tg_op = 'INSERT'
+       or old.kind is distinct from 'extra'
+     )
   then
     raise exception 'extra_topic_required: extra lesson must have a typed topic'
       using errcode = 'P0001';
-  end if;
-
-  if new.kind is distinct from 'substitution'
-     and new.status is distinct from 'replaced'
-     and new.other_teacher_name is not null
-  then
-    new.other_teacher_name := null;
   end if;
 
   return new;
