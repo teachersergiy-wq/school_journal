@@ -161,7 +161,7 @@ export class MockJournalRepository {
         student_id: student.id, full_name: student.fullName, is_active: true,
         is_absent: Boolean(record.isAbsent), assessments, journal_value: selected?.value ?? null });
     }
-    return buildJournalGrid(rows);
+    return buildJournalGrid(rows, items);
   }
   async getLessonWindow(lessonId, journalId) {
     const journal = journals.find((x) => x.id === journalId);
