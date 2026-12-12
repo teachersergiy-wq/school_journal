@@ -83,3 +83,39 @@ test('lesson refresh skips grid query when no month is active', async () => {
   assert.deepEqual(result, { lessons: [{ id: 'lesson-1' }] });
   assert.equal(gridCalls, 0);
 });
+
+import { captureLessonDrafts, restoreLessonDrafts, resetLessonManagementState } from '../src/data/lesson-ui-state.js';
+
+test('lesson-management rerender draft helpers preserve unsaved student field values', () => {
+  const field = { name: 'homework', value: 'Чернетка', checked: false, type: 'text' };
+  const form = {
+    dataset: { formKey: 'record:student-1' },
+    elements: [field],
+    querySelector: () => null
+  };
+  const root = { querySelectorAll: (selector) => selector === 'form[data-form-key]' ? [form] : [] };
+  const drafts = captureLessonDrafts(root);
+  field.value = 'Старе значення';
+  restoreLessonDrafts(root, drafts);
+  assert.equal(field.value, 'Чернетка');
+});
+
+test('opening a different lesson clears prior status confirmation, note and error', () => {
+  const state = {
+    lessonStatusConfirm: 'cancelled',
+    lessonStatusNote: 'Примітка уроку A',
+    lessonManagementError: 'Помилка уроку A'
+  };
+  resetLessonManagementState(state, { id: 'lesson-b', note: 'Примітка уроку B' });
+  assert.equal(state.lessonStatusConfirm, null);
+  assert.equal(state.lessonStatusNote, 'Примітка уроку B');
+  assert.equal(state.lessonManagementError, '');
+});
+
+test('opening a lesson without a note clears the previous lesson note', () => {
+  const state = { lessonStatusConfirm: 'replaced', lessonStatusNote: 'Стара', lessonManagementError: 'Помилка' };
+  resetLessonManagementState(state, { id: 'lesson-c', note: null });
+  assert.equal(state.lessonStatusConfirm, null);
+  assert.equal(state.lessonStatusNote, '');
+  assert.equal(state.lessonManagementError, '');
+});
