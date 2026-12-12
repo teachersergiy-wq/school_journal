@@ -316,7 +316,7 @@ begin
     raise notice 'PASS cancelled never held';
   end if;
 
-  -- 10. D7
+  -- 10. D7 (B4: keep hand topic on extra→regular; effective_topic from plan)
   delete from public.lesson_plan_items
   where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО] T-094 P%';
   perform public.save_lesson_plan(
@@ -365,16 +365,29 @@ begin
     raise notice 'PASS D7 extra does not consume plan topic';
   end if;
 
-  update public.lessons set kind = 'regular', topic = null where id = v_lid2;
-  select continuous_number, effective_topic into v_num, v_eff
+  -- B4: switch kind only; keep hand topic in stored column
+  update public.lessons set kind = 'regular' where id = v_lid2;
+  select continuous_number, effective_topic, topic into v_num, v_eff, v_topic
   from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_lid2;
   if v_num is null then
     v_fail := v_fail || 'extra→regular should get continuous_number; ';
   end if;
   if v_eff is distinct from '[ДЕМО] T-094 P2' then
     v_fail := v_fail || format('extra→regular expected plan P2 got %s; ', v_eff);
+  end if;
+  if v_topic is distinct from '[ДЕМО] T-094 hand topic' then
+    v_fail := v_fail || format('hand topic must stay in stored column got %s; ', v_topic);
   else
-    raise notice 'PASS extra→regular renumbers and takes plan topic';
+    raise notice 'PASS extra→regular renumbers, plan topic shown, hand topic kept';
+  end if;
+
+  select effective_topic into v_eff
+  from public.get_journal_sequence(v_journal, v_term)
+  where lesson_date = date '2026-12-03' and slot_number = 9;
+  if v_eff is distinct from '[ДЕМО] T-094 P3' then
+    v_fail := v_fail || format('after extra→regular, next should shift to P3 got %s; ', v_eff);
+  else
+    raise notice 'PASS extra→regular shifts later plan topics';
   end if;
 
   begin
