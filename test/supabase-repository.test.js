@@ -15,11 +15,11 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
         classes: { grade: 8, letter: 'А' }, subjects: { name: 'Алгебра' }
       }];
       if (path === 'students') return [{ class_id: 'class-1' }, { class_id: 'class-1' }];
-      if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння' }];
+      if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння', status: 'held', kind: 'regular', work_type: 'control', note: 'Підсумкова робота' }];
       if (path === 'behavior_marks') return [{ code: 'active', label: 'Активна участь' }];
       if (path === 'v_lesson_window') return [{
         lesson_id: 'lesson-1', journal_id: 'journal-1', lesson_date: '2026-11-17',
-        lesson_number: 2, topic: 'Рівняння', student_id: 'student-1',
+        lesson_number: 2, topic: 'Рівняння', lesson_status: 'held', lesson_work_type: null, student_id: 'student-1',
         full_name: 'Учень 01', is_active: true, record_id: 'record-1',
         is_absent: false, homework: 'done', has_notebook: true, has_textbook: false,
         not_taking_notes: false, board_refused: false, late_minutes: 4,
@@ -36,9 +36,13 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
     subject: 'Алгебра', className: '8-А', studentsCount: 2
   }]);
   assert.deepEqual(await repository.getLessons('journal-1'), [{
-    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння'
+    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння',
+    status: 'held', kind: 'regular', workType: 'control', note: 'Підсумкова робота'
   }]);
   const windowData = await repository.getLessonWindow('lesson-1', 'journal-1');
+  assert.deepEqual(windowData.lesson, {
+    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', status: 'held', workType: null
+  });
   assert.equal(windowData.students[0].id, 'student-1');
   assert.equal(windowData.students[0].fullName, 'Учень 01');
   assert.deepEqual(windowData.students[0].record, {
@@ -159,4 +163,24 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
     body: { lesson_date: '2026-11-18', lesson_number: 3, topic: 'Нова тема' }
   });
   assert.deepEqual(calls[2], { method: 'delete', path: 'lessons', query: { id: 'eq.lesson-1' } });
+});
+
+test('lesson status and work-type methods use the dedicated RPC and RLS updates', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, params) { calls.push({ method: 'rpc', name, params }); return null; },
+    async patch(path, query, body) {
+      calls.push({ method: 'patch', path, query, body });
+      return [{ id: 'lesson-1', ...body }];
+    }
+  });
+  await repository.markLessonHeld('lesson-1');
+  await repository.setLessonStatus('lesson-1', 'cancelled', 'Причина');
+  await repository.setLessonWorkType('lesson-1', 'control');
+  assert.deepEqual(calls, [
+    { method: 'rpc', name: 'mark_lesson_held', params: { p_lesson_id: 'lesson-1' } },
+    { method: 'patch', path: 'lessons', query: { id: 'eq.lesson-1' }, body: { status: 'cancelled', note: 'Причина' } },
+    { method: 'patch', path: 'lessons', query: { id: 'eq.lesson-1' }, body: { work_type: 'control' } }
+  ]);
+  await assert.rejects(repository.setLessonWorkType('lesson-1', 'other'), /Не вдалося змінити тип уроку/);
 });

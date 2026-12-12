@@ -2,12 +2,15 @@ import { createRepository } from './data.js';
 import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
-import { runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
+import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
+import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
+import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
+import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
-const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null };
+const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '' };
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (v) =>
@@ -136,19 +139,56 @@ async function openLessonById(lessonId) {
   s.lesson = s.lessons.find((item) => item.id === lessonId);
   if (!s.lesson) return;
   s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
+  resetLessonManagementState(s, s.lesson);
   s.focusStudentId = null;
   s.nav = navigateTo(s.nav, 'lesson', { lessonId: s.lesson.id, journalId: s.journal.id });
   s.screen = 'lesson';
   render();
 }
 async function refreshLessonViews() {
-  s.lessons = await repo.getLessons(s.journal.id);
-  if (s.gridMonth) {
-    const [year, month] = s.gridMonth.split('-').map(Number);
-    const from = s.gridMonth + '-01';
-    const to = s.gridMonth + '-' + String(new Date(year, month, 0).getDate()).padStart(2, '0');
-    s.gridData = await repo.getJournalGrid({ journalId: s.journal.id, from, to });
+  const refreshed = await refreshLessonData({
+    journalId: s.journal.id,
+    gridMonth: s.gridMonth,
+    getLessons: (journalId) => repo.getLessons(journalId),
+    getJournalGrid: (query) => repo.getJournalGrid(query)
+  });
+  s.lessons = refreshed.lessons;
+  if (s.gridMonth) s.gridData = refreshed.gridData;
+}
+
+async function saveLessonMutation(save) {
+  const result = await saveOnceWithRefresh({ pending: false, saved: false }, {
+    save,
+    refresh: refreshLessonViews,
+    setBusy: (busy) => app.querySelectorAll('[data-lesson-management] button, [data-lesson-management] select').forEach((control) => {
+      control.disabled = busy;
+    })
+  });
+  if (result.status === 'save-failed') {
+    s.lessonManagementError = result.error?.message || 'Не вдалося зберегти зміни уроку.';
+  } else {
+    s.lesson = s.lessons.find((lesson) => lesson.id === s.lesson.id) ?? s.lesson;
+    s.lessonStatusConfirm = null;
+    s.lessonStatusNote = s.lesson.note ?? '';
+    s.lessonManagementError = result.status === 'saved-refresh-failed'
+      ? 'Збережено, але не вдалося оновити екран.'
+      : '';
   }
+  renderLessonWindowPreservingDrafts();
+}
+
+async function saveLessonStatus(status, confirmed = false) {
+  const note = app.querySelector('[name="lesson-note"]')?.value ?? s.lessonStatusNote;
+  const impact = getLessonImpact(s.windowData, repo.mode);
+  if (status !== 'held' && requiresLessonStatusConfirmation(impact) && !confirmed) {
+    s.lessonStatusConfirm = status;
+    s.lessonStatusNote = note;
+    renderLessonWindowPreservingDrafts();
+    return;
+  }
+  await saveLessonMutation(() => status === 'held'
+    ? repo.markLessonHeld(s.lesson.id)
+    : repo.setLessonStatus(s.lesson.id, status, note));
 }
 async function openLessonEditor(lessonId) {
   const lesson = s.lessons.find((item) => item.id === lessonId);
@@ -282,6 +322,7 @@ async function openStudentLesson(lessonId, studentId) {
   s.gridScrollTop = gridScroll?.scrollTop ?? 0;
   try {
     s.windowData = await repo.getLessonWindow(lessonId, s.journal.id);
+    resetLessonManagementState(s, s.lesson);
     s.dialogStudentId = studentId;
     s.dialogMode = true;
     s.screen = 'lesson';
@@ -322,17 +363,24 @@ function journalGrid() {
   const label = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(new Date(s.gridMonth + '-01T12:00:00'));
   const monthTitle = label.charAt(0).toLocaleUpperCase('uk') + label.slice(1);
   const today = new Date().toLocaleDateString('en-CA');
-  const lessons = g.lessons;
+  const lessons = filterVisibleLessons(g, { today, showFuture: s.showFutureLessons }).lessons;
+  const emptyState = getJournalGridEmptyState(g, lessons);
   const body = lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
     const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
-    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="Відкрити урок ${day}">${day}</button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
+    const type = workTypeLabel(lesson.workType);
+    const accessibleName = `Відкрити урок ${day}${type ? ', ' + type : ''}`;
+    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="${esc(accessibleName)}">${day}</button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
   }).join('')}</tr></thead><tbody>${g.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${esc(student.fullName)}</th>${lessons.map((lesson) => {
     const cell = g.cells[`${lesson.id}:${student.id}`] ?? { isAbsent: false, mark: null };
     const value = cell.mark ?? '';
     const aria = `${student.fullName}, ${lesson.date}, ${value || 'порожньо'}`;
     return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
-  }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${s.lessons.length ? 'У цьому місяці уроків немає' : 'Журнал поки порожній'}</strong><p>${s.lessons.length ? 'Оберіть інший місяць або поверніться до списку уроків.' : 'Коли в журналі з’являться уроки та учні, тут буде таблиця оцінок.'}</p></div>`;
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+  }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label><details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+  app.querySelector('[data-show-future]')?.addEventListener('change', (event) => {
+    s.showFutureLessons = event.currentTarget.checked;
+    render();
+  });
   app.querySelectorAll('[data-month-shift]').forEach((button) => button.addEventListener('click', () => openJournalGrid(monthShift(s.gridMonth, Number(button.dataset.monthShift)))));
   app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.gridLesson)));
   app.querySelectorAll('[data-grid-cell]').forEach((button) => button.addEventListener('click', () =>
@@ -373,9 +421,21 @@ function journalGrid() {
   });
 }
 
+function renderLessonWindowPreservingDrafts() {
+  const drafts = captureLessonDrafts(app);
+  const focus = captureLessonFocus(document.activeElement);
+  render();
+  restoreLessonDrafts(app, drafts);
+  restoreLessonFocus(app, focus);
+}
+
 function lessonWindow() {
   const d = s.windowData;
   const dialogMode = Boolean(s.dialogMode && s.dialogStudentId);
+  const lessonStatus = s.lesson.status ?? d.lesson?.status ?? 'planned';
+  const statusLabels = { planned: 'Запланований', held: 'Проведений', cancelled: 'Скасований', replaced: 'Замінений' };
+  const statusActions = getLessonStatusActions(s.lesson);
+  const lessonImpact = getLessonImpact(d, repo.mode);
   const boolSelect = (name, value, label) => `<label>${label}<select name="${name}"><option value="" ${value == null ? 'selected' : ''}>Не позначено</option><option value="true" ${value === true ? 'selected' : ''}>Так</option><option value="false" ${value === false ? 'selected' : ''}>Ні</option></select></label>`;
   const kindOptions = (kind) => ['current', 'independent', 'control', 'thematic', 'board'].map((value) => `<option value="${value}" ${kind === value ? 'selected' : ''}>${assessmentKindLabels[value]}</option>`).join('') + (kind && !assessmentKindLabels[kind] ? `<option value="${esc(kind)}" selected>Невідомий вид: ${esc(kind)}</option>` : '');
   const reasonLabels = { toilet: 'Туалет', phone: 'Телефон', other: 'Інше' };
@@ -391,50 +451,37 @@ function lessonWindow() {
     const journalChoice = `<fieldset class="journal-mark-options"><legend>Оцінка в клітинці журналу</legend><div class="choice-list"><label class="check-label"><input type="radio" name="journalMark:${esc(st.id)}" value="" data-journal-mark data-student-id="${esc(st.id)}" data-previous-value="${esc(selectedJournalMark ?? '')}" ${selectedJournalMark ? '' : 'checked'}> Не обирати</label>${assessments.map((assessment) => `<label class="check-label"><input type="radio" name="journalMark:${esc(st.id)}" value="${esc(assessment.id)}" data-journal-mark data-student-id="${esc(st.id)}" data-previous-value="${esc(selectedJournalMark ?? '')}" ${selectedJournalMark === assessment.id ? 'checked' : ''}> ${Number(assessment.value)} · ${esc(assessmentKindLabels[assessment.kind] ?? assessment.kind)}</label>`).join('')}</div></fieldset><p class="form-error" data-journal-mark-error hidden role="alert"></p>`;
     return `<article class="student-editor" data-student-card="${esc(st.id)}"><div class="student-name-line"><span class="student-number">${String(i + 1).padStart(2, '0')}</span><strong>${esc(st.fullName)}</strong>${r.isAbsent ? '<span class="absence-pill">н</span>' : ''}</div><form class="record-form" data-record-form data-form-key="record:${esc(st.id)}" data-student-id="${esc(st.id)}"><label class="check-label"><input type="checkbox" name="isAbsent" ${r.isAbsent ? 'checked' : ''}> Відсутній («н»)</label><div class="record-fields"><label>Домашнє завдання<select name="homework"><option value="" ${!r.homework ? 'selected' : ''}>Не позначено</option><option value="done" ${r.homework === 'done' ? 'selected' : ''}>Виконано</option><option value="partial" ${r.homework === 'partial' ? 'selected' : ''}>Частково</option><option value="not_done" ${r.homework === 'not_done' ? 'selected' : ''}>Не виконано</option></select></label>${boolSelect('hasNotebook', r.hasNotebook, 'Зошит')}${boolSelect('hasTextbook', r.hasTextbook, 'Підручник')}${boolSelect('notTakingNotes', r.notTakingNotes, 'Ведення записів')}<label class="check-label"><input type="checkbox" name="boardRefused" ${r.boardRefused ? 'checked' : ''}> Відмова біля дошки</label><label>Запізнення, хв<input type="number" name="lateMinutes" min="1" max="90" value="${r.lateMinutes ?? ''}"></label></div><fieldset><legend>Поведінка</legend><div class="choice-list">${d.behaviorMarks.map((mark) => `<label class="check-label"><input type="checkbox" name="behavior" value="${esc(mark.id)}" ${(r.behavior ?? []).includes(mark.id) ? 'checked' : ''}> ${esc(mark.label)}</label>`).join('')}</div></fieldset><fieldset><legend>Виходи з уроку</legend><div class="exit-list" data-exit-list>${exitRows(r.exits ?? [])}</div><button type="button" class="secondary-button add-exit-button" data-add-exit>Додати вихід</button></fieldset><p class="form-error" data-error hidden role="alert"></p><button class="primary-button">Зберегти позначки</button></form><section class="assessment-editor"><h3>Оцінки</h3>${journalChoice}${assessments.map((a) => `<form class="assessment-row" data-assessment-form data-form-key="assessment:${esc(st.id)}:${esc(a.id)}" data-assessment-id="${esc(a.id)}" data-student-id="${esc(st.id)}"><input type="number" name="value" min="1" max="12" required value="${Number(a.value)}" aria-label="Оцінка"><select name="kind" aria-label="Вид оцінки">${kindOptions(a.kind)}</select><button class="secondary-button">Зберегти</button><button type="button" class="text-button" data-delete-assessment="${esc(a.id)}" data-student-id="${esc(st.id)}">Видалити</button></form>`).join('')}<form class="assessment-row" data-new-assessment data-form-key="new-assessment:${esc(st.id)}" data-student-id="${esc(st.id)}"><input type="number" name="value" min="1" max="12" required placeholder="1–12" aria-label="Нова оцінка"><select name="kind" aria-label="Вид оцінки">${kindOptions('current')}</select><button class="secondary-button">Додати оцінку</button></form><p class="form-error" data-assessment-error hidden role="alert"></p></section></article>`;
   }).join('');
-  const pageMarkup = `${header('Вікно уроку', 'lessons')}<main class="page-content"><div class="crumb">${esc(s.journal.subject.toUpperCase())} <span>/</span> ${esc(s.journal.className)} <span>/</span> ${date(s.lesson.date).toUpperCase()}</div><section class="lesson-title-block"><div><p class="eyebrow">${esc(s.journal.subject)} · ${esc(s.journal.className)}</p><h1>${date(s.lesson.date)}</h1><p class="muted">${esc(s.lesson.topic)} · урок ${s.lesson.number}</p></div><div class="lesson-window-actions"><button class="secondary-button" data-action="journal">Журнал</button></div></section><div class="window-stats"><div><strong>${d.students.length}</strong><span>учнів у класі</span></div><div><strong>${d.students.filter((x) => x.record?.isAbsent).length}</strong><span>відсутні</span></div><div><strong>${d.students.filter((x) => x.record).length}</strong><span>заповнено</span></div></div><div class="section-heading"><div><h2>Учні та характеристики</h2><p class="muted">Позначки за цей урок</p></div><span class="readonly-tag">${repo.mode === 'mock' ? 'DEMO' : 'SUPABASE'}</span></div><section class="student-list">${rows}</section></main>${nav()}`;
+  const pageMarkup = `${header('Вікно уроку', 'lessons')}<main class="page-content"><div class="crumb">${esc(s.journal.subject.toUpperCase())} <span>/</span> ${esc(s.journal.className)} <span>/</span> ${date(s.lesson.date).toUpperCase()}</div><section class="lesson-title-block"><div><p class="eyebrow">${esc(s.journal.subject)} · ${esc(s.journal.className)}</p><h1>${date(s.lesson.date)}</h1><p class="muted">${esc(s.lesson.topic)} · урок ${s.lesson.number}</p><span class="lesson-status-badge status-${esc(lessonStatus)}">${esc(statusLabels[lessonStatus] ?? lessonStatus)}</span></div><div class="lesson-window-actions"><button class="secondary-button" data-action="journal">Журнал</button></div></section><section class="lesson-management" data-lesson-management><h2>Статус уроку</h2><p class="lesson-management-current">Поточний статус: <strong>${esc(statusLabels[lessonStatus] ?? lessonStatus)}</strong></p><label>Примітка до зміни статусу<textarea name="lesson-note" maxlength="300" rows="2">${esc(s.lessonStatusNote ?? s.lesson.note ?? '')}</textarea></label><div class="lesson-management-actions">${statusActions.map((action) => `<button type="button" class="secondary-button" data-lesson-status-action="${action.status}">${action.label}</button>`).join('')}</div>${s.lessonStatusConfirm ? `<div class="lesson-status-confirm" role="alert"><p>Є ${lessonImpact.recordCount} учнівських записів і ${lessonImpact.assessmentCount} оцінок. Вони залишаться, але урок не буде врахований у наскрізній нумерації.</p><div class="lesson-management-actions"><button type="button" class="danger-button" data-confirm-lesson-status>Підтвердити зміну</button><button type="button" class="secondary-button" data-cancel-lesson-status>Не змінювати</button></div></div>` : ''}<label>Тип уроку<select data-lesson-work-type>${getLessonWorkTypeOptions(s.lesson.workType).map((option) => `<option value="${option.value ?? ''}" ${option.selected ? 'selected' : ''}>${option.label}</option>`).join('')}</select></label><p class="form-error" data-lesson-management-error role="alert" ${s.lessonManagementError ? '' : 'hidden'}>${esc(s.lessonManagementError)}</p></section><div class="window-stats"><div><strong>${d.students.length}</strong><span>учнів у класі</span></div><div><strong>${d.students.filter((x) => x.record?.isAbsent).length}</strong><span>відсутні</span></div><div><strong>${d.students.filter((x) => x.record).length}</strong><span>заповнено</span></div></div><div class="section-heading"><div><h2>Учні та характеристики</h2><p class="muted">Позначки за цей урок</p></div><span class="readonly-tag">${repo.mode === 'mock' ? 'DEMO' : 'SUPABASE'}</span></div><section class="student-list">${rows}</section></main>${nav()}`;
   const dialogStudent = visibleStudents[0];
   const dialogMarkup = '<div class="student-dialog-backdrop" data-dialog-backdrop><section class="student-dialog" role="dialog" aria-modal="true" aria-labelledby="student-dialog-title" tabindex="-1"><header class="student-dialog-header"><div><h2 id="student-dialog-title">' + esc(dialogStudent?.fullName ?? '') + '</h2><p>' + date(s.lesson.date) + ' · урок ' + s.lesson.number + ' · ' + esc(s.lesson.topic) + '</p></div><button type="button" class="icon-button" data-dialog-close aria-label="Закрити діалог">×</button></header><div class="student-dialog-body"><section class="student-list">' + rows + '</section></div></section></div>';
   app.innerHTML = dialogMode ? dialogMarkup : pageMarkup;
+  if (!dialogMode) {
+    app.querySelectorAll('[data-lesson-status-action]').forEach((button) => button.addEventListener('click', () => {
+      saveLessonStatus(button.dataset.lessonStatusAction);
+    }));
+    app.querySelector('[data-confirm-lesson-status]')?.addEventListener('click', () => {
+      saveLessonStatus(s.lessonStatusConfirm, true);
+    });
+    app.querySelector('[data-cancel-lesson-status]')?.addEventListener('click', () => {
+      s.lessonStatusConfirm = null;
+      s.lessonManagementError = '';
+      renderLessonWindowPreservingDrafts();
+    });
+    app.querySelector('[name="lesson-note"]')?.addEventListener('input', (event) => {
+      s.lessonStatusNote = event.currentTarget.value;
+    });
+    app.querySelector('[data-lesson-work-type]')?.addEventListener('change', (event) => {
+      const value = event.currentTarget.value || null;
+      saveLessonMutation(() => repo.setLessonWorkType(s.lesson.id, value));
+    });
+  }
   if (dialogMode) {
     app.querySelector('[data-dialog-close]')?.addEventListener('click', closeStudentDialog);
     app.querySelector('[data-dialog-backdrop]')?.addEventListener('click', (event) => { if (event.target === event.currentTarget) closeStudentDialog(); });
   }
 
-  const captureDrafts = () => [...app.querySelectorAll('form[data-form-key]')].map((form) => {
-    const occurrences = new Map();
-    const fields = [...form.elements].filter((field) => field.name).map((field) => {
-      const index = occurrences.get(field.name) ?? 0;
-      occurrences.set(field.name, index + 1);
-      return { name: field.name, index, value: field.value, checked: field.checked };
-    });
-    return { key: form.dataset.formKey, fields };
-  });
-  const restoreDrafts = (drafts, skipKey) => {
-    for (const draft of drafts) {
-      if (draft.key === skipKey) continue;
-      const form = [...app.querySelectorAll('form[data-form-key]')].find((item) => item.dataset.formKey === draft.key);
-      if (!form) continue;
-      const desiredExitCount = draft.fields.filter((field) => field.name === 'exits').length;
-      const exitList = form.querySelector('[data-exit-list]');
-      if (exitList) {
-        while (exitList.querySelectorAll('select[name="exits"]').length > desiredExitCount) exitList.lastElementChild?.remove();
-        while (exitList.querySelectorAll('select[name="exits"]').length < desiredExitCount) {
-          const row = document.createElement('div');
-          row.className = 'exit-row';
-          row.innerHTML = '<select name="exits"><option value="" selected>Не позначено</option><option value="toilet">Туалет</option><option value="phone">Телефон</option><option value="other">Інше</option></select><button type="button" class="text-button" data-remove-exit aria-label="Прибрати вихід">−</button>';
-          exitList.append(row);
-        }
-      }
-      for (const saved of draft.fields) {
-        const field = [...form.elements].filter((item) => item.name === saved.name)[saved.index];
-        if (!field) continue;
-        if (field.type === 'checkbox' || field.type === 'radio') field.checked = saved.checked;
-        else field.value = saved.value;
-      }
-    }
-  };
   const refresh = async (skipKey) => {
-    const drafts = captureDrafts();
+    const drafts = captureLessonDrafts(app);
     const scrollY = window.scrollY;
     const dialogBody = app.querySelector('.student-dialog-body');
     const dialogScrollTop = dialogBody?.scrollTop ?? 0;
@@ -453,7 +500,7 @@ function lessonWindow() {
     s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
     if (dialogMode) syncGridCellFromWindowData(s.lesson.id, s.dialogStudentId);
     render();
-    restoreDrafts(drafts, skipKey);
+    restoreLessonDrafts(app, drafts, skipKey);
     if (dialogMode) {
       const nextDialogBody = app.querySelector('.student-dialog-body');
       if (nextDialogBody) nextDialogBody.scrollTop = dialogScrollTop;

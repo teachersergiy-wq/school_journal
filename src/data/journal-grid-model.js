@@ -1,7 +1,20 @@
-export function isHighlightedLesson(assessments) {
-  return (Array.isArray(assessments) ? assessments : []).some((item) =>
-    item?.kind === 'independent' || item?.kind === 'control'
-  );
+export function isHighlightedLesson(workType) {
+  return workType !== null && workType !== undefined;
+}
+
+export function workTypeLabel(workType) {
+  if (workType === 'independent') return 'самостійна';
+  if (workType === 'control') return 'контрольна';
+  return '';
+}
+
+export function filterVisibleLessons(grid, { today, showFuture = false } = {}) {
+  const lessons = (grid?.lessons ?? []).filter((lesson) => {
+    if (lesson.status === 'held') return true;
+    if (lesson.status !== 'planned') return false;
+    return showFuture || String(lesson.date ?? '') <= String(today ?? '');
+  });
+  return { ...grid, lessons };
 }
 
 export function getJournalCell(row) {
@@ -9,18 +22,49 @@ export function getJournalCell(row) {
   return { isAbsent, mark: isAbsent ? 'н' : row?.journal_value ?? null };
 }
 
-export function buildJournalGrid(rows = []) {
+export function buildJournalGrid(rows = [], lessonMetadata = []) {
+  const metadata = new Map((lessonMetadata ?? []).filter((lesson) => lesson?.id).map((lesson) => [lesson.id, lesson]));
   const lessons = new Map();
   const students = new Map();
   const cells = {};
+
+  for (const source of metadata.values()) {
+    const lesson = {
+      id: source.id,
+      date: source.date,
+      number: Number(source.number),
+      topic: source.topic ?? '',
+      status: source.status ?? 'planned',
+      kind: source.kind ?? 'regular',
+      workType: source.workType ?? null,
+      note: source.note ?? '',
+      highlighted: isHighlightedLesson(source.workType)
+    };
+    lessons.set(source.id, lesson);
+  }
+
   for (const row of rows) {
     if (!row?.lesson_id || !row?.student_id) continue;
-    const assessments = Array.isArray(row.assessments) ? row.assessments : [];
+    const source = metadata.get(row.lesson_id);
     const lesson = lessons.get(row.lesson_id) ?? {
-      id: row.lesson_id, date: row.lesson_date, number: Number(row.lesson_number),
-      topic: row.topic ?? '', highlighted: false
+      id: row.lesson_id,
+      date: row.lesson_date,
+      number: Number(row.lesson_number),
+      topic: '',
+      status: 'planned',
+      kind: 'regular',
+      workType: null,
+      note: '',
+      highlighted: false
     };
-    lesson.highlighted ||= isHighlightedLesson(assessments);
+    lesson.date = row.lesson_date ?? lesson.date;
+    lesson.number = row.lesson_number == null ? lesson.number : Number(row.lesson_number);
+    lesson.topic = row.topic ?? lesson.topic ?? source?.topic ?? '';
+    lesson.status = row.lesson_status === undefined ? lesson.status : row.lesson_status;
+    lesson.kind = row.lesson_kind === undefined ? lesson.kind : row.lesson_kind;
+    lesson.workType = row.lesson_work_type === undefined ? lesson.workType : row.lesson_work_type;
+    lesson.note = row.lesson_note === undefined ? lesson.note : row.lesson_note;
+    lesson.highlighted = isHighlightedLesson(lesson.workType);
     lessons.set(row.lesson_id, lesson);
     if (row.is_active !== false) students.set(row.student_id, {
       id: row.student_id, fullName: String(row.full_name ?? '')
@@ -41,4 +85,28 @@ export function buildJournalGrid(rows = []) {
 
 export function filterJournalGridByMonth(grid, month) {
   return { ...grid, lessons: grid.lessons.filter((lesson) => lesson.date?.slice(0, 7) === month) };
+}
+export function getJournalGridEmptyState(grid, visibleLessons = []) {
+  if (!(grid?.lessons ?? []).length) {
+    return {
+      title: 'У цьому місяці уроків немає',
+      description: 'Оберіть інший місяць або поверніться до списку уроків.'
+    };
+  }
+  if (!visibleLessons.length) {
+    return {
+      title: 'Немає уроків для показу',
+      description: 'Усі уроки цього місяця приховані поточними фільтрами. Увімкніть «Показати майбутні», якщо хочете побачити заплановані уроки, або перевірте їхній статус.'
+    };
+  }
+  if (!(grid?.students ?? []).length) {
+    return {
+      title: 'Немає активних учнів',
+      description: 'У журналі поки немає учнів, для яких можна показати клітинки.'
+    };
+  }
+  return {
+    title: 'Журнал поки порожній',
+    description: 'Коли в журналі з’являться уроки та учні, тут буде таблиця оцінок.'
+  };
 }

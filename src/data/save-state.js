@@ -45,3 +45,13 @@ export async function saveOnceWithRefresh(state, {
     setBusy(false);
   }
 }
+
+export async function refreshLessonData({ journalId, gridMonth, getLessons, getJournalGrid }) {
+  const lessons = await getLessons(journalId);
+  if (!gridMonth) return { lessons };
+  const [year, month] = gridMonth.split('-').map(Number);
+  const from = gridMonth + '-01';
+  const to = gridMonth + '-' + String(new Date(year, month, 0).getDate()).padStart(2, '0');
+  const gridData = await getJournalGrid({ journalId, from, to });
+  return { lessons, gridData };
+}
