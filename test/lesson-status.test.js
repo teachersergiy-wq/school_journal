@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from '../src/data/lesson-status-model.js';
+import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus } from '../src/data/lesson-ui-state.js';
 import { refreshLessonData, saveOnceWithRefresh } from '../src/data/save-state.js';
 
 test('planned and held regular lessons offer the expected status actions', () => {
@@ -84,8 +85,6 @@ test('lesson refresh skips grid query when no month is active', async () => {
   assert.equal(gridCalls, 0);
 });
 
-import { captureLessonDrafts, restoreLessonDrafts, resetLessonManagementState } from '../src/data/lesson-ui-state.js';
-
 test('lesson-management rerender draft helpers preserve unsaved student field values', () => {
   const field = { name: 'homework', value: 'Чернетка', checked: false, type: 'text' };
   const form = {
@@ -118,4 +117,18 @@ test('opening a lesson without a note clears the previous lesson note', () => {
   assert.equal(state.lessonStatusConfirm, null);
   assert.equal(state.lessonStatusNote, '');
   assert.equal(state.lessonManagementError, '');
+});
+
+test('lesson-management rerender restores keyboard focus to the work-type selector', () => {
+  let focused = false;
+  const selector = {
+    matches: (query) => query === '[data-lesson-work-type]',
+    focus: () => { focused = true; }
+  };
+  const focus = captureLessonFocus(selector);
+  const root = {
+    querySelector: (query) => query === '[data-lesson-work-type]' ? selector : null
+  };
+  restoreLessonFocus(root, focus);
+  assert.equal(focused, true);
 });
