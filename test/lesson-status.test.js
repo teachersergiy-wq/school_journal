@@ -157,6 +157,10 @@ test('lesson save captures focus before disabling controls and restores the same
   assert.notEqual(captureIndex, -1, 'saveLessonMutation must capture the active element');
   assert.notEqual(saveIndex, -1, 'saveLessonMutation must call saveOnceWithRefresh');
   assert.ok(
+    mutation.includes('shouldRestoreLessonFocus(document.activeElement, document.body)'),
+    'the saved focus must be restored only when the rerender leaves focus on body'
+  );
+  assert.ok(
     captureIndex < saveIndex,
     'focus must be captured before saveOnceWithRefresh can disable the active control'
   );
