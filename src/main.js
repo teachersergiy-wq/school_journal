@@ -1,5 +1,6 @@
 import { createRepository } from './data.js';
 import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
+import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCsvFilename } from './data/replacements.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
 import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
@@ -10,7 +11,7 @@ import { createNavigationState, journalsForClass, journalsForPair, navigateBack,
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
-const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '' };
+const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '' };
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (v) =>
