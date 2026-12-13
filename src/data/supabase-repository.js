@@ -176,12 +176,16 @@ export class SupabaseJournalRepository {
   }
 
   async getKnownTeacherNames() {
-    const rows = await this.client.get('lessons', {
-      select: 'other_teacher_name',
-      other_teacher_name: 'not.is.null',
-      order: 'other_teacher_name.asc'
-    });
-    return [...new Set((rows ?? []).map((row) => String(row.other_teacher_name ?? '').trim()).filter(Boolean))];
+    try {
+      const rows = await this.client.get('lessons', {
+        select: 'other_teacher_name',
+        other_teacher_name: 'not.is.null',
+        order: 'other_teacher_name.asc'
+      });
+      return [...new Set((rows ?? []).map((row) => String(row.other_teacher_name ?? '').trim()).filter(Boolean))];
+    } catch {
+      return [];
+    }
   }
 
   async getBellSlotsForDates(days = []) {
