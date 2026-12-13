@@ -182,30 +182,44 @@ export class SupabaseJournalRepository {
     return [...new Set((rows ?? []).map((row) => String(row.other_teacher_name ?? '').trim()).filter(Boolean))];
   }
 
-  async getBellSlots(day) {
+  async getBellSlotsForDates(days = []) {
+    const dates = [...new Set((days ?? []).filter(Boolean))];
+    const fallback = () => Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+    const result = new Map();
+    if (!dates.length) return result;
     try {
+      const minDate = [...dates].sort()[0], maxDate = [...dates].sort().at(-1);
       const terms = await this.client.get('terms', {
-        select: 'id',
-        starts_on: 'lte.' + day,
-        ends_on: 'gte.' + day,
-        order: 'starts_on.asc',
-        limit: 1
+        select: 'id,starts_on,ends_on',
+        starts_on: 'lte.' + maxDate,
+        ends_on: 'gte.' + minDate,
+        order: 'starts_on.asc'
       });
-      const termId = terms?.[0]?.id;
-      if (!termId) return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
-      if (this._bellSlotsByTerm.has(termId)) return this._bellSlotsByTerm.get(termId);
-      const rows = await this.client.get('bell_slots', {
-        select: 'slot_number,starts_at,ends_at',
-        term_id: 'eq.' + termId,
+      const termIds = (terms ?? []).map((term) => term.id);
+      const rows = termIds.length ? await this.client.get('bell_slots', {
+        select: 'term_id,slot_number,starts_at,ends_at',
+        term_id: 'in.(' + termIds.join(',') + ')',
         order: 'slot_number.asc'
-      });
-      if (!rows?.length) return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
-      const slots = rows.map((row) => ({ number: Number(row.slot_number), startsAt: row.starts_at, endsAt: row.ends_at }));
-      this._bellSlotsByTerm.set(termId, slots);
-      return slots;
+      }) : [];
+      const byTerm = new Map();
+      for (const row of rows ?? []) {
+        if (!byTerm.has(row.term_id)) byTerm.set(row.term_id, []);
+        byTerm.get(row.term_id).push({ number: Number(row.slot_number), startsAt: row.starts_at, endsAt: row.ends_at });
+      }
+      for (const day of dates) {
+        const term = (terms ?? []).find((item) => item.starts_on <= day && item.ends_on >= day);
+        const slots = term ? byTerm.get(term.id) : null;
+        result.set(day, slots?.length ? slots : fallback());
+      }
     } catch {
-      return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+      for (const day of dates) result.set(day, fallback());
     }
+    return result;
+  }
+
+  async getBellSlots(day) {
+    const schedules = await this.getBellSlotsForDates([day]);
+    return schedules.get(day) ?? Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
   }
 
   async getLessons(journalId) {
