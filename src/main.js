@@ -475,6 +475,214 @@ function journalGrid() {
   });
 }
 
+
+async function loadReplacementRows() {
+  const range = getReplacementRange(s.replacementPeriod, {
+    today: localIsoDate(), periods: s.replacementPeriods || {},
+    from: s.replacementFrom, to: s.replacementTo
+  });
+  if (!range.from || !range.to || range.from > range.to) {
+    s.replacementRows = [];
+    s.replacementError = 'Перевірте межі власного періоду.';
+    return;
+  }
+  s.replacementFrom = range.from;
+  s.replacementTo = range.to;
+  try {
+    s.replacementRows = await repo.getReplacementReport(s.replacementTab, range.from, range.to);
+    s.replacementError = '';
+  } catch (error) {
+    s.replacementRows = [];
+    s.replacementError = error.message || 'Не вдалося завантажити звіт замін.';
+  }
+}
+
+async function openReplacements(tab = s.replacementTab) {
+  s.replacementTab = tab;
+  const today = localIsoDate();
+  s.replacementPeriods = await repo.getReplacementPeriods(today);
+  const range = getReplacementRange(s.replacementPeriod, {
+    today, periods: s.replacementPeriods,
+    from: s.replacementFrom, to: s.replacementTo
+  });
+  s.replacementFrom = range.from;
+  s.replacementTo = range.to;
+  await loadReplacementRows();
+  s.nav = navigateTo(s.nav, 'replacements', { tab });
+  s.screen = 'replacements';
+  render();
+}
+
+function renderReplacements() {
+  const filter = s.replacementFilter.trim().toLocaleLowerCase('uk');
+  const rows = s.replacementRows.filter((row) => !filter || String(row.otherTeacherName || '').toLocaleLowerCase('uk').includes(filter));
+  const totals = new Map();
+  for (const row of rows) {
+    const name = row.otherTeacherName || 'Ім’я не вказано';
+    totals.set(name, (totals.get(name) || 0) + 1);
+  }
+  const timeFor = (row) => row.startsAt && row.endsAt
+    ? row.slotNumber + ' урок · ' + row.startsAt.slice(0, 5) + '–' + row.endsAt.slice(0, 5)
+    : row.slotNumber + ' урок';
+  const classFor = (row) => String(row.classGrade ?? '') + (row.classLetter ? '-' + row.classLetter : '');
+  const editButton = (row) => s.replacementTab === 'replaced'
+    ? '<button type="button" class="secondary-button replacement-edit-name" data-edit-replacement="' + esc(row.lessonId) + '">Змінити ім’я</button>'
+    : '';
+  const tableRows = rows.map((row) => '<tr><td>' + esc(date(row.date)) + '</td><td>' + esc(timeFor(row)) + '</td><td>' + esc(classFor(row)) + '</td><td>' + esc(row.subjectName) + '</td><td><button type="button" class="replacement-topic-link" data-open-replacement="' + esc(row.lessonId) + '">' + esc(row.topic || 'Тема не вказана') + '</button></td><td>' + esc(row.otherTeacherName || 'Ім’я не вказано') + '</td><td>' + editButton(row) + '</td></tr>').join('');
+  const cards = rows.map((row) => '<article class="replacement-report-card"><button type="button" class="replacement-row-open" data-open-replacement="' + esc(row.lessonId) + '"><strong>' + esc(date(row.date)) + ' · ' + esc(timeFor(row)) + '</strong><span>' + esc(classFor(row)) + ' клас · ' + esc(row.subjectName) + '</span><span>' + esc(row.topic || 'Тема не вказана') + '</span><small>' + esc(row.otherTeacherName || 'Ім’я не вказано') + '</small></button>' + editButton(row) + '</article>').join('');
+  const totalRows = [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0], 'uk'))
+    .map(([name, count]) => '<li><span>' + esc(name) + '</span><strong>' + count + '</strong></li>').join('');
+  const activeMade = s.replacementTab === 'made';
+  app.innerHTML = header('Заміни') +
+    '<main class="page-content"><div class="crumb">НАВЧАЛЬНИЙ ПРОЦЕС <span>/</span> ЗАМІНИ</div>' +
+    '<div class="section-heading"><div><h1>Заміни</h1><p class="muted">' + (activeMade ? 'Я замінював(ла)' : 'Мене замінювали') + '</p></div><button type="button" class="primary-button" data-action="add-substitution">Додати заміну</button></div>' +
+    '<div class="replacement-tabs" role="tablist" aria-label="Тип звіту"><button type="button" role="tab" aria-selected="' + activeMade + '" data-replacement-tab="made">Я замінював(ла)</button><button type="button" role="tab" aria-selected="' + !activeMade + '" data-replacement-tab="replaced">Мене замінювали</button></div>' +
+    '<section class="replacement-filters"><label>Період<select name="replacement-period"><option value="month" ' + (s.replacementPeriod === 'month' ? 'selected' : '') + '>Поточний місяць</option><option value="semester" ' + (s.replacementPeriod === 'semester' ? 'selected' : '') + '>Семестр</option><option value="school_year" ' + (s.replacementPeriod === 'school_year' ? 'selected' : '') + '>Навчальний рік</option><option value="custom" ' + (s.replacementPeriod === 'custom' ? 'selected' : '') + '>Власний період</option></select></label>' +
+    '<div class="replacement-custom-dates" ' + (s.replacementPeriod === 'custom' ? '' : 'hidden') + '><label>Від<input type="date" name="replacement-from" value="' + esc(s.replacementFrom) + '"></label><label>До<input type="date" name="replacement-to" value="' + esc(s.replacementTo) + '"></label></div>' +
+    '<label>Фільтр за ПІП<input type="search" name="replacement-filter" value="' + esc(s.replacementFilter) + '" placeholder="Введіть прізвище"></label><button type="button" class="secondary-button" data-export-replacements>Експорт CSV</button></section>' +
+    '<p class="muted replacement-total">Усього: <strong>' + rows.length + '</strong></p>' +
+    (s.replacementError ? '<p class="form-error" role="alert">' + esc(s.replacementError) + '</p>' : '') +
+    '<div class="replacement-table-wrap"><table class="replacement-report-table"><thead><tr><th>Дата</th><th>Час</th><th>Клас</th><th>Предмет</th><th>Тема</th><th>ПІП</th><th></th></tr></thead><tbody>' + (tableRows || '<tr><td colspan="7">За цей період записів немає.</td></tr>') + '</tbody></table></div>' +
+    '<section class="replacement-report-list">' + (cards || '<p class="muted">За цей період записів немає.</p>') + '</section>' +
+    '<section class="replacement-totals"><h2>Підсумки за вчителями</h2><ul>' + (totalRows || '<li><span>Немає записів</span><strong>0</strong></li>') + '</ul></section></main>' + nav();
+
+  app.querySelectorAll('[data-replacement-tab]').forEach((button) => button.addEventListener('click', () => openReplacements(button.dataset.replacementTab)));
+  app.querySelector('[name="replacement-period"]')?.addEventListener('change', async (event) => {
+    s.replacementPeriod = event.currentTarget.value;
+    const range = getReplacementRange(s.replacementPeriod, { today: localIsoDate(), periods: s.replacementPeriods || {} });
+    s.replacementFrom = range.from; s.replacementTo = range.to;
+    await loadReplacementRows(); render();
+  });
+  for (const name of ['replacement-from', 'replacement-to']) {
+    app.querySelector('[name="' + name + '"]')?.addEventListener('change', async (event) => {
+      if (name === 'replacement-from') s.replacementFrom = event.currentTarget.value;
+      else s.replacementTo = event.currentTarget.value;
+      await loadReplacementRows(); render();
+    });
+  }
+  app.querySelector('[name="replacement-filter"]')?.addEventListener('input', (event) => {
+    s.replacementFilter = event.currentTarget.value;
+    const cursor = event.currentTarget.selectionStart;
+    renderReplacements();
+    const next = app.querySelector('[name="replacement-filter"]');
+    next?.focus(); next?.setSelectionRange?.(cursor, cursor);
+  });
+  app.querySelector('[data-export-replacements]')?.addEventListener('click', () => {
+    if (s.replacementFrom > s.replacementTo) {
+      s.replacementError = 'Початок періоду не може бути пізніше його завершення.';
+      render(); return;
+    }
+    const csv = buildReplacementsCsv(rows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = replacementsCsvFilename(s.replacementTab, s.replacementFrom, s.replacementTo);
+    document.body.append(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  });
+  app.querySelectorAll('[data-open-replacement]').forEach((button) => button.addEventListener('click', () => {
+    const row = s.replacementRows.find((item) => item.lessonId === button.dataset.openReplacement);
+    if (row) openReplacementLesson(row);
+  }));
+  app.querySelectorAll('[data-edit-replacement]').forEach((button) => button.addEventListener('click', () => {
+    const row = s.replacementRows.find((item) => item.lessonId === button.dataset.editReplacement);
+    if (row) openReplacedNameEditor(row);
+  }));
+}
+
+async function openReplacementLesson(row) {
+  if (!s.journals.some((journal) => journal.id === row.journalId)) s.journals = await repo.getJournals();
+  s.journal = s.journals.find((journal) => journal.id === row.journalId);
+  if (!s.journal) { s.replacementError = 'Журнал цього уроку недоступний.'; renderReplacements(); return; }
+  s.lessons = await repo.getLessons(s.journal.id);
+  s.windowData = await repo.getLessonWindow(row.lessonId, s.journal.id);
+  s.lesson = { ...s.windowData.lesson, date: row.date, number: row.slotNumber, topic: row.topic, status: row.status, otherTeacherName: row.otherTeacherName, note: row.note };
+  const slots = await repo.getBellSlots(row.date);
+  s.lesson.slot = slots.find((slot) => slot.number === Number(row.slotNumber)) ?? null;
+  resetLessonManagementState(s, s.lesson);
+  s.nav = navigateTo(s.nav, 'lesson', { lessonId: row.lessonId, journalId: s.journal.id });
+  s.screen = 'lesson'; render();
+}
+
+async function openSetReplacedModal(row = null) {
+  const lesson = row || s.lesson;
+  const names = await repo.getKnownTeacherNames();
+  app.insertAdjacentHTML('beforeend', '<div class="lesson-modal-backdrop" data-replaced-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-labelledby="replaced-title"><h2 id="replaced-title">' + (row ? 'Змінити ім’я' : 'Мене замінили') + '</h2><form id="replaced-form"><label>Хто замінив (ПІП), необов’язково<input name="otherTeacherName" maxlength="120" list="replaced-known-teachers" value="' + esc(lesson.otherTeacherName || '') + '"></label><datalist id="replaced-known-teachers">' + names.map((name) => '<option value="' + esc(name) + '"></option>').join('') + '</datalist><label>Примітка<textarea name="note" maxlength="300" rows="2">' + esc(lesson.note || '') + '</textarea></label><p class="form-error" data-replaced-error hidden role="alert"></p><div class="lesson-modal-actions"><button type="button" class="secondary-button" data-modal-close>Скасувати</button><button class="primary-button">Зберегти</button></div></form></section></div>');
+  const layer = app.querySelector('[data-replaced-modal]');
+  layer.querySelector('[data-modal-close]').addEventListener('click', () => layer.remove());
+  layer.addEventListener('click', (event) => { if (event.target === layer) layer.remove(); });
+  layer.querySelector('#replaced-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const button = event.currentTarget.querySelector('button.primary-button');
+    const error = layer.querySelector('[data-replaced-error]');
+    button.disabled = true; error.hidden = true;
+    try {
+      await repo.setLessonReplaced(lesson.id || lesson.lessonId, values.otherTeacherName, values.note);
+      layer.remove();
+      if (row) { await loadReplacementRows(); render(); return; }
+      s.replacementNotice = 'Урок позначено як замінений. Запис можна знайти у «Заміни» → «Мене замінювали».';
+      try { await refreshLessonViews(); } catch { /* saved state remains */ }
+      s.screen = 'lessons';
+      s.nav = navigateTo(s.nav, 'lessons', { classId: s.journal.classId, subjectId: s.journal.subjectId, journalId: s.journal.id });
+      render();
+    } catch (err) {
+      error.textContent = err.message || 'Не вдалося зберегти заміну.';
+      error.hidden = false; button.disabled = false;
+    }
+  });
+}
+
+async function openReplacedNameEditor(row) {
+  await openSetReplacedModal(row);
+}
+
+async function openAddSubstitution() {
+  s.addSubstitutionReturnScreen = s.screen === 'journals' ? 'journals' : 'replacements';
+  const today = localIsoDate();
+  const names = await repo.getKnownTeacherNames();
+  const classes = [...new Map(s.journals.map((journal) => [journal.classId, journal])).values()];
+  const subjects = [...new Map(s.journals.map((journal) => [journal.subjectId, journal])).values()];
+  const slots = await repo.getBellSlots(today);
+  const slotOptions = (items, selected) => items.map((slot) => '<option value="' + slot.number + '" ' + (Number(selected) === Number(slot.number) ? 'selected' : '') + '>' + slot.number + ' урок' + (slot.startsAt && slot.endsAt ? ' · ' + slot.startsAt.slice(0, 5) + '–' + slot.endsAt.slice(0, 5) : '') + '</option>').join('');
+  s.screen = 'add-substitution';
+  app.innerHTML = header('Додати заміну') + '<main class="page-content"><div class="crumb">ЗАМІНИ <span>/</span> ДОДАТИ</div><div class="section-heading"><div><h1>Додати заміну</h1><p class="muted">Урок для класу та предмета колеги</p></div></div><form class="add-substitution-form" id="add-substitution-form"><label>Клас<select name="classId" required>' +
+    classes.map((item) => '<option value="' + esc(item.classId) + '">' + esc(item.className) + '</option>').join('') +
+    '</select></label><label>Предмет<select name="subjectId" required>' +
+    subjects.map((item) => '<option value="' + esc(item.subjectId) + '">' + esc(item.subject) + '</option>').join('') +
+    '</select></label><label>Дата<input type="date" name="date" required value="' + esc(today) + '"></label><label>За розкладом<select name="number" required>' + slotOptions(slots, 1) + '</select><small class="muted" data-substitution-bell-hint>' +
+    (slots.some((slot) => slot.startsAt && slot.endsAt) ? '' : 'Для цієї дати розклад дзвінків не налаштований; доступні слоти 1–10.') +
+    '</small></label><label>Тема<input name="topic" maxlength="300" required></label><label>За якого вчителя (ПІП)<input name="otherTeacherName" maxlength="120" list="substitution-known-teachers" required></label><datalist id="substitution-known-teachers">' +
+    names.map((name) => '<option value="' + esc(name) + '"></option>').join('') +
+    '</datalist><label>Примітка<textarea name="note" maxlength="300" rows="2"></textarea></label><p class="form-error" data-substitution-error hidden role="alert"></p><div class="lesson-modal-actions"><button type="button" class="secondary-button" data-action="cancel-add-substitution">Скасувати</button><button class="primary-button">Додати заміну</button></div></form></main>' + nav();
+  const form = app.querySelector('#add-substitution-form');
+  form.elements.date.addEventListener('change', async () => {
+    const nextSlots = await repo.getBellSlots(form.elements.date.value);
+    form.elements.number.innerHTML = slotOptions(nextSlots, form.elements.number.value);
+    form.querySelector('[data-substitution-bell-hint]').textContent = nextSlots.some((slot) => slot.startsAt && slot.endsAt) ? '' : 'Для цієї дати розклад дзвінків не налаштований; доступні слоти 1–10.';
+  });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(form));
+    const button = form.querySelector('button.primary-button');
+    const error = form.querySelector('[data-substitution-error]');
+    button.disabled = true; error.hidden = true;
+    try {
+      await repo.addSubstitutionLesson(values);
+      s.journals = await repo.getJournals();
+      s.journal = s.journals.find((item) => item.classId === values.classId && item.subjectId === values.subjectId);
+      if (!s.journal) throw new Error('Заміна збережена, але журнал не вдалося відкрити.');
+      s.lessons = await repo.getLessons(s.journal.id);
+      s.focusDate = values.date;
+      s.replacementNotice = 'Заміна додана. Вона відображається у журналі як урок без наскрізного номера.';
+      s.nav = navigateTo(s.nav, 'lessons', { classId: s.journal.classId, subjectId: s.journal.subjectId, journalId: s.journal.id });
+      s.screen = 'lessons'; render();
+    } catch (err) {
+      error.textContent = err.message || 'Не вдалося додати заміну.';
+      error.hidden = false; button.disabled = false;
+    }
+  });
+}
+
 function renderLessonWindowPreservingDrafts() {
   const drafts = captureLessonDrafts(app);
   const focus = captureLessonFocus(document.activeElement);
@@ -717,6 +925,7 @@ function render() {
   if (s.screen === 'lessons') return lessonDates();
   if (s.screen === 'grid') return journalGrid();
   if (s.screen === 'lesson') return lessonWindow();
+  if (s.screen === 'replacements') return renderReplacements();
 }
 
 document.addEventListener('keydown', (event) => {
@@ -772,6 +981,9 @@ document.addEventListener('click', (e) => {
   }
   if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null);
   if (b.dataset.action === 'grid') openJournalGrid();
+  if (b.dataset.action === 'replacements') openReplacements();
+  if (b.dataset.action === 'add-substitution') openAddSubstitution();
+  if (b.dataset.action === 'cancel-add-substitution') { s.screen = s.addSubstitutionReturnScreen || 'replacements'; if (s.screen === 'replacements') openReplacements(); else render(); }
   if (b.dataset.action === 'profile') alert('Демонстраційний профіль учителя');
 });
 
