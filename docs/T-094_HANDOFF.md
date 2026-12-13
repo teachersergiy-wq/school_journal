@@ -26,7 +26,7 @@ PR: #36
 - Замінені уроки не в counting; звіт: `coalesce(plan effective_topic якщо є, stored topic)` — зазвичай stored (часто порожній).
 
 ## set_lesson_replaced на held з plan_item_id
-- Статус → replaced; `plan_item_id` лишається (пункт лишається використаним). Покрито в t094.
+- Статус → replaced; тригер T-073 (clear_plan_on_unhold) звільняє `plan_item_id`, пункт плану знову вільний. Перевіряється assert у t094.
 
 ## VERIFIED
 - **NOT RUN** Grok проти live DB `jhvlgjjpwtxpxmshdqza` (немає SQL executor з цього агента).
