@@ -6,6 +6,10 @@ let mockAssessmentId = 1;
 const behaviorMarks=[{id:'disrupts',label:'Заважає'},{id:'talks',label:'Розмовляє'},{id:'uses_phone',label:'Користується телефоном'},{id:'rude',label:'Грубість'},{id:'active',label:'Активна участь'},{id:'helps',label:'Допомагає іншим'}];
 const students=Array.from({length:20},(_,i)=>({id:`student-${String(i+1).padStart(2,'0')}`,fullName:`Учень ${String(i+1).padStart(2,'0')}`}));
 const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',studentsCount:20}];
+const mockPlanTopics = {
+  'algebra-8a': ['Квадратні рівняння', 'Формули скороченого множення', 'Раціональні вирази', 'Функції'],
+  'geometry-8a': ['Паралельні прямі', 'Чотирикутники', 'Подібність трикутників', 'Площі фігур']
+};
 const lessons={'algebra-8a':[{id:'alg-01',date:'2026-09-02',number:1,topic:'Дійсні числа'},{id:'alg-02',date:'2026-09-04',number:2,topic:'Раціональні вирази'},{id:'alg-03',date:'2026-09-08',number:1,topic:'Степінь'},{id:'alg-04',date:'2026-09-11',number:2,topic:'Властивості степеня'},{id:'alg-05',date:'2026-09-15',number:1,topic:'Формули скороченого множення'},{id:'alg-06',date:'2026-09-18',number:1,topic:'Раціональні числа'},{id:'alg-07',date:'2026-10-02',number:1,topic:'Многочлени'},{id:'alg-08',date:'2026-10-06',number:2,topic:'Розкладання на множники'},{id:'alg-09',date:'2026-10-09',number:2,topic:'Множення коренів'},{id:'alg-10',date:'2026-10-13',number:1,topic:'Квадратні рівняння'},{id:'alg-11',date:'2026-11-04',number:1,topic:'Арифметичний квадратний корінь'},{id:'alg-12',date:'2026-11-06',number:2,topic:'Властивості коренів'},{id:'alg-13',date:'2026-11-09',number:1,topic:'Квадратні корені'},{id:'alg-14',date:'2026-11-11',number:2,topic:'Перетворення виразів'},{id:'alg-15',date:'2026-11-13',number:1,topic:'Контрольна робота'}],'geometry-8a':[{id:'geo-10',date:'2026-11-10',number:1,topic:'Паралельні прямі'},{id:'geo-12',date:'2026-11-12',number:2,topic:'Чотирикутники'}]};
 for (const journalLessons of Object.values(lessons)) {
   for (const lesson of journalLessons) Object.assign(lesson, { status: 'held', kind: 'regular', workType: null, note: '' });
@@ -36,11 +40,21 @@ export class MockJournalRepository {
     const items = lessons[journalId] ?? [];
     const ordered = [...items].sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
     let next = 0;
-    return ordered.map((lesson) => ({
-      ...lesson,
-      continuousNumber: ['planned', 'held'].includes(lesson.status) && lesson.kind === 'regular' ? ++next : null,
-      effectiveTopic: lesson.topic ?? ''
-    }));
+    let planPosition = 0;
+    return ordered.map((lesson) => {
+      const numbered = ['planned', 'held'].includes(lesson.status) && lesson.kind === 'regular';
+      let effectiveTopic = lesson.topic ?? '';
+      if (lesson.status === 'planned' && lesson.kind === 'regular') {
+        const planTopic = mockPlanTopics[journalId]?.[planPosition] ?? '';
+        planPosition += 1;
+        effectiveTopic = effectiveTopic.trim() || planTopic;
+      }
+      return {
+        ...lesson,
+        continuousNumber: numbered ? ++next : null,
+        effectiveTopic
+      };
+    });
   }
   async getLessons(id) {
     return this.getNumberedLessons(id)
@@ -94,6 +108,9 @@ export class MockJournalRepository {
   async markLessonHeld(lessonId) {
     const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
     if (!lesson) throw new Error('Не вдалося позначити урок проведеним. Перевірте доступ і повторіть спробу.');
+    const planned = this.getNumberedLessons(Object.keys(lessons).find((journalId) => lessons[journalId].some((item) => item.id === lessonId)))
+      .find((item) => item.id === lessonId);
+    if (!String(lesson.topic ?? '').trim()) lesson.topic = planned?.effectiveTopic ?? '';
     lesson.status = 'held';
     return { id: lessonId, status: 'held' };
   }
