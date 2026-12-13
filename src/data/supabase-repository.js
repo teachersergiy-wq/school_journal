@@ -308,7 +308,15 @@ export class SupabaseJournalRepository {
       const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, changes);
       const row = Array.isArray(rows) ? rows[0] : rows;
       if (!row) throw new Error('Урок не знайдено.');
-      return { id: row.id ?? lessonId, date: row.lesson_date ?? date, number: Number(row.lesson_number ?? number), topic: row.topic ?? String(topic).trim() };
+      return {
+        id: row.id ?? lessonId,
+        date: row.lesson_date ?? date,
+        number: Number(row.lesson_number ?? number),
+        topic: row.topic ?? String(topic ?? '').trim(),
+        kind: row.kind ?? kind ?? 'regular',
+        otherTeacherName: row.other_teacher_name ?? (kind === 'substitution' ? String(otherTeacherName).trim() : ''),
+        note: row.note ?? String(note ?? '').trim()
+      };
     } catch (error) {
       if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
       if (error?.message?.startsWith('Вкажіть') || error?.message?.startsWith('Урок не знайдено') || String(error?.message ?? '').includes('kind_not_switchable') || String(error?.message ?? '').includes('extra_topic_required')) throw error;
