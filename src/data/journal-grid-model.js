@@ -10,6 +10,7 @@ export function workTypeLabel(workType) {
 
 export function filterVisibleLessons(grid, { today, showFuture = false } = {}) {
   const lessons = (grid?.lessons ?? []).filter((lesson) => {
+    if (lesson.status === 'cancelled' || lesson.status === 'replaced') return false;
     if (lesson.status === 'held') return true;
     if (lesson.status !== 'planned') return false;
     return showFuture || String(lesson.date ?? '') <= String(today ?? '');
@@ -33,7 +34,9 @@ export function buildJournalGrid(rows = [], lessonMetadata = []) {
       id: source.id,
       date: source.date,
       number: Number(source.number),
-      topic: source.topic ?? '',
+      continuousNumber: source.continuousNumber == null ? null : Number(source.continuousNumber),
+      otherTeacherName: source.otherTeacherName ?? '',
+      topic: source.effectiveTopic ?? source.topic ?? '',
       status: source.status ?? 'planned',
       kind: source.kind ?? 'regular',
       workType: source.workType ?? null,
@@ -50,6 +53,8 @@ export function buildJournalGrid(rows = [], lessonMetadata = []) {
       id: row.lesson_id,
       date: row.lesson_date,
       number: Number(row.lesson_number),
+      continuousNumber: row.lesson_continuous_number == null ? null : Number(row.lesson_continuous_number),
+      otherTeacherName: row.lesson_other_teacher_name ?? '',
       topic: '',
       status: 'planned',
       kind: 'regular',
@@ -59,7 +64,9 @@ export function buildJournalGrid(rows = [], lessonMetadata = []) {
     };
     lesson.date = row.lesson_date ?? lesson.date;
     lesson.number = row.lesson_number == null ? lesson.number : Number(row.lesson_number);
-    lesson.topic = row.topic ?? lesson.topic ?? source?.topic ?? '';
+    lesson.continuousNumber = row.lesson_continuous_number === undefined ? lesson.continuousNumber : row.lesson_continuous_number == null ? null : Number(row.lesson_continuous_number);
+    lesson.otherTeacherName = row.lesson_other_teacher_name === undefined ? lesson.otherTeacherName : row.lesson_other_teacher_name ?? '';
+    lesson.topic = row.topic ?? lesson.topic ?? source?.effectiveTopic ?? source?.topic ?? '';
     lesson.status = row.lesson_status === undefined ? lesson.status : row.lesson_status;
     lesson.kind = row.lesson_kind === undefined ? lesson.kind : row.lesson_kind;
     lesson.workType = row.lesson_work_type === undefined ? lesson.workType : row.lesson_work_type;
@@ -75,7 +82,7 @@ export function buildJournalGrid(rows = [], lessonMetadata = []) {
     a.fullName.localeCompare(b.fullName, 'uk') || a.id.localeCompare(b.id)
   ).map((student, index) => ({ ...student, number: index + 1 }));
   return {
-    lessons: [...lessons.values()].sort((a, b) =>
+    lessons: [...lessons.values()].filter((lesson) => !['cancelled', 'replaced'].includes(lesson.status)).sort((a, b) =>
       a.date.localeCompare(b.date) || a.number - b.number || a.id.localeCompare(b.id)
     ),
     students: orderedStudents,
