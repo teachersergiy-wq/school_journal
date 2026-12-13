@@ -1,5 +1,6 @@
 import { SupabaseJournalRepository } from './data/supabase-repository.js';
 import { buildJournalGrid } from './data/journal-grid-model.js';
+import { deriveReplacementPeriods } from './data/replacements.js';
 
 let mockAssessmentId = 1;
 
@@ -29,6 +30,77 @@ export class MockJournalRepository {
   async syncHeldLessons() {}
   async getKnownTeacherNames() {
     return [...new Set(Object.values(lessons).flat().map((lesson) => lesson.otherTeacherName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk'));
+  }
+
+  async getReplacementPeriods(day) {
+    return deriveReplacementPeriods([], day);
+  }
+  async getReplacementReport(tab, from, to) {
+    const rows = [];
+    for (const journal of journals) {
+      const items = this.getNumberedLessons(journal.id);
+      for (const lesson of items) {
+        const matches = tab === 'replaced'
+          ? lesson.status === 'replaced'
+          : lesson.kind === 'substitution';
+        if (!matches || lesson.date < from || lesson.date > to) continue;
+        const match = String(journal.className).match(/^(\d+)(?:-(.+))?$/);
+        rows.push({
+          lessonId: lesson.id, journalId: journal.id, date: lesson.date,
+          slotNumber: Number(lesson.number), startsAt: null, endsAt: null,
+          classGrade: match ? Number(match[1]) : null, classLetter: match?.[2] ?? '',
+          subjectName: journal.subject, topic: lesson.effectiveTopic || lesson.topic || '',
+          otherTeacherName: lesson.otherTeacherName ?? '', status: lesson.status, note: lesson.note ?? ''
+        });
+      }
+    }
+    return rows.sort((a, b) => a.date.localeCompare(b.date) || a.slotNumber - b.slotNumber);
+  }
+  async setLessonReplaced(lessonId, otherTeacherName = '', note = '') {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    if (lesson.kind !== 'regular' && lesson.status !== 'replaced') {
+      const error = new Error('lesson_not_replaceable');
+      error.code = 'lesson_not_replaceable';
+      throw error;
+    }
+    lesson.status = 'replaced';
+    lesson.planItem = false;
+    if (String(otherTeacherName ?? '').trim()) lesson.otherTeacherName = String(otherTeacherName).trim();
+    if (note !== null && note !== undefined) lesson.note = String(note).trim();
+    return { id: lessonId, status: 'replaced', otherTeacherName: lesson.otherTeacherName ?? '', note: lesson.note ?? '' };
+  }
+  async addSubstitutionLesson({ classId, subjectId, date, number, topic, otherTeacherName, note = '' }) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+      throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
+    }
+    if (!String(topic ?? '').trim()) throw new Error('Введіть тему заміни.');
+    const teacher = String(otherTeacherName ?? '').trim();
+    if (!teacher || teacher.length > 120) throw new Error('Укажіть ПІП учителя, якого замінюєте (до 120 символів).');
+    const classJournal = journals.find((item) => item.classId === classId);
+    const subjectJournal = journals.find((item) => item.subjectId === subjectId);
+    if (!classJournal || !subjectJournal) throw new Error('Оберіть клас і предмет.');
+    let journal = journals.find((item) => item.classId === classId && item.subjectId === subjectId);
+    if (!journal) {
+      journal = {
+        id: 'demo-journal-' + (++mockLessonId), classId, subjectId,
+        subject: subjectJournal.subject, className: classJournal.className, studentsCount: classJournal.studentsCount
+      };
+      journals.push(journal);
+      lessons[journal.id] = [];
+    }
+    const items = lessons[journal.id] ?? (lessons[journal.id] = []);
+    if (items.some((item) => item.date === date && Number(item.number) === Number(number))) {
+      throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
+    }
+    const lesson = {
+      id: 'demo-substitution-' + Date.now() + '-' + (++mockLessonId),
+      date, number: Number(number), topic: String(topic).trim(), status: 'planned',
+      kind: 'substitution', workType: null, note: String(note ?? '').trim(),
+      otherTeacherName: teacher, planItem: false
+    };
+    items.push(lesson);
+    return { id: lesson.id, journalId: journal.id };
   }
   async getBellSlots() {
     return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));

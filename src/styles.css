@@ -58,3 +58,54 @@
 .lesson-modal .muted{font-size:12px}
 
 .add-lesson-form label[data-add-teacher-wrap],.add-lesson-form label:nth-of-type(6){grid-column:1/-1}
+
+
+/* T-095: replacement flows and reports */
+.replacement-shortcuts{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 18px}
+.replacement-shortcuts>*{flex:1 1 150px}
+.replacement-tabs{display:flex;gap:7px;margin:0 0 14px;padding:5px;border:1px solid var(--line);border-radius:12px;background:#edf2f4}
+.replacement-tabs button{flex:1;min-height:42px;border:0;border-radius:8px;background:transparent;color:#536b7a;font-size:13px;font-weight:750}
+.replacement-tabs button[aria-selected=true]{background:#fff;color:#1b8178;box-shadow:0 1px 4px #102a4312}
+.replacement-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end;margin:0 0 12px;padding:13px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.replacement-filters label,.replacement-custom-dates label{display:grid;gap:5px;min-width:0;color:#415c6e;font-size:12px;font-weight:750}
+.replacement-filters input,.replacement-filters select{width:100%;min-width:0;height:44px;padding:0 9px;border:1px solid #dce4e9;border-radius:9px;background:#fbfcfd;color:#19364a}
+.replacement-custom-dates{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.replacement-custom-dates[hidden]{display:none}
+.replacement-filters>[data-export-replacements]{grid-column:1/-1}
+.replacement-total{margin:10px 0;font-size:13px}
+.replacement-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:13px;background:#fff}
+.replacement-report-table{width:100%;border-collapse:collapse;font-size:12px}
+.replacement-report-table th,.replacement-report-table td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.replacement-report-table th{background:#f4f7f9;color:#526b7b;font-weight:800;white-space:nowrap}
+.replacement-report-table tr:last-child td{border-bottom:0}
+.replacement-topic-link{padding:0;border:0;background:transparent;color:#1b8178;text-align:left;font:inherit;font-weight:650}
+.replacement-edit-name{min-height:36px;padding:6px 9px;font-size:11px}
+.replacement-report-list{display:none;gap:9px}
+.replacement-report-card{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:13px;background:#fff}
+.replacement-row-open{display:grid;gap:5px;width:100%;padding:0;border:0;background:transparent;text-align:left}
+.replacement-row-open strong{color:#1a3548;font-size:13px}
+.replacement-row-open span{color:#526b7b;font-size:12px}
+.replacement-row-open small{color:#718293;font-size:12px}
+.replacement-totals{margin-top:18px;padding:13px;border:1px solid var(--line);border-radius:13px;background:#fff}
+.replacement-totals h2{margin:0 0 8px;font-size:15px}
+.replacement-totals ul{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.replacement-totals li{display:flex;justify-content:space-between;gap:12px;color:#526b7b;font-size:13px}
+.add-substitution-form{display:grid;grid-template-columns:1fr 1fr;gap:11px;padding:14px;border:1px solid var(--line);border-radius:15px;background:#fff}
+.add-substitution-form label{display:grid;gap:5px;min-width:0;color:#415c6e;font-size:12px;font-weight:750}
+.add-substitution-form input,.add-substitution-form select,.add-substitution-form textarea{width:100%;min-width:0;min-height:44px;padding:9px 10px;border:1px solid #dce4e9;border-radius:9px;background:#fbfcfd;color:#19364a;font:inherit;font-size:14px}
+.add-substitution-form textarea{resize:vertical}
+.add-substitution-form label:nth-of-type(5),.add-substitution-form label:nth-of-type(6),.add-substitution-form label:nth-of-type(7),.add-substitution-form .form-error,.add-substitution-form .lesson-modal-actions{grid-column:1/-1}
+.add-substitution-form .lesson-modal-actions{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.replacement-notice{display:block;margin:0 0 14px}
+@media(max-width:600px){
+  .replacement-table-wrap{display:none}
+  .replacement-report-list{display:grid}
+}
+@media(max-width:420px){
+  .replacement-filters{grid-template-columns:1fr}
+  .replacement-custom-dates{grid-template-columns:1fr 1fr}
+  .replacement-tabs button{font-size:12px;padding:4px}
+  .add-substitution-form{grid-template-columns:1fr}
+  .add-substitution-form label:nth-of-type(5),.add-substitution-form label:nth-of-type(6),.add-substitution-form label:nth-of-type(7){grid-column:1}
+  .add-substitution-form .lesson-modal-actions>*{flex:1}
+}

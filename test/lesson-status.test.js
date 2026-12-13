@@ -9,11 +9,11 @@ test('planned and held regular lessons offer the expected status actions', () =>
   assert.deepEqual(getLessonStatusActions({ status: 'planned', kind: 'regular' }), [
     { status: 'held', label: 'Позначити проведеним' },
     { status: 'cancelled', label: 'Скасувати урок' },
-    { status: 'replaced', label: 'Урок замінено' }
+    { status: 'replaced', label: 'Мене замінили' }
   ]);
   assert.deepEqual(getLessonStatusActions({ status: 'held', kind: 'regular' }), [
     { status: 'cancelled', label: 'Скасувати урок' },
-    { status: 'replaced', label: 'Урок замінено' }
+    { status: 'replaced', label: 'Мене замінили' }
   ]);
 });
 
