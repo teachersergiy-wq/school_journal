@@ -128,6 +128,8 @@ test('lesson screens expose the task-card labels, accessible unnumbered cues and
   assert.match(source, /name="note" maxlength="300"/);
   assert.match(source, /teacher\.required = substitution/);
   assert.match(source, /topic\.required = !regular/);
+  assert.match(source, /topic\.required = lesson\.kind !== 'regular'/);
+  assert.match(source, /Урок додано, але не вдалося оновити екран журналу/);
   assert.match(source, /Цей вид уроку змінити не можна\./);
   assert.match(source, /Для додаткового уроку введіть тему\./);
   assert.match(source, /lesson-kind-badge/);
