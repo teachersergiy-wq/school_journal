@@ -2,7 +2,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from '../src/data/lesson-status-model.js';
-import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus } from '../src/data/lesson-ui-state.js';
+import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from '../src/data/lesson-ui-state.js';
 import { refreshLessonData, saveOnceWithRefresh } from '../src/data/save-state.js';
 
 test('planned and held regular lessons offer the expected status actions', () => {
@@ -152,8 +152,12 @@ test('lesson save captures focus before disabling controls and restores the same
   const end = source.indexOf('\n}\n\nasync function saveLessonStatus', start);
   const mutation = start < 0 || end < 0 ? '' : source.slice(start, end);
   assert.ok(mutation, 'saveLessonMutation must remain available for this regression check');
+  const captureIndex = mutation.indexOf('captureLessonFocus(document.activeElement)');
+  const saveIndex = mutation.indexOf('saveOnceWithRefresh(');
+  assert.notEqual(captureIndex, -1, 'saveLessonMutation must capture the active element');
+  assert.notEqual(saveIndex, -1, 'saveLessonMutation must call saveOnceWithRefresh');
   assert.ok(
-    mutation.indexOf('captureLessonFocus(document.activeElement)') < mutation.indexOf('saveOnceWithRefresh('),
+    captureIndex < saveIndex,
     'focus must be captured before saveOnceWithRefresh can disable the active control'
   );
   assert.ok(
@@ -195,4 +199,21 @@ test('lesson save captures focus before disabling controls and restores the same
   restoreLessonFocus(root, focus);
   assert.equal(activeElement, selector);
   assert.equal(calls.at(-1), 'focus-restored');
+});
+
+
+test('lesson save restores captured focus only after focus has actually been lost', () => {
+  const body = {};
+  const studentField = { name: 'homework' };
+  assert.equal(shouldRestoreLessonFocus(studentField, body), false);
+  assert.equal(shouldRestoreLessonFocus(body, body), true);
+  assert.equal(shouldRestoreLessonFocus(null, body), true);
+
+  let activeElement = studentField;
+  let restored = false;
+  if (shouldRestoreLessonFocus(activeElement, body)) {
+    restoreLessonFocus({ querySelector: () => ({ focus: () => { restored = true; } }) }, { kind: 'selector', selector: '[data-lesson-work-type]' });
+  }
+  assert.equal(activeElement, studentField);
+  assert.equal(restored, false);
 });
