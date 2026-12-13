@@ -139,6 +139,8 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
   assert.match(gridCall.searchParams.get('select'), /lesson_status/);
   assert.match(gridCall.searchParams.get('select'), /lesson_work_type/);
   assert.match(gridCall.searchParams.get('select'), /lesson_continuous_number/);
+  assert.match(gridCall.searchParams.get('select'), /lesson_kind/);
+  assert.match(gridCall.searchParams.get('select'), /lesson_other_teacher_name/);
   assert.equal(gridCall.searchParams.get('journal_id'), 'eq.journal-1');
   assert.equal(gridCall.searchParams.get('lesson_date'), 'gte.2026-09-01');
   assert.equal(gridCall.searchParams.get('and'), '(lesson_date.lte.2026-09-30)');
