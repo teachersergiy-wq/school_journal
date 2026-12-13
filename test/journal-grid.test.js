@@ -115,6 +115,7 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
     setTimeoutImpl: () => 1, clearTimeoutImpl: () => {},
     fetchImpl: async (url) => {
       const endpoint = new URL(url); fetchCalls.push(endpoint);
+      if (endpoint.pathname.endsWith('/v_lesson_numbers')) return new Response(JSON.stringify([{ lesson_id: 'lesson-1', continuous_number: 4 }]), { status: 200 });
       if (endpoint.pathname.endsWith('/lessons')) {
         return new Response(JSON.stringify([{
           id: 'lesson-1', lesson_date: '2026-09-02', lesson_number: 1, topic: 'Тема',
@@ -157,7 +158,7 @@ test('Supabase grid paginates beyond 1000 rows without losing cells', async () =
   const repository = new SupabaseJournalRepository({}, {
     async rpc(name) { return name === 'get_journal_sequence' ? [] : 0; },
     async get(path, query) {
-      if (path === 'lessons') return [];
+      if (path === 'lessons' || path === 'v_lesson_numbers') return [];
       assert.equal(path, 'v_lesson_window');
       offsets.push(Number(query.offset));
       return rows.slice(Number(query.offset), Number(query.offset) + Number(query.limit));
