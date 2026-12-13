@@ -13,6 +13,7 @@ test('mock continuous numbers follow date and slot across the whole journal; ext
   const substitution = await repository.createLesson(journalId, { date: '2026-09-01', number: 3, topic: 'Заміна', kind: 'substitution', otherTeacherName: 'Олена Будчик' });
   let lessons = await repository.getLessons(journalId);
   assert.equal(lessons.find((lesson) => lesson.id === regular.id).continuousNumber, 1);
+  assert.equal(lessons.find((lesson) => lesson.id === regular.id).effectiveTopic, 'Паралельні прямі');
   assert.equal(lessons.find((lesson) => lesson.id === extra.id).continuousNumber, null);
   assert.equal(lessons.find((lesson) => lesson.id === substitution.id).continuousNumber, null);
   assert.equal(lessons.find((lesson) => lesson.id === substitution.id).otherTeacherName, 'Олена Будчик');
