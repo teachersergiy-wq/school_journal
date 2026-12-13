@@ -12,10 +12,12 @@ const toArray = (value) => {
     return [];
   }
 };
-const validateLesson = ({ date, number, topic }) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || !String(topic ?? '').trim()) {
-    throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
+const validateLesson = ({ date, number, topic, kind = 'regular' }) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+    throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
   }
+  if (kind === 'extra' && !String(topic ?? '').trim()) throw new Error('extra_topic_required');
+  if (kind !== 'regular' && !String(topic ?? '').trim()) throw new Error('Вкажіть тему уроку.');
 };
 
 export class SupabaseJournalRepository {
@@ -233,7 +235,7 @@ export class SupabaseJournalRepository {
       this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null })
     ]);
     const numbers = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
-    return (rows ?? []).map((row) => {
+    return (rows ?? []).filter((row) => ['planned', 'held'].includes(row.status ?? 'planned')).map((row) => {
       const seq = numbers.get(row.id);
       return {
         id: row.id,
@@ -430,7 +432,10 @@ export class SupabaseJournalRepository {
         number: Number(first.lesson_number),
         topic: first.topic ?? '',
         status: first.lesson_status ?? 'planned',
-        workType: first.lesson_work_type ?? null
+        workType: first.lesson_work_type ?? null,
+        kind: first.lesson_kind ?? 'regular',
+        continuousNumber: first.lesson_continuous_number == null ? null : Number(first.lesson_continuous_number),
+        otherTeacherName: first.lesson_other_teacher_name ?? ''
       } : { id: lessonId },
       behaviorMarks,
       students
