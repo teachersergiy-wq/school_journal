@@ -44,7 +44,7 @@ export class MockJournalRepository {
           ? lesson.status === 'replaced'
           : lesson.kind === 'substitution';
         if (!matches || lesson.date < from || lesson.date > to) continue;
-        const match = String(journal.className).match(/^(\\d+)(?:-(.+))?$/);
+        const match = String(journal.className).match(/^(\d+)(?:-(.+))?$/);
         rows.push({
           lessonId: lesson.id, journalId: journal.id, date: lesson.date,
           slotNumber: Number(lesson.number), startsAt: null, endsAt: null,
@@ -71,7 +71,7 @@ export class MockJournalRepository {
     return { id: lessonId, status: 'replaced', otherTeacherName: lesson.otherTeacherName ?? '', note: lesson.note ?? '' };
   }
   async addSubstitutionLesson({ classId, subjectId, date, number, topic, otherTeacherName, note = '' }) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
       throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
     }
     if (!String(topic ?? '').trim()) throw new Error('Введіть тему заміни.');
