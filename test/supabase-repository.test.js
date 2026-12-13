@@ -187,3 +187,30 @@ test('lesson status and work-type methods use the dedicated RPC and RLS updates'
   ]);
   await assert.rejects(repository.setLessonWorkType('lesson-1', 'other'), /Не вдалося змінити тип уроку/);
 });
+
+test('held sync is best-effort and bell slots fall back when a date has no schedule', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, params) {
+      calls.push({ name, params });
+      if (name === 'sync_held_lessons') throw new Error('temporary RPC failure');
+      if (name === 'get_journal_sequence') return [];
+      return null;
+    },
+    async get(path, query) {
+      calls.push({ path, query });
+      if (path === 'lessons') return [];
+      if (path === 'terms') return [{ id: 'term-1', starts_on: '2026-09-01', ends_on: '2027-01-15' }];
+      if (path === 'bell_slots') return [{ term_id: 'term-1', slot_number: 3, starts_at: '10:30:00', ends_at: '11:15:00' }];
+      throw new Error('Unexpected query');
+    }
+  });
+  assert.deepEqual(await repository.getLessons('journal-1'), []);
+  assert.deepEqual(calls[0], { name: 'sync_held_lessons', params: { p_journal_id: 'journal-1' } });
+  assert.ok(calls.some((call) => call.name === 'get_journal_sequence'));
+
+  const slots = await repository.getBellSlotsForDates(['2026-12-01', '2027-03-01']);
+  assert.deepEqual(slots.get('2026-12-01'), [{ number: 3, startsAt: '10:30:00', endsAt: '11:15:00' }]);
+  assert.equal(slots.get('2027-03-01').length, 10);
+  assert.equal(slots.get('2027-03-01')[0].startsAt, null);
+});
