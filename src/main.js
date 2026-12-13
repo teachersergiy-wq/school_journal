@@ -381,7 +381,7 @@ function closeStudentDialog() {
 }
 async function openJournalGrid(month = null, focusLessonId = null) {
   if (!s.journal) return;
-  if (!s.lessons.length) s.lessons = await repo.getLessons(s.journal.id);
+  s.lessons = await repo.getLessons(s.journal.id);
   const latest = [...s.lessons].sort((a, b) => b.date.localeCompare(a.date))[0];
   s.gridMonth = month ?? latest?.date.slice(0, 7) ?? new Date().toISOString().slice(0, 7);
   s.gridFocusLessonId = focusLessonId;
@@ -544,6 +544,7 @@ function lessonWindow() {
     const anchorId = anchor?.dataset.studentCard;
     const anchorTop = anchor?.getBoundingClientRect().top;
     s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
+    s.lesson = { ...s.lesson, ...s.windowData.lesson };
     if (dialogMode) syncGridCellFromWindowData(s.lesson.id, s.dialogStudentId);
     render();
     restoreLessonDrafts(app, drafts, skipKey);
