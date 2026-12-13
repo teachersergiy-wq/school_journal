@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from '../src/data/lesson-status-model.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus } from '../src/data/lesson-ui-state.js';
@@ -142,4 +143,54 @@ test('lesson confirmation rerender returns focus to an available status action',
   };
   restoreLessonFocus(root, { kind: 'cancel' });
   assert.equal(focused, true);
+});
+
+
+test('lesson save captures focus before disabling controls and restores the same element afterward', async () => {
+  const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const mutation = source.match(/async function saveLessonMutation\\(save\\) \\{([\\s\\S]*?)\\n\\}/)?.[1];
+  assert.ok(mutation, 'saveLessonMutation must remain available for this regression check');
+  assert.ok(
+    mutation.indexOf('captureLessonFocus(document.activeElement)') < mutation.indexOf('saveOnceWithRefresh('),
+    'focus must be captured before saveOnceWithRefresh can disable the active control'
+  );
+  assert.ok(
+    mutation.indexOf('renderLessonWindowPreservingDrafts()') < mutation.indexOf('restoreLessonFocus(app, focus)'),
+    'focus must be restored after the save and lesson-window rerender'
+  );
+
+  const calls = [];
+  let activeElement;
+  const selector = {
+    matches: (query) => query === '[data-lesson-work-type]',
+    focus: () => {
+      calls.push('focus-restored');
+      activeElement = selector;
+    }
+  };
+  activeElement = selector;
+  const focus = captureLessonFocus(activeElement);
+  calls.push('focus-captured');
+
+  const result = await saveOnceWithRefresh({ pending: false, saved: false }, {
+    save: async () => { calls.push('save'); },
+    refresh: async () => { calls.push('refresh'); },
+    setBusy: (busy) => {
+      if (busy) {
+        calls.push('disabled');
+        activeElement = null;
+      } else {
+        calls.push('enabled');
+      }
+    }
+  });
+
+  assert.equal(result.status, 'refreshed');
+  assert.deepEqual(calls, ['focus-captured', 'disabled', 'save', 'refresh', 'enabled']);
+  const root = {
+    querySelector: (query) => query === '[data-lesson-work-type]' ? selector : null
+  };
+  restoreLessonFocus(root, focus);
+  assert.equal(activeElement, selector);
+  assert.equal(calls.at(-1), 'enabled');
 });
