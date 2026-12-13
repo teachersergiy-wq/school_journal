@@ -47,7 +47,7 @@ export function getReplacementRange(period, { today = localIsoDate(), periods = 
 
 const quote = (value) => {
   const text = String(value ?? '');
-  return /[;"\\r\\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  return /[;"\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 };
 
 export function buildReplacementsCsv(rows = []) {
@@ -59,7 +59,7 @@ export function buildReplacementsCsv(rows = []) {
     const className = String(row.classGrade ?? '') + (row.classLetter ? '-' + row.classLetter : '');
     return [row.date, time, className, row.subjectName, row.topic, row.otherTeacherName];
   });
-  return '\\uFEFF' + [header, ...body].map((row) => row.map(quote).join(';')).join('\\r\\n');
+  return '\uFEFF' + [header, ...body].map((row) => row.map(quote).join(';')).join('\r\n');
 }
 
 export function replacementsCsvFilename(tab, from, to) {
