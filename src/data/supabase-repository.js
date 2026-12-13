@@ -1,5 +1,6 @@
 import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
+import { deriveReplacementPeriods } from './replacements.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const toArray = (value) => {
@@ -172,6 +173,88 @@ export class SupabaseJournalRepository {
       await this.client.rpc('sync_held_lessons', { p_journal_id: journalId ?? null });
     } catch {
       // A failed best-effort sync must never block opening the journal.
+    }
+  }
+
+
+  async getReplacementPeriods(day) {
+    try {
+      const terms = await this.client.get('terms', {
+        select: 'starts_on,ends_on',
+        order: 'starts_on.asc'
+      });
+      return deriveReplacementPeriods(terms ?? [], day);
+    } catch {
+      return deriveReplacementPeriods([], day);
+    }
+  }
+
+  async getReplacementReport(tab, from, to) {
+    const rpc = tab === 'replaced' ? 'get_lessons_replaced' : 'get_substitutions_made';
+    try {
+      const rows = await this.client.rpc(rpc, { p_from: from, p_to: to });
+      return (rows ?? []).map((row) => ({
+        lessonId: row.lesson_id,
+        journalId: row.journal_id,
+        date: row.lesson_date,
+        slotNumber: Number(row.slot_number),
+        startsAt: row.starts_at ?? null,
+        endsAt: row.ends_at ?? null,
+        classGrade: row.class_grade == null ? null : Number(row.class_grade),
+        classLetter: row.class_letter ?? '',
+        subjectName: row.subject_name ?? '',
+        topic: row.topic ?? '',
+        otherTeacherName: row.other_teacher_name ?? '',
+        status: row.status,
+        note: row.note ?? ''
+      }));
+    } catch {
+      throw new Error('Не вдалося завантажити звіт замін. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async setLessonReplaced(lessonId, otherTeacherName = '', note = '') {
+    try {
+      await this.client.rpc('set_lesson_replaced', {
+        p_lesson_id: lessonId,
+        p_other_teacher_name: String(otherTeacherName ?? '').trim() || null,
+        p_note: note == null ? null : String(note).trim()
+      });
+      return { id: lessonId, status: 'replaced' };
+    } catch (error) {
+      if (String(error?.message ?? '').includes('lesson_not_replaceable')) {
+        throw new Error('Замінити можна лише звичайний (плановий) урок.');
+      }
+      throw new Error('Не вдалося позначити урок як замінений. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async addSubstitutionLesson({ classId, subjectId, date, number, topic, otherTeacherName, note = '' }) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+      throw new Error('Вкажіть дату й урок за розкладом від 1 до 10.');
+    }
+    if (!String(topic ?? '').trim()) throw new Error('Введіть тему заміни.');
+    const teacher = String(otherTeacherName ?? '').trim();
+    if (!teacher || teacher.length > 120) throw new Error('Укажіть ПІП учителя, якого замінюєте (до 120 символів).');
+    try {
+      const lessonId = await this.client.rpc('add_substitution_lesson', {
+        p_class_id: classId,
+        p_subject_id: subjectId,
+        p_date: date,
+        p_slot: Number(number),
+        p_topic: String(topic).trim(),
+        p_other_teacher_name: teacher,
+        p_note: String(note ?? '').trim() || null
+      });
+      return { id: lessonId };
+    } catch (error) {
+      if (String(error?.message ?? '').includes('journal_not_allowed')) {
+        throw new Error('Немає дозволу створити журнал для цього класу й предмета.');
+      }
+      if (error?.code === '23505') {
+        throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
+      }
+      throw new Error('Не вдалося додати заміну. Перевірте дані та права доступу.');
     }
   }
 
