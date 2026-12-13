@@ -1,7 +1,5 @@
 -- T-094 part 2: automatic held rule (D6)
--- Continues 20261213010000_replacements_held_rule.sql
--- REWORK: grant try_hold_lesson to authenticated; school_now/time_passed as Kyiv wall-clock.
--- REWORK B4: try_hold_lesson assigns plan for regular even when stored topic is non-empty.
+-- Continues 20261213010000. D8: typed topic not overwritten on hold.
 
 create or replace function private.school_now()
 returns timestamptz
@@ -60,8 +58,6 @@ $$;
 revoke all on function private.lesson_has_marks(uuid) from public, anon, authenticated;
 grant execute on function private.lesson_has_marks(uuid) to authenticated;
 
--- Compare Kyiv wall-clock: now in Kyiv vs (date + slot end) in Kyiv.
--- p_now is optional explicit timestamptz for tests.
 create or replace function private.lesson_time_passed(
   p_lesson_date date,
   p_slot smallint,
@@ -109,13 +105,13 @@ declare
   v_date date;
   v_slot smallint;
   v_journal uuid;
-  v_topic text;
   v_term uuid;
   v_item uuid;
   v_work public.work_type;
+  v_plan_topic text;
 begin
-  select l.status, l.kind, l.lesson_date, l.lesson_number, l.journal_id, l.topic
-    into v_status, v_kind, v_date, v_slot, v_journal, v_topic
+  select l.status, l.kind, l.lesson_date, l.lesson_number, l.journal_id
+    into v_status, v_kind, v_date, v_slot, v_journal
   from public.lessons l
   where l.id = p_lesson_id;
 
@@ -141,10 +137,10 @@ begin
   order by t.starts_on
   limit 1;
 
-  -- Regular always takes plan (D7 §I.1), even with leftover hand topic after extra→regular.
   if v_term is not null and v_kind = 'regular' then
-    select pa.plan_item_id, pa.effective_topic, pa.item_work_type
-      into v_item, v_topic, v_work
+    select pa.plan_item_id, pa.item_work_type,
+           (select i.topic from public.lesson_plan_items i where i.id = pa.plan_item_id)
+      into v_item, v_work, v_plan_topic
     from private.plan_assignments(v_journal, v_term) pa
     where pa.lesson_id = p_lesson_id;
   end if;
@@ -152,7 +148,7 @@ begin
   update public.lessons l
   set
     status = 'held',
-    topic = coalesce(v_topic, nullif(btrim(l.topic), ''), l.topic),
+    topic = coalesce(nullif(btrim(l.topic), ''), v_plan_topic, l.topic),
     plan_item_id = coalesce(l.plan_item_id, v_item),
     work_type = coalesce(l.work_type, v_work)
   where l.id = p_lesson_id
@@ -194,7 +190,7 @@ revoke all on function public.sync_held_lessons(uuid) from public, anon;
 grant execute on function public.sync_held_lessons(uuid) to authenticated;
 
 comment on function public.sync_held_lessons(uuid) is
-  'D6: mark qualifying planned lessons held (time passed + marks). Same plan fix as mark_lesson_held.';
+  'D6: mark qualifying planned lessons held (time passed + marks). Typed topic kept (D8).';
 
 create or replace function private.hold_on_marks_change()
 returns trigger
