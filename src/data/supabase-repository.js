@@ -12,16 +12,19 @@ const toArray = (value) => {
     return [];
   }
 };
-const validateLesson = ({ date, number, topic }) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || !String(topic ?? '').trim()) {
-    throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
+const validateLesson = ({ date, number, topic, kind = 'regular' }) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+    throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
   }
+  if (kind === 'extra' && !String(topic ?? '').trim()) throw new Error('extra_topic_required');
+  if (kind !== 'regular' && !String(topic ?? '').trim()) throw new Error('Вкажіть тему уроку.');
 };
 
 export class SupabaseJournalRepository {
   constructor(config = {}, client = null) {
     this.config = config;
     this.mode = 'supabase';
+    this._bellSlotsByTerm = new Map();
     this.client = client ?? createSupabaseClient({
       url: config.supabaseUrl,
       anonKey: config.supabaseAnonKey
@@ -164,32 +167,115 @@ export class SupabaseJournalRepository {
     });
   }
 
-  async getLessons(journalId) {
-    const rows = await this.client.get('lessons', {
-      select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note',
-      journal_id: 'eq.' + journalId,
-      order: 'lesson_date.desc,lesson_number.desc'
-    });
-    return (rows ?? []).map((row) => ({
-      id: row.id,
-      date: row.lesson_date,
-      number: Number(row.lesson_number),
-      topic: row.topic ?? '',
-      status: row.status ?? 'planned',
-      kind: row.kind ?? 'regular',
-      workType: row.work_type ?? null,
-      note: row.note ?? ''
-    }));
+  async syncHeldLessons(journalId) {
+    try {
+      await this.client.rpc('sync_held_lessons', { p_journal_id: journalId ?? null });
+    } catch {
+      // A failed best-effort sync must never block opening the journal.
+    }
   }
 
-  async createLesson(journalId, { date, number, topic }) {
+  async getKnownTeacherNames() {
     try {
-      validateLesson({ date, number, topic });
+      const rows = await this.client.get('lessons', {
+        select: 'other_teacher_name',
+        other_teacher_name: 'not.is.null',
+        order: 'other_teacher_name.asc'
+      });
+      return [...new Set((rows ?? []).map((row) => String(row.other_teacher_name ?? '').trim()).filter(Boolean))];
+    } catch {
+      return [];
+    }
+  }
+
+  async getBellSlotsForDates(days = []) {
+    const dates = [...new Set((days ?? []).filter(Boolean))];
+    const fallback = () => Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+    const result = new Map();
+    if (!dates.length) return result;
+    try {
+      const minDate = [...dates].sort()[0], maxDate = [...dates].sort().at(-1);
+      const terms = await this.client.get('terms', {
+        select: 'id,starts_on,ends_on',
+        starts_on: 'lte.' + maxDate,
+        ends_on: 'gte.' + minDate,
+        order: 'starts_on.asc'
+      });
+      const termIds = (terms ?? []).map((term) => term.id);
+      const rows = termIds.length ? await this.client.get('bell_slots', {
+        select: 'term_id,slot_number,starts_at,ends_at',
+        term_id: 'in.(' + termIds.join(',') + ')',
+        order: 'slot_number.asc'
+      }) : [];
+      const byTerm = new Map();
+      for (const row of rows ?? []) {
+        if (!byTerm.has(row.term_id)) byTerm.set(row.term_id, []);
+        byTerm.get(row.term_id).push({ number: Number(row.slot_number), startsAt: row.starts_at, endsAt: row.ends_at });
+      }
+      for (const day of dates) {
+        const term = (terms ?? []).find((item) => item.starts_on <= day && item.ends_on >= day);
+        const slots = term ? byTerm.get(term.id) : null;
+        result.set(day, slots?.length ? slots : fallback());
+      }
+    } catch {
+      for (const day of dates) result.set(day, fallback());
+    }
+    return result;
+  }
+
+  async getBellSlots(day) {
+    const schedules = await this.getBellSlotsForDates([day]);
+    return schedules.get(day) ?? Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+  }
+
+  async getLessons(journalId) {
+    await this.syncHeldLessons(journalId);
+    const [rows, numberRows, sequence] = await Promise.all([
+      this.client.get('lessons', {
+        select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name',
+        journal_id: 'eq.' + journalId,
+        order: 'lesson_date.desc,lesson_number.desc'
+      }),
+      this.client.get('v_lesson_numbers', {
+        select: 'lesson_id,continuous_number',
+        journal_id: 'eq.' + journalId
+      }),
+      this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null })
+    ]);
+    const numbers = new Map((numberRows ?? []).map((row) => [row.lesson_id, row.continuous_number]));
+    const topics = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
+    return (rows ?? []).filter((row) => ['planned', 'held'].includes(row.status ?? 'planned')).map((row) => {
+      const seq = topics.get(row.id);
+      const number = numbers.get(row.id);
+      return {
+        id: row.id,
+        date: row.lesson_date,
+        number: Number(row.lesson_number),
+        continuousNumber: number == null ? null : Number(number),
+        topic: row.topic ?? '',
+        effectiveTopic: seq?.effective_topic ?? row.topic ?? '',
+        status: row.status ?? 'planned',
+        kind: row.kind ?? 'regular',
+        workType: row.work_type ?? null,
+        note: row.note ?? '',
+        otherTeacherName: row.other_teacher_name ?? ''
+      };
+    });
+  }
+
+  async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
+    try {
+      validateLesson({ date, number, topic, kind });
+      if (kind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
+      if (kind !== 'regular' && kind !== 'extra' && kind !== 'substitution') throw new Error('Оберіть вид уроку.');
       const rows = await this.client.insert('lessons', {
         journal_id: journalId,
         lesson_date: date,
         lesson_number: Number(number),
-        topic: String(topic).trim()
+        topic: String(topic ?? '').trim(),
+        kind,
+        other_teacher_name: kind === 'substitution' ? String(otherTeacherName).trim() : null,
+        note: String(note ?? '').trim() || null
       });
       const row = Array.isArray(rows) ? rows[0] : rows;
       if (!row) throw new Error('Не вдалося додати урок. Спробуйте ще раз.');
@@ -197,28 +283,43 @@ export class SupabaseJournalRepository {
         id: row.id,
         date: row.lesson_date,
         number: Number(row.lesson_number),
-        topic: row.topic ?? ''
+        topic: row.topic ?? '',
+        kind: row.kind ?? kind,
+        otherTeacherName: row.other_teacher_name ?? (kind === 'substitution' ? String(otherTeacherName).trim() : ''),
+        note: row.note ?? String(note ?? '').trim()
       };
     } catch (error) {
-      if (error?.code === '23505') throw new Error('Урок із таким номером на цю дату вже існує.');
-      if (error?.message?.startsWith('Вкажіть')) throw error;
+      if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
+      if (error?.message?.startsWith('Вкажіть') || String(error?.message ?? '').includes('extra_topic_required')) throw error;
       if (error?.message?.startsWith('Не вдалося')) throw error;
       throw new Error('Не вдалося додати урок. Перевірте дані та права доступу.');
     }
   }
 
-  async updateLesson(lessonId, { date, number, topic }) {
+  async updateLesson(lessonId, { date, number, topic, kind, otherTeacherName = '', note = '' }) {
     try {
-      validateLesson({ date, number, topic });
-      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, {
-        lesson_date: date, lesson_number: Number(number), topic: String(topic).trim()
-      });
+      validateLesson({ date, number, topic, kind });
+      if (kind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
+      const changes = { lesson_date: date, lesson_number: Number(number), topic: String(topic ?? '').trim(), note: String(note ?? '').trim() || null };
+      if (kind !== undefined) {
+        changes.kind = kind;
+        changes.other_teacher_name = kind === 'substitution' ? String(otherTeacherName).trim() || null : null;
+      }
+      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, changes);
       const row = Array.isArray(rows) ? rows[0] : rows;
       if (!row) throw new Error('Урок не знайдено.');
-      return { id: row.id ?? lessonId, date: row.lesson_date ?? date, number: Number(row.lesson_number ?? number), topic: row.topic ?? String(topic).trim() };
+      return {
+        id: row.id ?? lessonId,
+        date: row.lesson_date ?? date,
+        number: Number(row.lesson_number ?? number),
+        topic: row.topic ?? String(topic ?? '').trim(),
+        kind: row.kind ?? kind ?? 'regular',
+        otherTeacherName: row.other_teacher_name ?? (kind === 'substitution' ? String(otherTeacherName).trim() : ''),
+        note: row.note ?? String(note ?? '').trim()
+      };
     } catch (error) {
-      if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату з таким номером.');
-      if (error?.message?.startsWith('Вкажіть') || error?.message?.startsWith('Урок не знайдено')) throw error;
+      if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
+      if (error?.message?.startsWith('Вкажіть') || error?.message?.startsWith('Урок не знайдено') || String(error?.message ?? '').includes('kind_not_switchable') || String(error?.message ?? '').includes('extra_topic_required')) throw error;
       throw new Error('Не вдалося змінити урок. Перевірте дані та права доступу.');
     }
   }
@@ -276,10 +377,11 @@ export class SupabaseJournalRepository {
   }
 
   async getJournalGrid({ journalId, from, to }) {
+    await this.syncHeldLessons(journalId);
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
       const page = await this.client.get('v_lesson_window', {
-        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,student_id,full_name,is_active,is_absent,assessments,journal_value',
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,lesson_kind,lesson_continuous_number,lesson_other_teacher_name,student_id,full_name,is_active,is_absent,assessments,journal_value',
         journal_id: 'eq.' + journalId,
         lesson_date: 'gte.' + from,
         and: '(lesson_date.lte.' + to + ')',
@@ -297,7 +399,7 @@ export class SupabaseJournalRepository {
   async getLessonWindow(lessonId) {
     const [rows, marks] = await Promise.all([
       this.client.get('v_lesson_window', {
-        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,lesson_kind,lesson_continuous_number,lesson_other_teacher_name,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
         lesson_id: 'eq.' + lessonId,
         order: 'full_name.asc'
       }),
@@ -352,7 +454,10 @@ export class SupabaseJournalRepository {
         number: Number(first.lesson_number),
         topic: first.topic ?? '',
         status: first.lesson_status ?? 'planned',
-        workType: first.lesson_work_type ?? null
+        workType: first.lesson_work_type ?? null,
+        kind: first.lesson_kind ?? 'regular',
+        continuousNumber: first.lesson_continuous_number == null ? null : Number(first.lesson_continuous_number),
+        otherTeacherName: first.lesson_other_teacher_name ?? ''
       } : { id: lessonId },
       behaviorMarks,
       students

@@ -49,3 +49,12 @@
 .lesson-status-confirm p{margin:0 0 10px}
 .lesson-management [data-lesson-status-action]:focus-visible,.lesson-management select:focus-visible,.lesson-management textarea:focus-visible{outline:3px solid #268d83;outline-offset:2px}
 @media(max-width:380px){.lesson-management{padding:12px}.lesson-management-actions>*{flex-basis:100%}}
+
+/* T-093: lesson kinds and unnumbered cards */
+.lesson-card.is-unnumbered{border-style:dashed;border-width:2px;border-color:#8296a2}
+.lesson-kind-badge{align-self:flex-start;padding:3px 8px;border:1px dashed #8296a2;border-radius:999px;color:#526b7b!important;font-weight:800}
+.add-lesson-form label{min-width:0}
+.add-lesson-form input{min-width:0;width:100%;box-sizing:border-box}
+.lesson-modal .muted{font-size:12px}
+
+.add-lesson-form label[data-add-teacher-wrap],.add-lesson-form label:nth-of-type(6){grid-column:1/-1}

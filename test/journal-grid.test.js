@@ -115,6 +115,7 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
     setTimeoutImpl: () => 1, clearTimeoutImpl: () => {},
     fetchImpl: async (url) => {
       const endpoint = new URL(url); fetchCalls.push(endpoint);
+      if (endpoint.pathname.endsWith('/v_lesson_numbers')) return new Response(JSON.stringify([{ lesson_id: 'lesson-1', continuous_number: 4 }]), { status: 200 });
       if (endpoint.pathname.endsWith('/lessons')) {
         return new Response(JSON.stringify([{
           id: 'lesson-1', lesson_date: '2026-09-02', lesson_number: 1, topic: 'Тема',
@@ -134,11 +135,15 @@ test('getJournalGrid contract works with mock and Supabase repositories', async 
   assert.equal(grid.lessons[0].highlighted, true);
   assert.deepEqual(grid.students.map((student) => student.number), [1]);
   assert.deepEqual(grid.cells['lesson-1:student-1'], { isAbsent: false, mark: 9 });
-  assert.match(fetchCalls[0].searchParams.get('select'), /lesson_status/);
-  assert.match(fetchCalls[0].searchParams.get('select'), /lesson_work_type/);
-  assert.equal(fetchCalls[0].searchParams.get('journal_id'), 'eq.journal-1');
-  assert.equal(fetchCalls[0].searchParams.get('lesson_date'), 'gte.2026-09-01');
-  assert.equal(fetchCalls[0].searchParams.get('and'), '(lesson_date.lte.2026-09-30)');
+  const gridCall = fetchCalls.find((endpoint) => endpoint.pathname.endsWith('/v_lesson_window'));
+  assert.match(gridCall.searchParams.get('select'), /lesson_status/);
+  assert.match(gridCall.searchParams.get('select'), /lesson_work_type/);
+  assert.match(gridCall.searchParams.get('select'), /lesson_continuous_number/);
+  assert.match(gridCall.searchParams.get('select'), /lesson_kind/);
+  assert.match(gridCall.searchParams.get('select'), /lesson_other_teacher_name/);
+  assert.equal(gridCall.searchParams.get('journal_id'), 'eq.journal-1');
+  assert.equal(gridCall.searchParams.get('lesson_date'), 'gte.2026-09-01');
+  assert.equal(gridCall.searchParams.get('and'), '(lesson_date.lte.2026-09-30)');
 });
 
 test('Supabase grid paginates beyond 1000 rows without losing cells', async () => {
@@ -153,8 +158,9 @@ test('Supabase grid paginates beyond 1000 rows without losing cells', async () =
   });
   const offsets = [];
   const repository = new SupabaseJournalRepository({}, {
+    async rpc(name) { return name === 'get_journal_sequence' ? [] : 0; },
     async get(path, query) {
-      if (path === 'lessons') return [];
+      if (path === 'lessons' || path === 'v_lesson_numbers') return [];
       assert.equal(path, 'v_lesson_window');
       offsets.push(Number(query.offset));
       return rows.slice(Number(query.offset), Number(query.offset) + Number(query.limit));

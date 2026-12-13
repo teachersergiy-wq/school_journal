@@ -6,9 +6,14 @@ let mockAssessmentId = 1;
 const behaviorMarks=[{id:'disrupts',label:'Заважає'},{id:'talks',label:'Розмовляє'},{id:'uses_phone',label:'Користується телефоном'},{id:'rude',label:'Грубість'},{id:'active',label:'Активна участь'},{id:'helps',label:'Допомагає іншим'}];
 const students=Array.from({length:20},(_,i)=>({id:`student-${String(i+1).padStart(2,'0')}`,fullName:`Учень ${String(i+1).padStart(2,'0')}`}));
 const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',studentsCount:20}];
+let mockLessonId = 0;
+const mockPlanTopics = {
+  'algebra-8a': ['Квадратні рівняння', 'Формули скороченого множення', 'Раціональні вирази', 'Функції', 'Корені рівнянь', 'Дискримінант', 'Графіки функцій', 'Системи рівнянь', 'Нерівності', 'Модуль', 'Степеневі вирази', 'Раціональні рівняння', 'Текстові задачі', 'Повторення', 'Контрольна робота', 'Тема плану 16', 'Тема плану 17', 'Тема плану 18'],
+  'geometry-8a': ['Паралельні прямі', 'Чотирикутники', 'Подібність трикутників', 'Площі фігур']
+};
 const lessons={'algebra-8a':[{id:'alg-01',date:'2026-09-02',number:1,topic:'Дійсні числа'},{id:'alg-02',date:'2026-09-04',number:2,topic:'Раціональні вирази'},{id:'alg-03',date:'2026-09-08',number:1,topic:'Степінь'},{id:'alg-04',date:'2026-09-11',number:2,topic:'Властивості степеня'},{id:'alg-05',date:'2026-09-15',number:1,topic:'Формули скороченого множення'},{id:'alg-06',date:'2026-09-18',number:1,topic:'Раціональні числа'},{id:'alg-07',date:'2026-10-02',number:1,topic:'Многочлени'},{id:'alg-08',date:'2026-10-06',number:2,topic:'Розкладання на множники'},{id:'alg-09',date:'2026-10-09',number:2,topic:'Множення коренів'},{id:'alg-10',date:'2026-10-13',number:1,topic:'Квадратні рівняння'},{id:'alg-11',date:'2026-11-04',number:1,topic:'Арифметичний квадратний корінь'},{id:'alg-12',date:'2026-11-06',number:2,topic:'Властивості коренів'},{id:'alg-13',date:'2026-11-09',number:1,topic:'Квадратні корені'},{id:'alg-14',date:'2026-11-11',number:2,topic:'Перетворення виразів'},{id:'alg-15',date:'2026-11-13',number:1,topic:'Контрольна робота'}],'geometry-8a':[{id:'geo-10',date:'2026-11-10',number:1,topic:'Паралельні прямі'},{id:'geo-12',date:'2026-11-12',number:2,topic:'Чотирикутники'}]};
 for (const journalLessons of Object.values(lessons)) {
-  for (const lesson of journalLessons) Object.assign(lesson, { status: 'held', kind: 'regular', workType: null, note: '' });
+  for (const lesson of journalLessons) Object.assign(lesson, { status: 'held', kind: 'regular', workType: null, note: '', planItem: true });
 }
 const records={'alg-13':{'student-01':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['active'],exits:[],assessments:[{value:11,kind:'current'}]},'student-02':{isAbsent:false,homework:'partial',hasNotebook:true,hasTextbook:false,notTakingNotes:false,boardRefused:false,lateMinutes:5,behavior:['talks'],exits:[],assessments:[]},'student-03':{isAbsent:true,homework:null,hasNotebook:null,hasTextbook:null,notTakingNotes:null,boardRefused:false,lateMinutes:null,behavior:[],exits:[],assessments:[]},'student-04':{isAbsent:false,homework:'not_done',hasNotebook:false,hasTextbook:true,notTakingNotes:true,boardRefused:true,lateMinutes:null,behavior:['uses_phone'],exits:[{reason:'toilet'}],assessments:[]},'student-05':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['helps'],exits:[],assessments:[{value:9,kind:'board'}]}}};
 
@@ -21,33 +26,82 @@ export class MockJournalRepository {
   async restoreSession() { return null; }
   async signOut() {}
   async getJournals() { return journals; }
-  async getLessons(id) { return [...(lessons[id] ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number); }
-  async createLesson(journalId, { date, number, topic }) {
+  async syncHeldLessons() {}
+  async getKnownTeacherNames() {
+    return [...new Set(Object.values(lessons).flat().map((lesson) => lesson.otherTeacherName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'uk'));
+  }
+  async getBellSlots() {
+    return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+  }
+  async getBellSlotsForDates(days = []) {
+    const slots = await this.getBellSlots();
+    return new Map([...new Set(days)].map((day) => [day, slots]));
+  }
+  getNumberedLessons(journalId) {
+    const items = lessons[journalId] ?? [];
+    const ordered = [...items].sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
+    let next = 0;
+    let planPosition = 0;
+    return ordered.map((lesson) => {
+      const numbered = ['planned', 'held'].includes(lesson.status) && lesson.kind === 'regular';
+      let effectiveTopic = lesson.topic ?? '';
+      if (lesson.planItem === true) {
+        const planTopic = mockPlanTopics[journalId]?.[planPosition] ?? '';
+        planPosition += 1;
+        if (lesson.status === 'planned') effectiveTopic = effectiveTopic.trim() || planTopic;
+      }
+      return {
+        ...lesson,
+        continuousNumber: numbered ? ++next : null,
+        effectiveTopic
+      };
+    });
+  }
+  async getLessons(id) {
+    return this.getNumberedLessons(id)
+      .filter((lesson) => ['planned', 'held'].includes(lesson.status))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
+  }
+  async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
     const items = lessons[journalId];
     if (!items) throw new Error('Журнал не знайдено.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || !String(topic ?? '').trim()) {
-      throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+      throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
     }
+    if (kind === 'extra' && !String(topic ?? '').trim()) { const error = new Error('extra_topic_required'); error.code = 'extra_topic_required'; throw error; }
+    if (kind === 'substitution' && !String(topic ?? '').trim()) throw new Error('Вкажіть тему уроку.');
+    if (kind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
+    if (!['regular', 'extra', 'substitution'].includes(kind)) throw new Error('Оберіть вид уроку.');
     if (items.some((lesson) => lesson.date === date && lesson.number === Number(number))) {
-      throw new Error('Урок із таким номером на цю дату вже існує.');
+      throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
     }
-    const lesson = { id: `demo-${Date.now()}`, date, number: Number(number), topic: String(topic).trim(),
-      status: 'planned', kind: 'regular', workType: null, note: '' };
+    const lesson = { id: `demo-${Date.now()}-${++mockLessonId}`, date, number: Number(number), topic: String(topic ?? '').trim(),
+      status: 'planned', kind, workType: null, note: String(note ?? '').trim(), planItem: kind === 'regular',
+      otherTeacherName: kind === 'substitution' ? String(otherTeacherName).trim() : '' };
     items.push(lesson);
-    return lesson;
+    return { ...lesson };
   }
-  async updateLesson(lessonId, { date, number, topic }) {
+  async updateLesson(lessonId, { date, number, topic, kind, otherTeacherName = '', note = '' }) {
     const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
     if (!entry) throw new Error('Урок не знайдено.');
-    const [journalId, items] = entry;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || !String(topic ?? '').trim()) {
-      throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
-    }
-    if (items.some((lesson) => lesson.id !== lessonId && lesson.date === date && lesson.number === Number(number))) {
-      throw new Error('У цьому журналі вже є урок на цю дату з таким номером.');
-    }
+    const [, items] = entry;
     const lesson = items.find((item) => item.id === lessonId);
-    Object.assign(lesson, { date, number: Number(number), topic: String(topic).trim() });
+    const nextKind = kind ?? lesson.kind;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+      throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
+    }
+    if (nextKind === 'extra' && !String(topic ?? '').trim()) { const error = new Error('extra_topic_required'); error.code = 'extra_topic_required'; throw error; }
+    if (nextKind === 'substitution' && !String(topic ?? '').trim()) throw new Error('Вкажіть тему уроку.');
+    if (nextKind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
+    if (kind !== undefined && (lesson.kind === 'substitution' || kind === 'substitution') && lesson.kind !== kind) {
+      const error = new Error('kind_not_switchable'); error.code = 'kind_not_switchable'; throw error;
+    }
+    if (items.some((item) => item.id !== lessonId && item.date === date && item.number === Number(number))) {
+      throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
+    }
+    const nextPlanItem = lesson.status === 'planned' ? nextKind === 'regular' : lesson.planItem === true;
+    Object.assign(lesson, { date, number: Number(number), topic: String(topic ?? '').trim(), note: String(note ?? '').trim(), kind: nextKind, planItem: nextPlanItem });
+    lesson.otherTeacherName = nextKind === 'substitution' ? String(otherTeacherName).trim() : '';
     return { ...lesson };
   }
   async deleteLesson(lessonId) {
@@ -62,6 +116,9 @@ export class MockJournalRepository {
   async markLessonHeld(lessonId) {
     const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
     if (!lesson) throw new Error('Не вдалося позначити урок проведеним. Перевірте доступ і повторіть спробу.');
+    const planned = this.getNumberedLessons(Object.keys(lessons).find((journalId) => lessons[journalId].some((item) => item.id === lessonId)))
+      .find((item) => item.id === lessonId);
+    if (lesson.planItem === true && !String(lesson.topic ?? '').trim()) lesson.topic = planned?.effectiveTopic ?? '';
     lesson.status = 'held';
     return { id: lessonId, status: 'held' };
   }
@@ -72,6 +129,7 @@ export class MockJournalRepository {
       throw new Error('Не вдалося змінити статус уроку. Перевірте дані та права доступу.');
     }
     lesson.status = status;
+    if (status === 'cancelled' || status === 'replaced') lesson.planItem = false;
     lesson.note = String(note ?? '').trim();
     return { id: lessonId, status, note: lesson.note };
   }
@@ -146,7 +204,7 @@ export class MockJournalRepository {
     for (const assessment of record?.assessments ?? []) assessment.inJournal = false;
   }
   async getJournalGrid({ journalId, from, to }) {
-    const items = (lessons[journalId] ?? []).filter((lesson) => lesson.date >= from && lesson.date <= to);
+    const items = this.getNumberedLessons(journalId).filter((lesson) => lesson.date >= from && lesson.date <= to && ['planned', 'held'].includes(lesson.status));
     const rows = [];
     for (const lesson of items) for (const student of students) {
       const record = records[lesson.id]?.[student.id] ?? {};
@@ -156,8 +214,8 @@ export class MockJournalRepository {
       }));
       const selected = assessments.find((assessment) => assessment.in_journal);
       rows.push({ lesson_id: lesson.id, journal_id: journalId, lesson_date: lesson.date,
-        lesson_number: lesson.number, topic: lesson.topic, lesson_status: lesson.status,
-        lesson_kind: lesson.kind, lesson_work_type: lesson.workType, lesson_note: lesson.note,
+        lesson_number: lesson.number, lesson_continuous_number: lesson.continuousNumber, topic: lesson.effectiveTopic ?? lesson.topic, lesson_status: lesson.status,
+        lesson_kind: lesson.kind, lesson_other_teacher_name: lesson.otherTeacherName ?? '', lesson_work_type: lesson.workType, lesson_note: lesson.note,
         student_id: student.id, full_name: student.fullName, is_active: true,
         is_absent: Boolean(record.isAbsent), assessments, journal_value: selected?.value ?? null });
     }
@@ -165,7 +223,7 @@ export class MockJournalRepository {
   }
   async getLessonWindow(lessonId, journalId) {
     const journal = journals.find((x) => x.id === journalId);
-    const lesson = (lessons[journalId] ?? []).find((x) => x.id === lessonId);
+    const lesson = this.getNumberedLessons(journalId).find((x) => x.id === lessonId);
     if (!journal || !lesson) throw Error('Урок не знайдено.');
     return {
       journal, lesson: { ...lesson }, behaviorMarks,

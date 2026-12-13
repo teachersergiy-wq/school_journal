@@ -4,13 +4,13 @@ const quote = (value) => {
 };
 
 export function buildJournalCsv(grid) {
-  const lessons = [...(grid?.lessons ?? [])].sort((a, b) =>
+  const lessons = [...(grid?.lessons ?? [])].filter((lesson) => !['cancelled', 'replaced'].includes(lesson.status)).sort((a, b) =>
     String(a.date).localeCompare(String(b.date)) || Number(a.number) - Number(b.number)
   );
   const students = [...(grid?.students ?? [])].sort((a, b) =>
-    String(a.fullName).localeCompare(String(b.fullName), 'uk') || String(a.id).localeCompare(String(b.id))
+    Number(a.number ?? 0) - Number(b.number ?? 0) || String(a.id).localeCompare(String(b.id))
   );
-  const header = ['Учень', ...lessons.map((lesson) => lesson.date + ' · №' + lesson.number)];
+  const header = ['Учень', ...lessons.map((lesson) => lesson.date + ' · ' + (lesson.continuousNumber != null ? '№' + lesson.continuousNumber : lesson.kind === 'extra' ? 'дод.' : lesson.kind === 'substitution' ? 'зам.' : '№' + lesson.number))];
   const rows = students.map((student) => [
     student.fullName,
     ...lessons.map((lesson) => {

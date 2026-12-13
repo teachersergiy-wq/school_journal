@@ -9,10 +9,11 @@ test('mock lesson creation is visible immediately and rejects duplicate journal/
     date: '2026-11-22', number: 3, topic: 'Нова тема'
   });
   const lessons = await repository.getLessons(journalId);
-  assert.deepEqual(lessons[0], created);
+  assert.equal(lessons[0].id, created.id);
+  assert.equal(lessons[0].continuousNumber, 3);
   await assert.rejects(repository.createLesson(journalId, {
     date: '2026-11-22', number: '3', topic: 'Інша тема'
-  }), /Урок із таким номером на цю дату вже існує/);
+  }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
 });
 
 test('mock lesson update validates unique date/number and delete cascades mock records', async () => {
@@ -23,11 +24,11 @@ test('mock lesson update validates unique date/number and delete cascades mock r
   });
   assert.deepEqual(updated, {
     id: 'alg-13', date: '2026-11-14', number: 2, topic: 'Виправлена тема',
-    status: 'held', kind: 'regular', workType: null, note: ''
+    status: 'held', kind: 'regular', workType: null, note: '', otherTeacherName: '', planItem: true
   });
   await assert.rejects(repository.updateLesson('alg-13', {
     date: '2026-11-11', number: 2, topic: 'Дубль'
-  }), /У цьому журналі вже є урок на цю дату з таким номером/);
+  }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
   await repository.deleteLesson('alg-13');
   await assert.rejects(repository.getLessonWindow('alg-13', 'algebra-8a'), /Урок не знайдено/);
   assert.ok(before.students.some((student) => student.record?.assessments?.length));
@@ -44,8 +45,7 @@ test('mock lesson status, work type, and mark-held methods share the lesson mode
   assert.equal(lesson.workType, 'independent');
   await repository.setLessonStatus(created.id, 'cancelled', 'Причина');
   lesson = (await repository.getLessons('algebra-8a')).find((item) => item.id === created.id);
-  assert.equal(lesson.status, 'cancelled');
-  assert.equal(lesson.note, 'Причина');
+  assert.equal(lesson, undefined);
   await repository.markLessonHeld(created.id);
   lesson = (await repository.getLessons('algebra-8a')).find((item) => item.id === created.id);
   assert.equal(lesson.status, 'held');

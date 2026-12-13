@@ -5,6 +5,7 @@ import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 test('maps journal, lesson, and v_lesson_window rows without replacing unknown assessment kinds', async () => {
   const calls = [];
   const client = {
+    async rpc(name) { if (name === 'get_journal_sequence') return [{ lesson_id: 'lesson-1', continuous_number: 4, effective_topic: 'Тема з плану' }]; return 0; },
     async signIn() { return { id: 'owner-1' }; },
     async restoreSession() { return null; },
     async signOut() {},
@@ -15,11 +16,12 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
         classes: { grade: 8, letter: 'А' }, subjects: { name: 'Алгебра' }
       }];
       if (path === 'students') return [{ class_id: 'class-1' }, { class_id: 'class-1' }];
-      if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння', status: 'held', kind: 'regular', work_type: 'control', note: 'Підсумкова робота' }];
+      if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння', status: 'held', kind: 'regular', work_type: 'control', note: 'Підсумкова робота', other_teacher_name: null }];
+      if (path === 'v_lesson_numbers') return [{ lesson_id: 'lesson-1', continuous_number: 4 }];
       if (path === 'behavior_marks') return [{ code: 'active', label: 'Активна участь' }];
       if (path === 'v_lesson_window') return [{
         lesson_id: 'lesson-1', journal_id: 'journal-1', lesson_date: '2026-11-17',
-        lesson_number: 2, topic: 'Рівняння', lesson_status: 'held', lesson_work_type: null, student_id: 'student-1',
+        lesson_number: 2, topic: 'Рівняння', lesson_status: 'held', lesson_work_type: null, lesson_kind: 'regular', lesson_continuous_number: 4, lesson_other_teacher_name: null, student_id: 'student-1',
         full_name: 'Учень 01', is_active: true, record_id: 'record-1',
         is_absent: false, homework: 'done', has_notebook: true, has_textbook: false,
         not_taking_notes: false, board_refused: false, late_minutes: 4,
@@ -37,11 +39,13 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   }]);
   assert.deepEqual(await repository.getLessons('journal-1'), [{
     id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння',
-    status: 'held', kind: 'regular', workType: 'control', note: 'Підсумкова робота'
+    status: 'held', kind: 'regular', workType: 'control', note: 'Підсумкова робота',
+    continuousNumber: 4, effectiveTopic: 'Тема з плану', otherTeacherName: ''
   }]);
   const windowData = await repository.getLessonWindow('lesson-1', 'journal-1');
   assert.deepEqual(windowData.lesson, {
-    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', status: 'held', workType: null
+    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', status: 'held', workType: null,
+    kind: 'regular', continuousNumber: 4, otherTeacherName: ''
   });
   assert.equal(windowData.students[0].id, 'student-1');
   assert.equal(windowData.students[0].fullName, 'Учень 01');
@@ -54,6 +58,7 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   });
   assert.deepEqual(windowData.behaviorMarks, [{ id: 'active', label: 'Активна участь' }]);
   assert.equal(calls.find((call) => call.path === 'lessons').query.order, 'lesson_date.desc,lesson_number.desc');
+  assert.equal(calls.find((call) => call.path === 'v_lesson_numbers').query.journal_id, 'eq.journal-1');
   assert.equal(calls.find((call) => call.path === 'v_lesson_window').query.lesson_id, 'eq.lesson-1');
 });
 
@@ -70,14 +75,14 @@ test('creates a lesson through the protected lessons endpoint and explains dupli
   });
   assert.deepEqual(await repository.createLesson('journal-1', {
     date: '2026-11-22', number: '3', topic: '  Нова тема  '
-  }), { id: 'lesson-2', date: '2026-11-22', number: 3, topic: 'Нова тема' });
+  }), { id: 'lesson-2', date: '2026-11-22', number: 3, topic: 'Нова тема', kind: 'regular', otherTeacherName: '', note: '' });
   assert.deepEqual(requests[0], {
     path: 'lessons',
-    body: { journal_id: 'journal-1', lesson_date: '2026-11-22', lesson_number: 3, topic: 'Нова тема' }
+    body: { journal_id: 'journal-1', lesson_date: '2026-11-22', lesson_number: 3, topic: 'Нова тема', kind: 'regular', other_teacher_name: null, note: null }
   });
   await assert.rejects(repository.createLesson('journal-1', {
     date: '2026-11-22', number: 3, topic: 'Дубль'
-  }), /Урок із таким номером на цю дату вже існує/);
+  }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
   await assert.rejects(repository.createLesson('journal-1', {
     date: '2026-11-22', number: 11, topic: 'Неприпустимий номер'
   }), /номер уроку від 1 до 10/);
@@ -153,14 +158,14 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
   });
   assert.deepEqual(await repository.updateLesson('lesson-1', {
     date: '2026-11-18', number: 3, topic: 'Нова тема'
-  }), { id: 'lesson-1', date: '2026-11-18', number: 3, topic: 'Нова тема' });
+  }), { id: 'lesson-1', date: '2026-11-18', number: 3, topic: 'Нова тема', kind: 'regular', otherTeacherName: '', note: '' });
   await assert.rejects(repository.updateLesson('lesson-1', {
     date: '2026-11-17', number: 2, topic: 'Дубль'
-  }), /У цьому журналі вже є урок на цю дату з таким номером/);
+  }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
   await repository.deleteLesson('lesson-1');
   assert.deepEqual(calls[0], {
     method: 'patch', path: 'lessons', query: { id: 'eq.lesson-1' },
-    body: { lesson_date: '2026-11-18', lesson_number: 3, topic: 'Нова тема' }
+    body: { lesson_date: '2026-11-18', lesson_number: 3, topic: 'Нова тема', note: null }
   });
   assert.deepEqual(calls[2], { method: 'delete', path: 'lessons', query: { id: 'eq.lesson-1' } });
 });
@@ -183,4 +188,33 @@ test('lesson status and work-type methods use the dedicated RPC and RLS updates'
     { method: 'patch', path: 'lessons', query: { id: 'eq.lesson-1' }, body: { work_type: 'control' } }
   ]);
   await assert.rejects(repository.setLessonWorkType('lesson-1', 'other'), /Не вдалося змінити тип уроку/);
+});
+
+test('held sync is best-effort and bell slots fall back when a date has no schedule', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, params) {
+      calls.push({ name, params });
+      if (name === 'sync_held_lessons') throw new Error('temporary RPC failure');
+      if (name === 'get_journal_sequence') return [];
+      return null;
+    },
+    async get(path, query) {
+      calls.push({ path, query });
+      if (path === 'lessons' || path === 'v_lesson_numbers') return [];
+      if (path === 'terms') return [{ id: 'term-1', starts_on: '2026-09-01', ends_on: '2027-01-15' }];
+      if (path === 'bell_slots') return [{ term_id: 'term-1', slot_number: 3, starts_at: '10:30:00', ends_at: '11:15:00' }];
+      throw new Error('Unexpected query');
+    }
+  });
+  assert.deepEqual(await repository.getLessons('journal-1'), []);
+  assert.deepEqual(calls[0], { name: 'sync_held_lessons', params: { p_journal_id: 'journal-1' } });
+  assert.ok(calls.some((call) => call.name === 'get_journal_sequence'));
+
+  const directSlots = await repository.getBellSlots('2026-12-01');
+  assert.deepEqual(directSlots, [{ number: 3, startsAt: '10:30:00', endsAt: '11:15:00' }]);
+  const slots = await repository.getBellSlotsForDates(['2026-12-01', '2027-03-01']);
+  assert.deepEqual(slots.get('2026-12-01'), [{ number: 3, startsAt: '10:30:00', endsAt: '11:15:00' }]);
+  assert.equal(slots.get('2027-03-01').length, 10);
+  assert.equal(slots.get('2027-03-01')[0].startsAt, null);
 });
