@@ -239,7 +239,7 @@ export class SupabaseJournalRepository {
 
   async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
     try {
-      validateLesson({ date, number, topic });
+      validateLesson({ date, number, topic, kind });
       if (kind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
       if (kind !== 'regular' && kind !== 'extra' && kind !== 'substitution') throw new Error('Оберіть вид уроку.');
       const rows = await this.client.insert('lessons', {
@@ -269,7 +269,7 @@ export class SupabaseJournalRepository {
 
   async updateLesson(lessonId, { date, number, topic, kind, otherTeacherName = '', note = '' }) {
     try {
-      validateLesson({ date, number, topic });
+      validateLesson({ date, number, topic, kind });
       const changes = { lesson_date: date, lesson_number: Number(number), topic: String(topic).trim(), note: String(note ?? '').trim() || null };
       if (kind !== undefined) {
         changes.kind = kind;
@@ -281,7 +281,7 @@ export class SupabaseJournalRepository {
       return { id: row.id ?? lessonId, date: row.lesson_date ?? date, number: Number(row.lesson_number ?? number), topic: row.topic ?? String(topic).trim() };
     } catch (error) {
       if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
-      if (error?.message?.startsWith('Вкажіть') || error?.message?.startsWith('Урок не знайдено')) throw error;
+      if (error?.message?.startsWith('Вкажіть') || error?.message?.startsWith('Урок не знайдено') || String(error?.message ?? '').includes('kind_not_switchable') || String(error?.message ?? '').includes('extra_topic_required')) throw error;
       throw new Error('Не вдалося змінити урок. Перевірте дані та права доступу.');
     }
   }
