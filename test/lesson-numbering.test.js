@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { MockJournalRepository } from '../src/data.js';
 import { buildJournalGrid, filterVisibleLessons } from '../src/data/journal-grid-model.js';
 import { buildJournalCsv } from '../src/data/journal-export.js';
@@ -92,4 +93,17 @@ test('mock regular planned topic uses the plan only as an empty-field default an
   windowData = await repository.getLessonWindow(typed.id, journalId);
   assert.equal(windowData.lesson.topic, 'Моя тема');
   await repository.deleteLesson(typed.id);
+});
+
+test('lesson screens expose the task-card labels, accessible unnumbered cues and switch confirmation', async () => {
+  const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(source, /За розкладом/);
+  assert.match(source, /Звичайний \(плановий\)/);
+  assert.match(source, /Додатковий \(позаплановий\)/);
+  assert.match(source, /Заміна за іншого вчителя/);
+  assert.match(source, /Номери наступних уроків зміняться/);
+  assert.match(source, /без номера, додатковий урок/);
+  assert.match(source, /заміна за ' \+ \(lesson\.otherTeacherName/);
+  assert.match(source, /Тема з плану \(за замовчуванням\)/);
+  assert.match(source, /getBellSlots/);
 });
