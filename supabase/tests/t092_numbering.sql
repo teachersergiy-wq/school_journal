@@ -2,6 +2,7 @@
 -- D5: whole year; only regular planned/held get №N; extra/substitution/cancelled/replaced = NULL.
 -- get_day/week_schedule are driven by schedule_entries: G.8 checks use a real
 -- (or temporary) schedule day/slot so the lesson appears in those RPCs.
+-- T-094 r5: substitution insert requires other_teacher_name; rest = main.
 
 begin;
 
@@ -33,7 +34,6 @@ declare
   v_min2 int;
   v_max2 int;
   v_first int;
-  -- schedule for G.8 (day/week must see the lesson)
   v_se_weekday smallint;
   v_se_slot smallint;
   v_se_valid_from date;
@@ -62,8 +62,6 @@ begin
     'request.jwt.claims',
     json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
 
-  -- Discover (or create temporary) schedule_entries for this journal so
-  -- get_day_schedule / get_week_schedule can surface synthetic lessons (G.8).
   select se.weekday, se.slot_number, se.valid_from, se.valid_to
     into v_se_weekday, v_se_slot, v_se_valid_from, v_se_valid_to
   from public.schedule_entries se
@@ -85,7 +83,6 @@ begin
     v_temp_se := true;
   end if;
 
-  -- Pick consecutive matching weekdays inside the term and se validity.
   v_day_early := date '2026-11-02';
   while extract(isodow from v_day_early)::int <> v_se_weekday
      or v_day_early < coalesce(v_se_valid_from, date '2026-09-01')
@@ -202,9 +199,10 @@ begin
   insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind, topic)
   values
     (v_journal, v_day_b, least(v_se_slot + 2, 10)::smallint, 'planned', 'extra', '[ДЕМО] T-092 extra'),
-    (v_journal, v_day_b, least(v_se_slot + 3, 10)::smallint, 'planned', 'substitution', '[ДЕМО] T-092 sub'),
     (v_journal, v_day_c + 14, v_se_slot, 'cancelled', 'regular', '[ДЕМО] T-092 cancel'),
     (v_journal, v_day_c + 21, v_se_slot, 'replaced', 'regular', '[ДЕМО] T-092 replace');
+  insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind, topic, other_teacher_name)
+  values (v_journal, v_day_b, least(v_se_slot + 3, 10)::smallint, 'planned', 'substitution', '[ДЕМО] T-092 sub', '[ДЕМО] T-092 sub-teacher');
 
   select continuous_number into v_num from public.get_journal_sequence(v_journal, v_term) where topic = '[ДЕМО] T-092 extra';
   if v_num is not null then v_fail := v_fail || format('extra must be NULL got %s; ', v_num); end if;
@@ -222,7 +220,6 @@ begin
     raise notice 'PASS extra/sub/cancel/replace NULL and no shift';
   end if;
 
-  -- G.8: same number in sequence, v_lesson_numbers, v_lesson_window, day, week
   select continuous_number into v_num_a from public.get_journal_sequence(v_journal, v_term) where topic = '[ДЕМО] T-092 B';
   select continuous_number into v_num from public.v_lesson_numbers n
     join public.lessons l on l.id = n.lesson_id where l.topic = '[ДЕМО] T-092 B';
@@ -334,7 +331,6 @@ begin
     'request.jwt.claims',
     json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
 
-  -- G.11 acceptance: 3/w → 48 then 49..105; independent 2/w and 5/w
   delete from public.lessons where topic like '[ДЕМО] T-092 ACC%';
   delete from public.schedule_entries where room = '[ДЕМО] T-092 ACC';
   delete from public.journals
@@ -432,31 +428,35 @@ begin
     raise notice 'PASS 2/w and 5/w journals count independently from 1';
   end if;
 
-  select count(*) into v_n
-  from public.get_journal_sequence(v_j2, v_term)
-  where continuous_number is not null;
+  select count(*) into v_n from public.get_journal_sequence(v_j2, v_term) where continuous_number is not null;
   if v_n is distinct from 32 then
     v_fail := v_fail || format('2/w term1 expected 32 got %s; ', v_n);
   end if;
-  select count(*) into v_n
-  from public.get_journal_sequence(v_j5, v_term)
-  where continuous_number is not null;
+  select count(*) into v_n from public.get_journal_sequence(v_j5, v_term) where continuous_number is not null;
   if v_n is distinct from 80 then
     v_fail := v_fail || format('5/w term1 expected 80 got %s; ', v_n);
+  else
+    raise notice 'PASS 2/w=32 and 5/w=80 in term1';
   end if;
 
-  delete from public.lessons where journal_id in (v_journal, v_j2, v_j5);
-  delete from public.schedule_entries where room = '[ДЕМО] T-092 ACC';
-  delete from public.journals where id in (v_journal, v_j2, v_j5);
-  delete from public.subjects where name like '[ДЕМО] T-092 ACC%';
-  delete from public.bell_slots where term_id in (v_term, v_term2);
-  delete from public.terms where name like '[ДЕМО] T-092 ACC%';
-  delete from public.lessons where topic like '[ДЕМО] T-092%';
   if v_temp_se then
     delete from public.schedule_entries where room = '[ДЕМО] T-092 temp-se';
   end if;
 
-  if v_fail <> '' then raise exception 'T-092 tests FAILED: %', v_fail; end if;
+  delete from public.lessons where topic like '[ДЕМО] T-092%';
+  delete from public.schedule_entries where room = '[ДЕМО] T-092 ACC';
+  delete from public.journals
+  where id in (
+    select j.id from public.journals j
+    join public.subjects s on s.id = j.subject_id
+    where s.name like '[ДЕМО] T-092 ACC%'
+  );
+  delete from public.subjects where name like '[ДЕМО] T-092 ACC%';
+  delete from public.terms where name like '[ДЕМО] T-092 ACC%';
+
+  if v_fail <> '' then
+    raise exception 'T-092 tests FAILED: %', v_fail;
+  end if;
   raise notice 'T-092 tests ALL PASSED';
 end $$;
 
