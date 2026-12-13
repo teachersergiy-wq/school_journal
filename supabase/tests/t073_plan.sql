@@ -2,6 +2,7 @@
 -- All synthetic lesson dates stay inside the demo term (ends 2026-12-24).
 -- Updated for T-094 D7/D8: extra does not consume plan; typed topic wins for regular.
 -- r4: substitution insert includes other_teacher_name (T-094 constraint).
+-- r5: isolate fixture — delete all journal lessons before plan (D8).
 
 begin;
 
@@ -53,10 +54,8 @@ begin
     'request.jwt.claims',
     json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
 
-  delete from public.lessons
-  where journal_id = v_journal
-    and lesson_date between date '2026-12-13' and date '2026-12-24'
-    and lesson_number in (3, 9);
+  -- D8 isolation: any regular planned lesson in this journal consumes plan positions.
+  delete from public.lessons where journal_id = v_journal;
   delete from public.lesson_plan_items
   where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО] T%';
   delete from public.lesson_plan_items
@@ -335,10 +334,7 @@ begin
     raise notice 'PASS exhausted plan nulls=%', v_n;
   end if;
 
-  delete from public.lessons
-  where journal_id = v_journal
-    and lesson_date between date '2026-12-13' and date '2026-12-24'
-    and lesson_number in (3, 9);
+  delete from public.lessons where journal_id = v_journal;
   delete from public.lesson_plan_items
   where journal_id = v_journal and term_id = v_term;
 
@@ -450,10 +446,7 @@ begin
     'request.jwt.claims',
     json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
 
-  delete from public.lessons
-  where journal_id = v_journal
-    and lesson_date between date '2026-12-13' and date '2026-12-24'
-    and lesson_number in (3, 9);
+  delete from public.lessons where journal_id = v_journal;
   delete from public.lesson_plan_items
   where journal_id = v_journal and term_id = v_term and topic like '[ДЕМО]%';
 
