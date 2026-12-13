@@ -186,6 +186,16 @@ async function saveLessonMutation(save) {
 async function saveLessonStatus(status, confirmed = false) {
   const note = app.querySelector('[name="lesson-note"]')?.value ?? s.lessonStatusNote;
   const impact = getLessonImpact(s.windowData, repo.mode);
+  if (status === 'replaced') {
+    if (requiresLessonStatusConfirmation(impact) && !confirmed) {
+      s.lessonStatusConfirm = status;
+      s.lessonStatusNote = note;
+      renderLessonWindowPreservingDrafts();
+      return;
+    }
+    await openSetReplacedModal();
+    return;
+  }
   if (status !== 'held' && requiresLessonStatusConfirmation(impact) && !confirmed) {
     s.lessonStatusConfirm = status;
     s.lessonStatusNote = note;
