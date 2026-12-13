@@ -638,6 +638,7 @@ async function openReplacedNameEditor(row) {
 
 async function openAddSubstitution() {
   s.addSubstitutionReturnScreen = s.screen === 'journals' ? 'journals' : 'replacements';
+  s.nav = navigateTo(s.nav, 'add-substitution');
   const today = localIsoDate();
   const names = await repo.getKnownTeacherNames();
   const classes = [...new Map(s.journals.map((journal) => [journal.classId, journal])).values()];
@@ -674,7 +675,7 @@ async function openAddSubstitution() {
       s.lessons = await repo.getLessons(s.journal.id);
       s.focusDate = values.date;
       s.replacementNotice = 'Заміна додана. Вона відображається у журналі як урок без наскрізного номера.';
-      s.nav = navigateTo(s.nav, 'lessons', { classId: s.journal.classId, subjectId: s.journal.subjectId, journalId: s.journal.id });
+      s.nav = navigateTo(navigateBack(s.nav), 'lessons', { classId: s.journal.classId, subjectId: s.journal.subjectId, journalId: s.journal.id });
       s.screen = 'lessons'; render();
     } catch (err) {
       error.textContent = err.message || 'Не вдалося додати заміну.';
@@ -983,7 +984,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.action === 'grid') openJournalGrid();
   if (b.dataset.action === 'replacements') openReplacements();
   if (b.dataset.action === 'add-substitution') openAddSubstitution();
-  if (b.dataset.action === 'cancel-add-substitution') { s.screen = s.addSubstitutionReturnScreen || 'replacements'; if (s.screen === 'replacements') openReplacements(); else render(); }
+  if (b.dataset.action === 'cancel-add-substitution') { s.nav = navigateBack(s.nav); s.screen = s.nav.current.screen; render(); }
   if (b.dataset.action === 'profile') alert('Демонстраційний профіль учителя');
 });
 
