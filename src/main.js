@@ -157,6 +157,7 @@ async function refreshLessonViews() {
 }
 
 async function saveLessonMutation(save) {
+  const focus = captureLessonFocus(document.activeElement);
   const result = await saveOnceWithRefresh({ pending: false, saved: false }, {
     save,
     refresh: refreshLessonViews,
@@ -175,6 +176,7 @@ async function saveLessonMutation(save) {
       : '';
   }
   renderLessonWindowPreservingDrafts();
+  restoreLessonFocus(app, focus);
 }
 
 async function saveLessonStatus(status, confirmed = false) {
