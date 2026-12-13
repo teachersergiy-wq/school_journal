@@ -20,3 +20,13 @@
 .journal-grid-future-toggle{display:flex;align-items:center;gap:9px;min-height:44px;margin:0 0 12px;color:#405b6d;font-size:13px;font-weight:700}
 .journal-grid-future-toggle input{width:20px;height:20px;accent-color:#1b8178}
 .journal-grid-future-toggle:focus-within{outline:2px solid #268d83;outline-offset:2px;border-radius:8px}
+
+/* T-093: continuous number, slot and unnumbered cues */
+.journal-grid-date .grid-date-actions>[data-grid-lesson]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 39px 3px 3px;line-height:1.2}
+.journal-grid-date [data-grid-lesson] strong{font-size:11px;color:#31556b}
+.journal-grid-date [data-grid-lesson] small{font-size:9px;font-weight:600;color:#7b8f9a;white-space:nowrap}
+.journal-grid-date.is-unnumbered,.journal-grid-table td.is-unnumbered{border-left:1px dashed #8296a2!important;border-right:1px dashed #8296a2!important}
+.journal-grid-date.is-unnumbered{background-image:repeating-linear-gradient(135deg,#f5f7f8 0,#f5f7f8 4px,#fff 4px,#fff 8px)}
+.journal-grid-table td.is-unnumbered{background-color:#fbfcfd}
+.journal-grid-table td.is-highlighted.is-unnumbered{background-color:#fff3bd}
+@media(max-width:380px){.journal-grid-date .grid-date-actions>[data-grid-lesson]{padding-right:38px}.journal-grid-date [data-grid-lesson] small{font-size:8px}}
