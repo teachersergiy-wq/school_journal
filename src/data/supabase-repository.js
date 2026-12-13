@@ -22,6 +22,7 @@ export class SupabaseJournalRepository {
   constructor(config = {}, client = null) {
     this.config = config;
     this.mode = 'supabase';
+    this._bellSlotsByTerm = new Map();
     this.client = client ?? createSupabaseClient({
       url: config.supabaseUrl,
       anonKey: config.supabaseAnonKey
@@ -192,13 +193,16 @@ export class SupabaseJournalRepository {
       });
       const termId = terms?.[0]?.id;
       if (!termId) return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+      if (this._bellSlotsByTerm.has(termId)) return this._bellSlotsByTerm.get(termId);
       const rows = await this.client.get('bell_slots', {
         select: 'slot_number,starts_at,ends_at',
         term_id: 'eq.' + termId,
         order: 'slot_number.asc'
       });
       if (!rows?.length) return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
-      return rows.map((row) => ({ number: Number(row.slot_number), startsAt: row.starts_at, endsAt: row.ends_at }));
+      const slots = rows.map((row) => ({ number: Number(row.slot_number), startsAt: row.starts_at, endsAt: row.ends_at }));
+      this._bellSlotsByTerm.set(termId, slots);
+      return slots;
     } catch {
       return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
     }
@@ -335,6 +339,7 @@ export class SupabaseJournalRepository {
   }
 
   async getJournalGrid({ journalId, from, to }) {
+    await this.syncHeldLessons(journalId);
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
       const page = await this.client.get('v_lesson_window', {
