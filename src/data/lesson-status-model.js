@@ -4,7 +4,7 @@ export function getLessonStatusActions(lesson) {
   const actions = [];
   if (status === 'planned') actions.push({ status: 'held', label: 'Позначити проведеним' });
   actions.push({ status: 'cancelled', label: 'Скасувати урок' });
-  if ((lesson?.kind ?? 'regular') === 'regular') actions.push({ status: 'replaced', label: 'Урок замінено' });
+  if ((lesson?.kind ?? 'regular') === 'regular') actions.push({ status: 'replaced', label: 'Мене замінили' });
   return actions;
 }
 
