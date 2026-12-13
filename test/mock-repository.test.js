@@ -24,7 +24,7 @@ test('mock lesson update validates unique date/number and delete cascades mock r
   });
   assert.deepEqual(updated, {
     id: 'alg-13', date: '2026-11-14', number: 2, topic: 'Виправлена тема',
-    status: 'held', kind: 'regular', workType: null, note: ''
+    status: 'held', kind: 'regular', workType: null, note: '', otherTeacherName: ''
   });
   await assert.rejects(repository.updateLesson('alg-13', {
     date: '2026-11-11', number: 2, topic: 'Дубль'
