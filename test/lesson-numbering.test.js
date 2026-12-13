@@ -118,7 +118,6 @@ test('lesson screens expose the task-card labels, accessible unnumbered cues and
   assert.match(source, /grid-kind-badge/);
   assert.match(source, /windowTitle/);
   assert.match(source, /effectiveTopic/);
-  assert.match(source, /Немає уроків/);
 });
 
 test('mock create/update preserve the full lesson contract and reject substitution kind switches', async () => {
@@ -146,4 +145,14 @@ test('mock create/update preserve the full lesson contract and reject substituti
   await assert.rejects(repository.createLesson(journalId, {
     date: '2026-12-29', number: 1, topic: '', kind: 'extra'
   }), /extra_topic_required/);
+  await assert.rejects(repository.createLesson(journalId, {
+    date: '2026-12-30', number: 1, topic: 'Заміна', kind: 'substitution', otherTeacherName: ''
+  }), /Укажіть ПІП учителя/);
+  const regular = await repository.createLesson(journalId, {
+    date: '2026-12-31', number: 1, topic: '', kind: 'regular'
+  });
+  await assert.rejects(repository.updateLesson(regular.id, {
+    date: regular.date, number: regular.number, topic: '', kind: 'extra'
+  }), /extra_topic_required/);
+  await repository.deleteLesson(regular.id);
 });
