@@ -1,46 +1,45 @@
-# T-094 Handoff (REWORK round 3)
+# T-094 Handoff (REWORK round 4)
 
-PROJECT: school_journal
+PROJECT: school_journal  
+BRANCH: `grok/T-094`  
+PR: #36
 
-CHANGED:
-- `supabase/migrations/20261213010000_replacements_held_rule.sql` — column, D7/D8 plan_assignments, kind rules, substitution/replaced RPCs; mark_lesson_held keeps typed topic (D8)
-- `supabase/migrations/20261213010050_reports_and_columns.sql` — reports, schedule columns, REVOKE ALL + GRANT SELECT on views
-- `supabase/migrations/20261213010100_held_rule.sql` — school_now, lesson_time_passed (Kyiv wall-clock), try_hold (D8), sync, triggers
-- `supabase/tests/t094_replacements.sql` — isolated D7/D8 fixture; boundary p_now; no-bell; anon/no-profile; view grants; held keeps typed topic
-- `supabase/tests/t073_plan.sql` — aligned with D7 (extra no plan) and D8 (typed wins, still counts)
-- `docs/T-094_HANDOFF.md`
+## CHANGED (r4 поверх r3)
+- `supabase/migrations/20261213010100_held_rule.sql` — `lesson_time_passed`: кінець доби без дзвінка = `time '23:59:59'` (без `.999`).
+- `supabase/tests/t073_plan.sql` — insert `kind='substitution'` з `other_teacher_name = '[ДЕМО] sub-teacher'`.
+- `supabase/tests/t092_numbering.sql` — окремий insert substitution з `other_teacher_name = '[ДЕМО] T-092 sub-teacher'` (CHECK T-094).
+- `t091_absent.sql` — substitution/replaced inserts немає; змін не було.
 
-D8 (2026-12-13):
-- Regular planned without plan_item_id always counts (occupies plan position).
-- effective_topic = btrim(stored topic) if non-empty, else plan topic.
-- Same after extra→regular (typed text shown).
-- Extra never counts (D7).
-- mark_lesson_held / try_hold_lesson fill topic from plan only when stored is empty.
+## CHANGED (r3, лишається)
+- Три міграції `20261213010000` / `10050` / `10100` (D6+D7+D8, reports, held rule).
+- `t094_replacements.sql` — ізольована секція D7, boundary `p_now`, no-bell, grants, held topic.
+- `t073_plan.sql` — D7 (extra не їсть план) + D8 (typed wins, still counts).
 
-get_lessons_replaced topic:
-- Replaced lessons are not in counting and usually have no plan assignment.
-- Report uses coalesce(plan effective if any, stored topic); typically stored (often empty).
+## D8 (2026-12-13)
+- Звичайний запланований урок без `plan_item_id` завжди займає пункт плану.
+- `effective_topic` = btrim(введений текст), якщо не порожній; інакше тема плану.
+- Те саме після extra→regular.
+- Extra ніколи не займає пункти (D7).
+- `mark_lesson_held` / `try_hold_lesson` заповнюють topic з плану лише коли введений порожній.
 
-set_lesson_replaced on held with plan_item_id:
-- Status becomes replaced; plan_item_id stays (item remains used). Tested in t094.
+## get_lessons_replaced — тема
+- Замінені уроки не в counting; звіт: `coalesce(plan effective_topic якщо є, stored topic)` — зазвичай stored (часто порожній).
 
-VERIFIED:
-- **NOT RUN** by Grok against live DB `jhvlgjjpwtxpxmshdqza` (no executor SQL access from this agent).
-- Claude: please dry-run migrations 20261213010000 → 10050 → 10100 then t094 + t073 + t092 + t091 in one ROLLBACK transaction.
+## set_lesson_replaced на held з plan_item_id
+- Статус → replaced; `plan_item_id` лишається (пункт лишається використаним). Покрито в t094.
 
-Regression notes (t073):
-- Step 4 previously expected extra to take T1 and shift L1→T2; under D7 extra does not consume plan (needs typed topic).
-- Step 6 previously expected manual topic to leave plan_item_id null; under D8 typed text is shown but the lesson still counts, so L2 stays on T2.
+## VERIFIED
+- **NOT RUN** Grok проти live DB `jhvlgjjpwtxpxmshdqza` (немає SQL executor з цього агента).
+- Claude: dry-run міграцій `20261213010000` → `10050` → `10100`, потім t094 + t073 + t092 + t091 в **одній** транзакції з **ROLLBACK**.
 
-t092 / t091: no assumption that typed regular topic skips counting; no change required beyond static review.
+## TODO
+Claude ACCEPTED → сигнал власника → apply. Grok на live не застосовує.
 
-TODO:
-Claude ACCEPTED → owner signal → apply. No live apply from Grok.
-
-FILES:
+## FILES
 - `supabase/migrations/20261213010000_replacements_held_rule.sql`
 - `supabase/migrations/20261213010050_reports_and_columns.sql`
 - `supabase/migrations/20261213010100_held_rule.sql`
 - `supabase/tests/t094_replacements.sql`
 - `supabase/tests/t073_plan.sql`
+- `supabase/tests/t092_numbering.sql`
 - `docs/T-094_HANDOFF.md`
