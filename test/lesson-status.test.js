@@ -194,5 +194,5 @@ test('lesson save captures focus before disabling controls and restores the same
   };
   restoreLessonFocus(root, focus);
   assert.equal(activeElement, selector);
-  assert.equal(calls.at(-1), 'enabled');
+  assert.equal(calls.at(-1), 'focus-restored');
 });
