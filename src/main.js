@@ -218,6 +218,7 @@ async function openLessonEditor(lessonId) {
   const layer = app.querySelector('[data-lesson-modal]');
   const form = layer.querySelector('#lesson-edit-form');
   const topic = form.elements.topic, kind = form.elements.kind, teacher = form.elements.otherTeacherName;
+  topic.required = lesson.kind !== 'regular';
   const fillSlots = (items, selected) => { form.elements.number.innerHTML = items.map((slot) => `<option value="${slot.number}" ${Number(selected) === slot.number ? 'selected' : ''}>${slot.number} урок${slot.startsAt && slot.endsAt ? ' · ' + slot.startsAt.slice(0,5) + '–' + slot.endsAt.slice(0,5) : ''}</option>`).join(''); form.querySelector('[data-edit-bell-hint]').textContent = items.some((slot) => slot.startsAt && slot.endsAt) ? '' : 'Для цієї дати розклад дзвінків не налаштований; доступні слоти 1–10.'; };
   fillSlots(await repo.getBellSlots(lesson.date), lesson.number);
   kind.addEventListener('change', () => {
