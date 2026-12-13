@@ -286,7 +286,8 @@ export class SupabaseJournalRepository {
   async updateLesson(lessonId, { date, number, topic, kind, otherTeacherName = '', note = '' }) {
     try {
       validateLesson({ date, number, topic, kind });
-      const changes = { lesson_date: date, lesson_number: Number(number), topic: String(topic).trim(), note: String(note ?? '').trim() || null };
+      if (kind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
+      const changes = { lesson_date: date, lesson_number: Number(number), topic: String(topic ?? '').trim(), note: String(note ?? '').trim() || null };
       if (kind !== undefined) {
         changes.kind = kind;
         changes.other_teacher_name = kind === 'substitution' ? String(otherTeacherName).trim() || null : null;
