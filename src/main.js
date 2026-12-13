@@ -194,37 +194,62 @@ async function saveLessonStatus(status, confirmed = false) {
 }
 async function openLessonEditor(lessonId) {
   const lesson = s.lessons.find((item) => item.id === lessonId);
-  if (!lesson) return;
+  if (!lesson || !['planned', 'held'].includes(lesson.status)) return;
   const windowData = await repo.getLessonWindow(lessonId, s.journal.id);
   const { recordCount, assessmentCount } = getLessonImpact(windowData, repo.mode);
-  app.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-lesson-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-labelledby="lesson-edit-title"><h2 id="lesson-edit-title">Редагувати урок</h2><form id="lesson-edit-form"><label>Дата<input name="date" type="date" required value="${esc(lesson.date)}"></label><label>Номер уроку<select name="number" required>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${lesson.number === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label><label>Тема<input name="topic" maxlength="300" required value="${esc(lesson.topic)}"></label><p class="form-error" id="lesson-edit-error" role="alert" hidden></p><p class="lesson-confirm-note" id="lesson-edit-confirm" hidden>У цього уроку є ${recordCount} учнівських записів і ${assessmentCount} оцінок. Зміна дати або номера дозволена, але підтвердіть її, щоб зберегти прив’язку цих даних до уроку.</p><div class="lesson-modal-actions"><button type="button" class="secondary-button" data-modal-close>Скасувати</button><button class="primary-button">Зберегти</button></div></form></section></div>`);
+  const names = await repo.getKnownTeacherNames();
+  const substitution = lesson.kind === 'substitution';
+  app.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-lesson-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-labelledby="lesson-edit-title"><h2 id="lesson-edit-title">Редагувати урок</h2><form id="lesson-edit-form">
+    <label>Дата<input name="date" type="date" required value="${esc(lesson.date)}"></label>
+    <label>За розкладом<select name="number" required></select></label>
+    <label>Вид уроку<select name="kind" data-edit-kind ${substitution ? 'disabled' : ''}><option value="regular" ${lesson.kind === 'regular' ? 'selected' : ''}>Звичайний (плановий)</option><option value="extra" ${lesson.kind === 'extra' ? 'selected' : ''}>Додатковий (позаплановий)</option><option value="substitution" disabled>Заміна за іншого вчителя</option></select></label>
+    ${substitution ? '<p class="muted">Вид заміни не можна змінити після створення.</p>' : ''}
+    <label data-other-teacher-wrap ${substitution ? '' : 'hidden'}>За якого вчителя (ПІП)<input name="otherTeacherName" maxlength="120" list="known-teachers" value="${esc(lesson.otherTeacherName ?? '')}" ${substitution ? 'required' : 'disabled'}></label>
+    <datalist id="known-teachers">${names.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>
+    <label>Тема<input name="topic" maxlength="300" value="${esc(lesson.topic)}" placeholder="${esc(lesson.effectiveTopic ?? '')}"></label>
+    <p class="muted" data-topic-hint>${lesson.kind === 'regular' ? 'Тема з плану (за замовчуванням)' : 'Введіть тему уроку.'}</p>
+    <label>Примітка<input name="note" maxlength="300" value="${esc(lesson.note ?? '')}"></label>
+    <p class="form-error" id="lesson-edit-error" role="alert" hidden></p><p class="lesson-confirm-note" id="lesson-edit-confirm" hidden></p>
+    <div class="lesson-modal-actions"><button type="button" class="secondary-button" data-modal-close>Скасувати</button><button class="primary-button">Зберегти</button></div>
+  </form></section></div>`);
   const layer = app.querySelector('[data-lesson-modal]');
   const form = layer.querySelector('#lesson-edit-form');
+  const topic = form.elements.topic, kind = form.elements.kind, teacher = form.elements.otherTeacherName;
+  const fillSlots = (items, selected) => { form.elements.number.innerHTML = items.map((slot) => `<option value="${slot.number}" ${Number(selected) === slot.number ? 'selected' : ''}>${slot.number} урок${slot.startsAt && slot.endsAt ? ' · ' + slot.startsAt.slice(0,5) + '–' + slot.endsAt.slice(0,5) : ''}</option>`).join(''); };
+  fillSlots(await repo.getBellSlots(lesson.date), lesson.number);
+  kind.addEventListener('change', () => {
+    if (kind.value !== 'regular' && !topic.value.trim()) topic.value = topic.placeholder;
+    topic.required = kind.value !== 'regular';
+    topic.placeholder = kind.value === 'regular' ? (lesson.effectiveTopic ?? '') : '';
+    form.querySelector('[data-topic-hint]').textContent = kind.value === 'regular' ? 'Тема з плану (за замовчуванням)' : 'Введіть тему уроку.';
+    form.querySelector('[data-other-teacher-wrap]').hidden = true;
+    teacher.disabled = true;
+    teacher.required = false;
+  });
+  form.elements.date.addEventListener('change', async () => fillSlots(await repo.getBellSlots(form.elements.date.value), form.elements.number.value));
   layer.querySelector('[data-modal-close]').addEventListener('click', () => layer.remove());
   layer.addEventListener('click', (event) => { if (event.target === layer) layer.remove(); });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));
+    if (values.kind === 'extra' && !String(values.topic ?? '').trim()) values.topic = lesson.effectiveTopic || '';
+    const kindChanged = !substitution && values.kind !== lesson.kind;
     const changedKey = values.date !== lesson.date || Number(values.number) !== Number(lesson.number);
     const confirmBox = form.querySelector('#lesson-edit-confirm');
-    if (changedKey && (recordCount > 0 || assessmentCount > 0) && form.dataset.confirmed !== 'yes') {
-      confirmBox.hidden = false;
-      form.dataset.confirmed = 'yes';
-      form.querySelector('button.primary-button').textContent = 'Підтвердити й зберегти';
-      return;
+    if ((kindChanged || (changedKey && (recordCount || assessmentCount))) && form.dataset.confirmed !== 'yes') {
+      confirmBox.textContent = kindChanged ? 'Номери наступних уроків зміняться.' : 'Підтвердіть зміну дати або слота.';
+      confirmBox.hidden = false; form.dataset.confirmed = 'yes';
+      form.querySelector('button.primary-button').textContent = 'Підтвердити й зберегти'; return;
     }
-    const error = form.querySelector('#lesson-edit-error');
-    error.hidden = true;
-    form.querySelectorAll('button, input, select').forEach((control) => { control.disabled = true; });
+    const error = form.querySelector('#lesson-edit-error'); error.hidden = true;
+    form.querySelectorAll('button,input,select').forEach((control) => { control.disabled = true; });
     try {
-      await repo.updateLesson(lessonId, values);
-      layer.remove();
-      try { await refreshLessonViews(); render(); }
-      catch { render(); alert('Урок збережено, але не вдалося оновити екран.'); }
+      await repo.updateLesson(lessonId, values); layer.remove();
+      try { await refreshLessonViews(); render(); } catch { render(); alert('Урок збережено, але не вдалося оновити екран.'); }
     } catch (err) {
-      error.textContent = err.message || 'Не вдалося змінити урок.';
-      error.hidden = false;
-      form.querySelectorAll('button, input, select').forEach((control) => { control.disabled = false; });
+      const message = String(err?.message ?? '');
+      error.textContent = message.includes('kind_not_switchable') ? 'Цей вид уроку змінити не можна.' : message.includes('extra_topic_required') ? 'Для додаткового уроку введіть тему.' : err.message || 'Не вдалося змінити урок.';
+      error.hidden = false; form.querySelectorAll('button,input,select').forEach((control) => { control.disabled = false; });
     }
   });
 }
@@ -258,37 +283,34 @@ async function openLessonDeleteConfirmation(lessonId) {
   });
 }
 
-function lessonDates() {
-  app.innerHTML = `${header(s.journal.subject + ' · ' + s.journal.className)}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><section class="journal-summary"><div class="subject-icon">${s.journal.subject === 'Алгебра' ? '∑' : '△'}</div><div><h1>${esc(s.journal.subject)}</h1><p>${esc(s.journal.className)} клас · ${s.journal.studentsCount} учнів</p></div><span class="year-chip">2026–27</span></section><button class="secondary-button journal-grid-open" data-action="grid">Відкрити таблицю журналу</button><div class="section-heading"><div><h2>Дати уроків</h2><p class="muted">Оберіть урок для перегляду</p></div><span class="count-pill">${s.lessons.length} уроків</span></div><form id="add-lesson" class="add-lesson-form"><label>Дата<input name="date" type="date" required></label><label>Номер уроку<select name="number" required>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select></label><label>Тема<input name="topic" maxlength="300" required></label><button class="primary-button">Додати урок</button><p class="form-error" id="lesson-error" role="alert" hidden></p></form><section class="lesson-list">${s.lessons
-    .map(
-      (l, i) =>
-        `<div class="lesson-card-wrap" data-lesson-menu-target="${esc(l.id)}"><button class="lesson-card ${s.focusDate === l.date ? 'focused-lesson' : ''}" data-lesson="${esc(l.id)}" ${s.focusDate === l.date ? 'aria-current="date"' : ''}><span class="date-tile"><strong>${new Date(l.date + 'T12:00:00').getDate()}</strong><small>${new Intl.DateTimeFormat('uk-UA', { month: 'short' }).format(new Date(l.date + 'T12:00:00')).replace('.', '')}</small></span><span class="lesson-main"><strong>${esc(l.topic)}</strong><span>${date(l.date)} · урок ${l.number}</span>${i === 0 ? '<small class="latest-tag">Останній запис</small>' : ''}</span><span class="card-chevron">›</span></button><button type="button" class="lesson-card-menu" data-lesson-menu="${esc(l.id)}" aria-label="Меню уроку" aria-haspopup="menu">⋯</button></div>`
-    )
-    .join('')}</section></main>${nav()}`;
-  app.querySelectorAll('[data-lesson]').forEach((b) => b.addEventListener('click', () => openLessonById(b.dataset.lesson)));
+async function lessonDates() {
+  const today = new Date().toLocaleDateString('en-CA');
+  const names = await repo.getKnownTeacherNames();
+  const slots = await repo.getBellSlots(today);
+  const slotOptions = (items, selected) => items.map((slot) => `<option value="${slot.number}" ${Number(selected) === slot.number ? 'selected' : ''}>${slot.number} урок${slot.startsAt && slot.endsAt ? ' · ' + slot.startsAt.slice(0,5) + '–' + slot.endsAt.slice(0,5) : ''}</option>`).join('');
+  app.innerHTML = `${header(s.journal.subject + ' · ' + s.journal.className)}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><section class="journal-summary"><div class="subject-icon">${s.journal.subject === 'Алгебра' ? '∑' : '△'}</div><div><h1>${esc(s.journal.subject)}</h1><p>${esc(s.journal.className)} клас · ${s.journal.studentsCount} учнів</p></div><span class="year-chip">2026–27</span></section><button class="secondary-button journal-grid-open" data-action="grid">Відкрити таблицю журналу</button><div class="section-heading"><div><h2>Дати уроків</h2><p class="muted">Оберіть урок для перегляду</p></div><span class="count-pill">${s.lessons.length} уроків</span></div>
+  <form id="add-lesson" class="add-lesson-form"><label>Дата<input name="date" type="date" required value="${today}"></label><label>За розкладом<select name="number" required>${slotOptions(slots, 1)}</select></label><label>Вид уроку<select name="kind"><option value="regular">Звичайний (плановий)</option><option value="extra">Додатковий (позаплановий)</option><option value="substitution">Заміна за іншого вчителя</option></select></label><label data-add-teacher-wrap hidden>За якого вчителя (ПІП)<input name="otherTeacherName" maxlength="120" list="add-known-teachers" disabled></label><datalist id="add-known-teachers">${names.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist><label class="add-topic-field">Тема<input name="topic" maxlength="300" placeholder="Тема з плану (за замовчуванням)"></label><label>Примітка<input name="note" maxlength="300"></label><button class="primary-button">Додати урок</button><p class="form-error" id="lesson-error" role="alert" hidden></p></form>
+  <section class="lesson-list">${s.lessons.map((l, i) => {
+    const kindLabel = l.kind === 'extra' ? 'дод.' : l.kind === 'substitution' ? 'зам.' : '';
+    const numberLabel = l.continuousNumber == null ? '—' : '№' + l.continuousNumber;
+    const other = l.kind === 'substitution' ? ' (заміна за ' + esc(l.otherTeacherName || 'невідомого вчителя') + ')' : '';
+    const topicLabel = l.effectiveTopic || l.topic || 'Тема не вказана';
+    return `<div class="lesson-card-wrap" data-lesson-menu-target="${esc(l.id)}"><button class="lesson-card ${s.focusDate === l.date ? 'focused-lesson' : ''} ${l.continuousNumber == null ? 'is-unnumbered' : ''}" data-lesson="${esc(l.id)}" ${s.focusDate === l.date ? 'aria-current="date"' : ''}><span class="date-tile"><strong>${new Date(l.date + 'T12:00:00').getDate()}</strong><small>${new Intl.DateTimeFormat('uk-UA', { month: 'short' }).format(new Date(l.date + 'T12:00:00')).replace('.', '')}</small></span><span class="lesson-main"><strong>${esc(numberLabel)} · ${esc(topicLabel)}${other}</strong><span>${date(l.date)} · урок ${l.number}${kindLabel ? ' · ' + kindLabel : ''}</span>${kindLabel ? '<small class="lesson-kind-badge">' + kindLabel + '</small>' : ''}${i === 0 ? '<small class="latest-tag">Останній запис</small>' : ''}</span><span class="card-chevron">›</span></button><button type="button" class="lesson-card-menu" data-lesson-menu="${esc(l.id)}" aria-label="Меню уроку" aria-haspopup="menu">⋯</button></div>`;
+  }).join('')}</section></main>${nav()}`;
+  app.querySelectorAll('[data-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.lesson)));
   bindLessonContextTargets();
   if (s.focusDate) app.querySelector('[aria-current="date"]')?.scrollIntoView?.({ block: 'center' });
-
-  const addForm = app.querySelector('#add-lesson');
-  addForm.elements.date.value = new Date().toLocaleDateString('en-CA');
-  addForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const fields = new FormData(addForm);
-    const errorBox = app.querySelector('#lesson-error');
-    errorBox.hidden = true;
-    try {
-      await repo.createLesson(s.journal.id, {
-        date: fields.get('date'), number: fields.get('number'), topic: fields.get('topic')
-      });
-      s.lessons = await repo.getLessons(s.journal.id);
-      render();
-    } catch (error) {
-      errorBox.textContent = error.message;
-      errorBox.hidden = false;
-    }
+  const form = app.querySelector('#add-lesson'), kind = form.elements.kind, topic = form.elements.topic, teacher = form.elements.otherTeacherName;
+  const syncFields = () => { const regular = kind.value === 'regular', substitution = kind.value === 'substitution'; topic.required = !regular; topic.placeholder = regular ? 'Тема з плану (за замовчуванням)' : 'Введіть тему уроку'; form.querySelector('[data-add-teacher-wrap]').hidden = !substitution; teacher.disabled = !substitution; teacher.required = substitution; };
+  kind.addEventListener('change', syncFields);
+  form.elements.date.addEventListener('change', async () => { form.elements.number.innerHTML = slotOptions(await repo.getBellSlots(form.elements.date.value), form.elements.number.value); });
+  syncFields();
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault(); const values = Object.fromEntries(new FormData(form)); const error = form.querySelector('#lesson-error'); error.hidden = true;
+    try { await repo.createLesson(s.journal.id, values); await refreshLessonViews(); render(); }
+    catch (err) { error.textContent = err.message; error.hidden = false; }
   });
 }
-
 function monthShift(month, amount) {
   const [year, number] = month.split('-').map(Number);
   const next = new Date(year, number - 1 + amount, 1);
