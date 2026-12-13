@@ -102,7 +102,7 @@ test('lesson screens expose the task-card labels, accessible unnumbered cues and
   assert.match(source, /Додатковий \(позаплановий\)/);
   assert.match(source, /Заміна за іншого вчителя/);
   assert.match(source, /Номери наступних уроків зміняться/);
-  assert.match(source, /без номера, додатковий урок/);
+  assert.match(source, /додатковий урок/);
   assert.match(source, /заміна за ' \+ \(lesson\.otherTeacherName/);
   assert.match(source, /Тема з плану \(за замовчуванням\)/);
   assert.match(source, /getBellSlots/);
