@@ -139,6 +139,9 @@ async function openLessonById(lessonId) {
   s.lesson = s.lessons.find((item) => item.id === lessonId);
   if (!s.lesson) return;
   s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
+  s.lesson = { ...s.lesson, ...s.windowData.lesson };
+  const lessonSlots = await repo.getBellSlots(s.lesson.date);
+  s.lesson.slot = lessonSlots.find((slot) => slot.number === Number(s.lesson.number)) ?? null;
   resetLessonManagementState(s, s.lesson);
   s.focusStudentId = null;
   s.nav = navigateTo(s.nav, 'lesson', { lessonId: s.lesson.id, journalId: s.journal.id });
@@ -346,6 +349,9 @@ async function openStudentLesson(lessonId, studentId) {
   s.gridScrollTop = gridScroll?.scrollTop ?? 0;
   try {
     s.windowData = await repo.getLessonWindow(lessonId, s.journal.id);
+    s.lesson = { ...s.lesson, ...s.windowData.lesson };
+    const lessonSlots = await repo.getBellSlots(s.lesson.date);
+    s.lesson.slot = lessonSlots.find((slot) => slot.number === Number(s.lesson.number)) ?? null;
     resetLessonManagementState(s, s.lesson);
     s.dialogStudentId = studentId;
     s.dialogMode = true;
@@ -392,15 +398,20 @@ function journalGrid() {
   const body = lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
     const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
     const type = workTypeLabel(lesson.workType);
-    const accessibleName = `Відкрити урок ${day}${type ? ', ' + type : ''}`;
-    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="${esc(accessibleName)}">${day}</button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
+    const kindLabel = lesson.kind === 'extra' ? 'дод.' : lesson.kind === 'substitution' ? 'зам.' : '';
+    const numberLabel = lesson.continuousNumber == null ? '—' : '№' + lesson.continuousNumber;
+    const slotLabel = lesson.number ? lesson.number + ' ур.' : '';
+    const accessibleName = lesson.continuousNumber == null
+      ? `Відкрити урок ${day}, без номера, ${lesson.kind === 'extra' ? 'додатковий урок' : 'заміна за ' + (lesson.otherTeacherName || 'іншого вчителя')}${type ? ', ' + type : ''}`
+      : `Відкрити урок ${day}, ${numberLabel}${type ? ', ' + type : ''}`;
+    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="${esc(accessibleName)}"><span>${day}</span><strong>${numberLabel}</strong><small>${slotLabel}${kindLabel ? ' · ' + kindLabel : ''}</small></button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
   }).join('')}</tr></thead><tbody>${g.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${esc(student.fullName)}</th>${lessons.map((lesson) => {
     const cell = g.cells[`${lesson.id}:${student.id}`] ?? { isAbsent: false, mark: null };
     const value = cell.mark ?? '';
     const aria = `${student.fullName}, ${lesson.date}, ${value || 'порожньо'}`;
     return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
   }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label><details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">Оцінка в клітинці — лише та, яку вчитель обрав «у журнал». Жовтим позначено самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div><label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label><details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">Під датою: № — наскрізний номер, дрібним — урок за розкладом. Додаткові уроки й заміни без номера позначені пунктиром. Жовтим — самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
   app.querySelector('[data-show-future]')?.addEventListener('change', (event) => {
     s.showFutureLessons = event.currentTarget.checked;
     render();
