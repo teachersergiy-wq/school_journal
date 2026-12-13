@@ -1,13 +1,7 @@
 -- T-094: Replacements (other_teacher_name), reports, automatic held rule (D6),
--- and D7: extra no longer takes plan topic; kind switch extra ↔ regular.
--- Rebases on T-092 (v_lesson_numbers, get_* signatures).
--- Do not apply until Claude ACCEPTED + owner signal.
--- Part 1a: column A, D7 plan change, RPCs B+C. Parts 1b and 2 follow.
--- REWORK: enforce_lesson_kind_rules does not null other_teacher_name (CHECK handles it);
--- extra_topic_required only on INSERT extra or kind change to extra.
--- REWORK B4: counting includes all regular planned with null plan_item_id
--- (even when stored topic is non-empty after extra→regular); hand topic stays in column,
--- effective_topic comes from plan. manual excludes those rows.
+-- D7 extra plan isolation, D8 typed topic wins for regular planned.
+-- Rebases on T-092. Do not apply until Claude ACCEPTED + owner signal.
+-- Part 1a. Timestamps 20261213… (no collision with live T-092 20261212210000).
 
 do $$
 declare
@@ -74,8 +68,8 @@ create trigger lessons_trim_other_teacher_name
 revoke all on function public.trim_other_teacher_name() from public, anon, authenticated;
 
 -- D7: only regular consumes plan topics.
--- B4: regular planned without plan_item_id always enters counting (topic may still hold
--- the old hand-typed text after extra→regular); effective_topic is the plan topic.
+-- D8: regular planned without plan_item_id always counts (even with typed text);
+--     effective_topic = typed text if non-empty, else plan topic.
 create or replace function private.plan_assignments(
   p_journal_id uuid,
   p_term_id uuid
@@ -134,7 +128,7 @@ as $$
       c.lesson_id,
       f.id as plan_item_id,
       f.position as plan_position,
-      f.topic as effective_topic,
+      coalesce(nullif(btrim(c.stored_topic), ''), f.topic) as effective_topic,
       f.work_type as item_work_type
     from counting c
     left join free_items f on f.rn = c.rn
@@ -152,8 +146,6 @@ as $$
     where l.journal_id = p_journal_id
       and l.plan_item_id is not null
   ),
-  -- Hand-typed topics that are NOT regular planned (extra, substitution, cancelled, …).
-  -- Regular planned with a leftover stored topic belong in counting, not here.
   manual as (
     select
       l.id as lesson_id,
@@ -195,6 +187,7 @@ $$;
 revoke all on function private.plan_assignments(uuid, uuid) from public, anon, authenticated;
 grant execute on function private.plan_assignments(uuid, uuid) to authenticated;
 
+-- D8: fill topic from plan only when stored topic is empty; never overwrite typed text.
 create or replace function public.mark_lesson_held(p_lesson_id uuid)
 returns void
 language plpgsql
@@ -206,13 +199,14 @@ declare
   v_journal uuid;
   v_date date;
   v_term uuid;
-  v_topic text;
+  v_stored text;
+  v_plan_topic text;
   v_item uuid;
   v_work public.work_type;
   v_kind public.lesson_kind;
 begin
   select l.status, l.journal_id, l.lesson_date, l.topic, l.kind, l.work_type
-    into v_status, v_journal, v_date, v_topic, v_kind, v_work
+    into v_status, v_journal, v_date, v_stored, v_kind, v_work
   from public.lessons l
   where l.id = p_lesson_id;
 
@@ -230,14 +224,13 @@ begin
   order by t.starts_on
   limit 1;
 
-  -- Regular planned always takes plan assignment (D7 §I.1), even if stored topic
-  -- still holds a previous hand-typed extra topic.
   if v_term is not null
      and v_status = 'planned'
      and v_kind = 'regular'
   then
-    select pa.plan_item_id, pa.effective_topic, pa.item_work_type
-      into v_item, v_topic, v_work
+    select pa.plan_item_id, pa.item_work_type,
+           (select i.topic from public.lesson_plan_items i where i.id = pa.plan_item_id)
+      into v_item, v_work, v_plan_topic
     from private.plan_assignments(v_journal, v_term) pa
     where pa.lesson_id = p_lesson_id;
   end if;
@@ -245,9 +238,7 @@ begin
   update public.lessons l
   set
     status = 'held',
-    -- Prefer plan topic when we just assigned one (topic that was shown);
-    -- otherwise keep non-empty stored topic.
-    topic = coalesce(v_topic, nullif(btrim(l.topic), ''), l.topic),
+    topic = coalesce(nullif(btrim(l.topic), ''), v_plan_topic, l.topic),
     plan_item_id = coalesce(l.plan_item_id, v_item),
     work_type = coalesce(l.work_type, v_work)
   where l.id = p_lesson_id;
@@ -258,10 +249,8 @@ revoke all on function public.mark_lesson_held(uuid) from public, anon;
 grant execute on function public.mark_lesson_held(uuid) to authenticated;
 
 comment on function public.mark_lesson_held(uuid) is
-  'Set held; fix topic/plan_item/work_type from plan for regular planned (D7).';
+  'Set held; plan topic fills only empty stored topic (D8); fix plan_item/work_type for regular.';
 
--- Kind rules: do NOT silently clear other_teacher_name (that would hide CHECK violations).
--- extra_topic_required only when inserting extra or changing kind to extra.
 create or replace function public.enforce_lesson_kind_rules()
 returns trigger
 language plpgsql
