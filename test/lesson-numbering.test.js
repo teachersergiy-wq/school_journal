@@ -106,4 +106,44 @@ test('lesson screens expose the task-card labels, accessible unnumbered cues and
   assert.match(source, /заміна за ' \+ \(lesson\.otherTeacherName/);
   assert.match(source, /Тема з плану \(за замовчуванням\)/);
   assert.match(source, /getBellSlots/);
+  assert.match(source, /data-edit-kind/);
+  assert.match(source, /<option value="substitution" disabled/);
+  assert.match(source, /otherTeacherName" maxlength="120" list="known-teachers"/);
+  assert.match(source, /name="note" maxlength="300"/);
+  assert.match(source, /teacher\.required = substitution/);
+  assert.match(source, /topic\.required = !regular/);
+  assert.match(source, /Цей вид уроку змінити не можна\./);
+  assert.match(source, /Для додаткового уроку введіть тему\./);
+  assert.match(source, /lesson-kind-badge/);
+  assert.match(source, /grid-kind-badge/);
+  assert.match(source, /windowTitle/);
+  assert.match(source, /effectiveTopic/);
+  assert.match(source, /Немає уроків/);
+});
+
+test('mock create/update preserve the full lesson contract and reject substitution kind switches', async () => {
+  const repository = new MockJournalRepository();
+  const journalId = 'geometry-8a';
+  const substitution = await repository.createLesson(journalId, {
+    date: '2026-12-28', number: 1, topic: 'Підміна', kind: 'substitution',
+    otherTeacherName: 'Олена Будчик', note: 'Погоджено'
+  });
+  assert.equal(substitution.kind, 'substitution');
+  assert.equal(substitution.otherTeacherName, 'Олена Будчик');
+  assert.equal(substitution.note, 'Погоджено');
+  await assert.rejects(repository.updateLesson(substitution.id, {
+    date: substitution.date, number: substitution.number, topic: substitution.topic, kind: 'regular'
+  }), /kind_not_switchable/);
+  await repository.updateLesson(substitution.id, {
+    date: substitution.date, number: substitution.number, topic: substitution.topic,
+    kind: 'substitution', otherTeacherName: 'Марія Коваль', note: 'Оновлено'
+  });
+  const updated = await repository.getLessonWindow(substitution.id, journalId);
+  assert.equal(updated.lesson.otherTeacherName, 'Марія Коваль');
+  assert.equal(updated.lesson.note, 'Оновлено');
+  await repository.deleteLesson(substitution.id);
+
+  await assert.rejects(repository.createLesson(journalId, {
+    date: '2026-12-29', number: 1, topic: '', kind: 'extra'
+  }), /extra_topic_required/);
 });
