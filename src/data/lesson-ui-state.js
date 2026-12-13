@@ -80,3 +80,7 @@ export function resetLessonManagementState(state, lesson) {
   state.lessonStatusNote = lesson?.note ?? '';
   state.lessonManagementError = '';
 }
+
+export function shouldRestoreLessonFocus(activeElement, body) {
+  return !activeElement || activeElement === body;
+}
