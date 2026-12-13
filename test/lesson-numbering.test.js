@@ -70,3 +70,26 @@ test('CSV headers use continuous numbers or extra/substitution labels and studen
   assert.ok(csv.startsWith('\uFEFFУчень;2026-12-01 · №22;2026-12-02 · дод.;2026-12-03 · зам.'));
   assert.ok(csv.indexOf('Учень А') < csv.indexOf('Учень Б'));
 });
+
+test('mock regular planned topic uses the plan only as an empty-field default and keeps typed text on hold', async () => {
+  const repository = new MockJournalRepository();
+  const journalId = 'geometry-8a';
+  const planned = await repository.createLesson(journalId, {
+    date: '2026-12-26', number: 1, topic: '', kind: 'regular'
+  });
+  let lesson = (await repository.getLessons(journalId)).find((item) => item.id === planned.id);
+  assert.equal(lesson.topic, '');
+  assert.equal(lesson.effectiveTopic, 'Паралельні прямі');
+  await repository.markLessonHeld(planned.id);
+  let windowData = await repository.getLessonWindow(planned.id, journalId);
+  assert.equal(windowData.lesson.topic, 'Паралельні прямі');
+  await repository.deleteLesson(planned.id);
+
+  const typed = await repository.createLesson(journalId, {
+    date: '2026-12-27', number: 1, topic: 'Моя тема', kind: 'regular'
+  });
+  await repository.markLessonHeld(typed.id);
+  windowData = await repository.getLessonWindow(typed.id, journalId);
+  assert.equal(windowData.lesson.topic, 'Моя тема');
+  await repository.deleteLesson(typed.id);
+});
