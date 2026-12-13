@@ -262,7 +262,7 @@ export class SupabaseJournalRepository {
         journal_id: journalId,
         lesson_date: date,
         lesson_number: Number(number),
-        topic: String(topic).trim(),
+        topic: String(topic ?? '').trim(),
         kind,
         other_teacher_name: kind === 'substitution' ? String(otherTeacherName).trim() : null,
         note: String(note ?? '').trim() || null
@@ -277,7 +277,7 @@ export class SupabaseJournalRepository {
       };
     } catch (error) {
       if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
-      if (error?.message?.startsWith('Вкажіть')) throw error;
+      if (error?.message?.startsWith('Вкажіть') || String(error?.message ?? '').includes('extra_topic_required')) throw error;
       if (error?.message?.startsWith('Не вдалося')) throw error;
       throw new Error('Не вдалося додати урок. Перевірте дані та права доступу.');
     }
