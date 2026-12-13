@@ -13,9 +13,11 @@ function fallbackPeriods(day) {
   const yearStart = academicYearStart(day);
   const year = Number(yearStart.slice(0, 4));
   const nextYear = String(year + 1);
-  const semester = day >= yearStart && day <= yearStart.slice(0, 4) + '-12-31'
-    ? { from: yearStart, to: yearStart.slice(0, 4) + '-12-31' }
-    : { from: yearStart.slice(0, 4) + '-01-01', to: nextYear + '-08-31' };
+  const firstSemesterEnd = yearStart.slice(0, 4) + '-01-31';
+  const secondSemesterStart = nextYear + '-02-01';
+  const semester = day <= firstSemesterEnd
+    ? { from: yearStart, to: firstSemesterEnd }
+    : { from: secondSemesterStart, to: nextYear + '-08-31' };
   return { semester, schoolYear: { from: yearStart, to: nextYear + '-08-31' } };
 }
 
