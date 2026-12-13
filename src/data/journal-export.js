@@ -10,7 +10,7 @@ export function buildJournalCsv(grid) {
   const students = [...(grid?.students ?? [])].sort((a, b) =>
     Number(a.number ?? 0) - Number(b.number ?? 0) || String(a.id).localeCompare(String(b.id))
   );
-  const header = ['Учень', ...lessons.map((lesson) => lesson.date + ' · ' + (lesson.continuousNumber == null ? (lesson.kind === 'extra' ? 'дод.' : 'зам.') : '№' + lesson.continuousNumber))];
+  const header = ['Учень', ...lessons.map((lesson) => lesson.date + ' · ' + (lesson.continuousNumber != null ? '№' + lesson.continuousNumber : lesson.kind === 'extra' ? 'дод.' : lesson.kind === 'substitution' ? 'зам.' : '№' + lesson.number))];
   const rows = students.map((student) => [
     student.fullName,
     ...lessons.map((lesson) => {
