@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MockJournalRepository } from '../src/data.js';
+import { buildJournalGrid, filterVisibleLessons } from '../src/data/journal-grid-model.js';
+import { buildJournalCsv } from '../src/data/journal-export.js';
+
+test('mock continuous numbers follow date and slot across the whole journal; extra and substitution do not count', async () => {
+  const repository = new MockJournalRepository();
+  const journalId = 'geometry-8a';
+  const extra = await repository.createLesson(journalId, { date: '2026-09-01', number: 1, topic: 'Додаткова тема', kind: 'extra' });
+  const regular = await repository.createLesson(journalId, { date: '2026-09-01', number: 2, topic: '', kind: 'regular' });
+  const substitution = await repository.createLesson(journalId, { date: '2026-09-01', number: 3, topic: 'Заміна', kind: 'substitution', otherTeacherName: 'Олена Будчик' });
+  let lessons = await repository.getLessons(journalId);
+  assert.equal(lessons.find((lesson) => lesson.id === regular.id).continuousNumber, 1);
+  assert.equal(lessons.find((lesson) => lesson.id === extra.id).continuousNumber, null);
+  assert.equal(lessons.find((lesson) => lesson.id === substitution.id).continuousNumber, null);
+  assert.equal(lessons.find((lesson) => lesson.id === substitution.id).otherTeacherName, 'Олена Будчик');
+  await repository.updateLesson(regular.id, { date: '2026-11-20', number: 2, topic: 'Перенесений урок', kind: 'regular' });
+  lessons = await repository.getLessons(journalId);
+  assert.equal(lessons.find((lesson) => lesson.id === regular.id).continuousNumber, 3);
+  await repository.updateLesson(extra.id, { date: '2026-09-01', number: 1, topic: 'Додаткова тема', kind: 'regular' });
+  lessons = await repository.getLessons(journalId);
+  assert.equal(lessons.find((lesson) => lesson.id === extra.id).continuousNumber, 1);
+  await repository.updateLesson(extra.id, { date: '2026-09-01', number: 1, topic: 'Додаткова тема', kind: 'extra' });
+  lessons = await repository.getLessons(journalId);
+  assert.equal(lessons.find((lesson) => lesson.id === extra.id).continuousNumber, null);
+  await repository.deleteLesson(extra.id);
+  await repository.deleteLesson(regular.id);
+  await repository.deleteLesson(substitution.id);
+});
+
+test('mock lesson list hides cancelled and replaced lessons', async () => {
+  const repository = new MockJournalRepository();
+  const journalId = 'geometry-8a';
+  const cancelled = await repository.createLesson(journalId, { date: '2026-12-21', number: 1, topic: 'Скасований урок' });
+  const replaced = await repository.createLesson(journalId, { date: '2026-12-22', number: 1, topic: 'Замінений урок' });
+  await repository.setLessonStatus(cancelled.id, 'cancelled');
+  await repository.setLessonStatus(replaced.id, 'replaced');
+  const ids = (await repository.getLessons(journalId)).map((lesson) => lesson.id);
+  assert.equal(ids.includes(cancelled.id), false);
+  assert.equal(ids.includes(replaced.id), false);
+});
+
+test('grid keeps unnumbered kind metadata and excludes cancelled/replaced lessons', () => {
+  const grid = buildJournalGrid([], [
+    { id: 'n1', date: '2026-12-01', number: 1, continuousNumber: 21, kind: 'regular', status: 'held' },
+    { id: 'extra', date: '2026-12-02', number: 2, continuousNumber: null, kind: 'extra', status: 'planned' },
+    { id: 'sub', date: '2026-12-03', number: 3, continuousNumber: null, kind: 'substitution', otherTeacherName: 'Олена Будчик', status: 'held' },
+    { id: 'cancelled', date: '2026-12-04', number: 4, continuousNumber: null, kind: 'regular', status: 'cancelled' },
+    { id: 'replaced', date: '2026-12-05', number: 5, continuousNumber: null, kind: 'regular', status: 'replaced' }
+  ]);
+  assert.deepEqual(grid.lessons.map((lesson) => lesson.id), ['n1', 'extra', 'sub']);
+  assert.equal(grid.lessons[0].continuousNumber, 21);
+  assert.equal(grid.lessons[1].kind, 'extra');
+  assert.equal(grid.lessons[1].continuousNumber, null);
+  assert.equal(grid.lessons[2].otherTeacherName, 'Олена Будчик');
+  assert.deepEqual(filterVisibleLessons(grid, { today: '2026-12-05', showFuture: true }).lessons.map((lesson) => lesson.id), ['n1', 'extra', 'sub']);
+});
+
+test('CSV headers use continuous numbers or extra/substitution labels and student grid order', () => {
+  const csv = buildJournalCsv({
+    lessons: [
+      { id: 'l1', date: '2026-12-01', number: 3, continuousNumber: 22, kind: 'regular' },
+      { id: 'l2', date: '2026-12-02', number: 1, continuousNumber: null, kind: 'extra' },
+      { id: 'l3', date: '2026-12-03', number: 2, continuousNumber: null, kind: 'substitution' }
+    ],
+    students: [{ id: 's2', number: 2, fullName: 'Учень Б' }, { id: 's1', number: 1, fullName: 'Учень А' }],
+    cells: {}
+  });
+  assert.ok(csv.startsWith('\uFEFFУчень;2026-12-01 · №22;2026-12-02 · дод.;2026-12-03 · зам.'));
+  assert.ok(csv.indexOf('Учень А') < csv.indexOf('Учень Б'));
+});
