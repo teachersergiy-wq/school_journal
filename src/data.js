@@ -64,10 +64,13 @@ export class MockJournalRepository {
   async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
     const items = lessons[journalId];
     if (!items) throw new Error('Журнал не знайдено.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || (kind !== 'regular' && !String(topic ?? '').trim())) {
-      throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+      throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
     }
+    if (kind === 'extra' && !String(topic ?? '').trim()) { const error = new Error('extra_topic_required'); error.code = 'extra_topic_required'; throw error; }
+    if (kind === 'substitution' && !String(topic ?? '').trim()) throw new Error('Вкажіть тему уроку.');
     if (kind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
+    if (!['regular', 'extra', 'substitution'].includes(kind)) throw new Error('Оберіть вид уроку.');
     if (items.some((lesson) => lesson.date === date && lesson.number === Number(number))) {
       throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
     }
@@ -82,18 +85,21 @@ export class MockJournalRepository {
     if (!entry) throw new Error('Урок не знайдено.');
     const [, items] = entry;
     const lesson = items.find((item) => item.id === lessonId);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10 || (kind !== 'regular' && !String(topic ?? '').trim())) {
-      throw new Error('Вкажіть дату, номер уроку від 1 до 10 і тему.');
+    const nextKind = kind ?? lesson.kind;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+      throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
     }
+    if (nextKind === 'extra' && !String(topic ?? '').trim()) { const error = new Error('extra_topic_required'); error.code = 'extra_topic_required'; throw error; }
+    if (nextKind === 'substitution' && !String(topic ?? '').trim()) throw new Error('Вкажіть тему уроку.');
+    if (nextKind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
     if (kind !== undefined && (lesson.kind === 'substitution' || kind === 'substitution') && lesson.kind !== kind) {
       const error = new Error('kind_not_switchable'); error.code = 'kind_not_switchable'; throw error;
     }
     if (items.some((item) => item.id !== lessonId && item.date === date && item.number === Number(number))) {
       throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
     }
-    Object.assign(lesson, { date, number: Number(number), topic: String(topic ?? '').trim(), note: String(note ?? '').trim() });
-    if (kind !== undefined) lesson.kind = kind;
-    lesson.otherTeacherName = lesson.kind === 'substitution' ? String(otherTeacherName).trim() : '';
+    Object.assign(lesson, { date, number: Number(number), topic: String(topic ?? '').trim(), note: String(note ?? '').trim(), kind: nextKind });
+    lesson.otherTeacherName = nextKind === 'substitution' ? String(otherTeacherName).trim() : '';
     return { ...lesson };
   }
   async deleteLesson(lessonId) {
