@@ -6,6 +6,7 @@ let mockAssessmentId = 1;
 const behaviorMarks=[{id:'disrupts',label:'Заважає'},{id:'talks',label:'Розмовляє'},{id:'uses_phone',label:'Користується телефоном'},{id:'rude',label:'Грубість'},{id:'active',label:'Активна участь'},{id:'helps',label:'Допомагає іншим'}];
 const students=Array.from({length:20},(_,i)=>({id:`student-${String(i+1).padStart(2,'0')}`,fullName:`Учень ${String(i+1).padStart(2,'0')}`}));
 const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',studentsCount:20}];
+let mockLessonId = 0;
 const mockPlanTopics = {
   'algebra-8a': ['Квадратні рівняння', 'Формули скороченого множення', 'Раціональні вирази', 'Функції'],
   'geometry-8a': ['Паралельні прямі', 'Чотирикутники', 'Подібність трикутників', 'Площі фігур']
@@ -74,7 +75,7 @@ export class MockJournalRepository {
     if (items.some((lesson) => lesson.date === date && lesson.number === Number(number))) {
       throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
     }
-    const lesson = { id: `demo-${Date.now()}`, date, number: Number(number), topic: String(topic ?? '').trim(),
+    const lesson = { id: `demo-${Date.now()}-${++mockLessonId}`, date, number: Number(number), topic: String(topic ?? '').trim(),
       status: 'planned', kind, workType: null, note: String(note ?? '').trim(),
       otherTeacherName: kind === 'substitution' ? String(otherTeacherName).trim() : '' };
     items.push(lesson);
