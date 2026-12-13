@@ -148,7 +148,9 @@ test('lesson confirmation rerender returns focus to an available status action',
 
 test('lesson save captures focus before disabling controls and restores the same element afterward', async () => {
   const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
-  const mutation = source.match(/async function saveLessonMutation\\(save\\) \\{([\\s\\S]*?)\\n\\}/)?.[1];
+  const start = source.indexOf('async function saveLessonMutation(save) {');
+  const end = source.indexOf('\n}\n\nasync function saveLessonStatus', start);
+  const mutation = start < 0 || end < 0 ? '' : source.slice(start, end);
   assert.ok(mutation, 'saveLessonMutation must remain available for this regression check');
   assert.ok(
     mutation.indexOf('captureLessonFocus(document.activeElement)') < mutation.indexOf('saveOnceWithRefresh('),
