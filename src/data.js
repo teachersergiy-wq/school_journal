@@ -28,6 +28,10 @@ export class MockJournalRepository {
   async getBellSlots() {
     return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
   }
+  async getBellSlotsForDates(days = []) {
+    const slots = await this.getBellSlots();
+    return new Map([...new Set(days)].map((day) => [day, slots]));
+  }
   getNumberedLessons(journalId) {
     const items = lessons[journalId] ?? [];
     const ordered = [...items].sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
