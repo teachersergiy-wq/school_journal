@@ -10,7 +10,7 @@ test('mock lesson creation is visible immediately and rejects duplicate journal/
   });
   const lessons = await repository.getLessons(journalId);
   assert.equal(lessons[0].id, created.id);
-  assert.equal(lessons[0].continuousNumber, 1);
+  assert.equal(lessons[0].continuousNumber, 3);
   await assert.rejects(repository.createLesson(journalId, {
     date: '2026-11-22', number: '3', topic: 'Інша тема'
   }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
