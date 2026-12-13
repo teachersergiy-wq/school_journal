@@ -164,32 +164,88 @@ export class SupabaseJournalRepository {
     });
   }
 
-  async getLessons(journalId) {
-    const rows = await this.client.get('lessons', {
-      select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note',
-      journal_id: 'eq.' + journalId,
-      order: 'lesson_date.desc,lesson_number.desc'
-    });
-    return (rows ?? []).map((row) => ({
-      id: row.id,
-      date: row.lesson_date,
-      number: Number(row.lesson_number),
-      topic: row.topic ?? '',
-      status: row.status ?? 'planned',
-      kind: row.kind ?? 'regular',
-      workType: row.work_type ?? null,
-      note: row.note ?? ''
-    }));
+  async syncHeldLessons(journalId) {
+    try {
+      await this.client.rpc('sync_held_lessons', { p_journal_id: journalId ?? null });
+    } catch {
+      // A failed best-effort sync must never block opening the journal.
+    }
   }
 
-  async createLesson(journalId, { date, number, topic }) {
+  async getKnownTeacherNames() {
+    const rows = await this.client.get('lessons', {
+      select: 'other_teacher_name',
+      other_teacher_name: 'not.is.null',
+      order: 'other_teacher_name.asc'
+    });
+    return [...new Set((rows ?? []).map((row) => String(row.other_teacher_name ?? '').trim()).filter(Boolean))];
+  }
+
+  async getBellSlots(day) {
+    try {
+      const terms = await this.client.get('terms', {
+        select: 'id',
+        starts_on: 'lte.' + day,
+        ends_on: 'gte.' + day,
+        order: 'starts_on.asc',
+        limit: 1
+      });
+      const termId = terms?.[0]?.id;
+      if (!termId) return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+      const rows = await this.client.get('bell_slots', {
+        select: 'slot_number,starts_at,ends_at',
+        term_id: 'eq.' + termId,
+        order: 'slot_number.asc'
+      });
+      if (!rows?.length) return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+      return rows.map((row) => ({ number: Number(row.slot_number), startsAt: row.starts_at, endsAt: row.ends_at }));
+    } catch {
+      return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
+    }
+  }
+
+  async getLessons(journalId) {
+    await this.syncHeldLessons(journalId);
+    const [rows, sequence] = await Promise.all([
+      this.client.get('lessons', {
+        select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name',
+        journal_id: 'eq.' + journalId,
+        order: 'lesson_date.desc,lesson_number.desc'
+      }),
+      this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null })
+    ]);
+    const numbers = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
+    return (rows ?? []).map((row) => {
+      const seq = numbers.get(row.id);
+      return {
+        id: row.id,
+        date: row.lesson_date,
+        number: Number(row.lesson_number),
+        continuousNumber: seq?.continuous_number == null ? null : Number(seq.continuous_number),
+        topic: row.topic ?? '',
+        effectiveTopic: seq?.effective_topic ?? row.topic ?? '',
+        status: row.status ?? 'planned',
+        kind: row.kind ?? 'regular',
+        workType: row.work_type ?? null,
+        note: row.note ?? '',
+        otherTeacherName: row.other_teacher_name ?? ''
+      };
+    });
+  }
+
+  async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
     try {
       validateLesson({ date, number, topic });
+      if (kind === 'substitution' && !String(otherTeacherName).trim()) throw new Error('Укажіть ПІП учителя, якого замінюєте.');
+      if (kind !== 'regular' && kind !== 'extra' && kind !== 'substitution') throw new Error('Оберіть вид уроку.');
       const rows = await this.client.insert('lessons', {
         journal_id: journalId,
         lesson_date: date,
         lesson_number: Number(number),
-        topic: String(topic).trim()
+        topic: String(topic).trim(),
+        kind,
+        other_teacher_name: kind === 'substitution' ? String(otherTeacherName).trim() : null,
+        note: String(note ?? '').trim() || null
       });
       const row = Array.isArray(rows) ? rows[0] : rows;
       if (!row) throw new Error('Не вдалося додати урок. Спробуйте ще раз.');
@@ -200,24 +256,27 @@ export class SupabaseJournalRepository {
         topic: row.topic ?? ''
       };
     } catch (error) {
-      if (error?.code === '23505') throw new Error('Урок із таким номером на цю дату вже існує.');
+      if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
       if (error?.message?.startsWith('Вкажіть')) throw error;
       if (error?.message?.startsWith('Не вдалося')) throw error;
       throw new Error('Не вдалося додати урок. Перевірте дані та права доступу.');
     }
   }
 
-  async updateLesson(lessonId, { date, number, topic }) {
+  async updateLesson(lessonId, { date, number, topic, kind, otherTeacherName = '', note = '' }) {
     try {
       validateLesson({ date, number, topic });
-      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, {
-        lesson_date: date, lesson_number: Number(number), topic: String(topic).trim()
-      });
+      const changes = { lesson_date: date, lesson_number: Number(number), topic: String(topic).trim(), note: String(note ?? '').trim() || null };
+      if (kind !== undefined) {
+        changes.kind = kind;
+        changes.other_teacher_name = kind === 'substitution' ? String(otherTeacherName).trim() || null : null;
+      }
+      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, changes);
       const row = Array.isArray(rows) ? rows[0] : rows;
       if (!row) throw new Error('Урок не знайдено.');
       return { id: row.id ?? lessonId, date: row.lesson_date ?? date, number: Number(row.lesson_number ?? number), topic: row.topic ?? String(topic).trim() };
     } catch (error) {
-      if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату з таким номером.');
+      if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
       if (error?.message?.startsWith('Вкажіть') || error?.message?.startsWith('Урок не знайдено')) throw error;
       throw new Error('Не вдалося змінити урок. Перевірте дані та права доступу.');
     }
@@ -279,7 +338,7 @@ export class SupabaseJournalRepository {
     const rows = [];
     for (let offset = 0; ; offset += 1000) {
       const page = await this.client.get('v_lesson_window', {
-        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,student_id,full_name,is_active,is_absent,assessments,journal_value',
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,lesson_kind,lesson_continuous_number,lesson_other_teacher_name,student_id,full_name,is_active,is_absent,assessments,journal_value',
         journal_id: 'eq.' + journalId,
         lesson_date: 'gte.' + from,
         and: '(lesson_date.lte.' + to + ')',
@@ -297,7 +356,7 @@ export class SupabaseJournalRepository {
   async getLessonWindow(lessonId) {
     const [rows, marks] = await Promise.all([
       this.client.get('v_lesson_window', {
-        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
+        select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,lesson_kind,lesson_continuous_number,lesson_other_teacher_name,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
         lesson_id: 'eq.' + lessonId,
         order: 'full_name.asc'
       }),
