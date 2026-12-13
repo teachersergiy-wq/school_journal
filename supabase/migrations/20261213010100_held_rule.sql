@@ -1,5 +1,6 @@
 -- T-094 part 2: automatic held rule (D6)
 -- Continues 20261213010000. D8: typed topic not overwritten on hold.
+-- r4: no-bell end of day is 23:59:59 (not .999).
 
 create or replace function private.school_now()
 returns timestamptz
@@ -81,7 +82,7 @@ begin
   from private.bell_times_for_date(p_lesson_date, p_slot) bt;
 
   if v_ends is null then
-    v_end_local := (p_lesson_date + time '23:59:59.999');
+    v_end_local := (p_lesson_date + time '23:59:59');
   else
     v_end_local := (p_lesson_date + v_ends);
   end if;
