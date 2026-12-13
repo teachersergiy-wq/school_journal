@@ -32,7 +32,7 @@ test('replacement CSV includes BOM, semicolon quoting, and the required filename
     classGrade: 8, classLetter: 'А', subjectName: 'Алгебра',
     topic: 'Тема; "важлива"', otherTeacherName: 'Учитель Тестовий'
   }]);
-  assert.ok(csv.startsWith('\\uFEFFДата;Час;Клас;Предмет;Тема;ПІП'));
+  assert.ok(csv.startsWith('\uFEFFДата;Час;Клас;Предмет;Тема;ПІП'));
   assert.match(csv, /3 урок · 10:30–11:15/);
   assert.match(csv, /"Тема; ""важлива"""/);
   assert.equal(replacementsCsvFilename('replaced', '2027-03-01', '2027-03-31'),
