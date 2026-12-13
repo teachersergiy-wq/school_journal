@@ -230,7 +230,7 @@ export class SupabaseJournalRepository {
   }
 
   async addSubstitutionLesson({ classId, subjectId, date, number, topic, otherTeacherName, note = '' }) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
       throw new Error('Вкажіть дату й урок за розкладом від 1 до 10.');
     }
     if (!String(topic ?? '').trim()) throw new Error('Введіть тему заміни.');
