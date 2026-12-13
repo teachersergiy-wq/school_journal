@@ -56,3 +56,5 @@
 .add-lesson-form label{min-width:0}
 .add-lesson-form input{min-width:0;width:100%;box-sizing:border-box}
 .lesson-modal .muted{font-size:12px}
+
+.add-lesson-form label[data-add-teacher-wrap],.add-lesson-form label:nth-of-type(6){grid-column:1/-1}
