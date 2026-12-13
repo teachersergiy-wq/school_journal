@@ -211,6 +211,8 @@ test('held sync is best-effort and bell slots fall back when a date has no sched
   assert.deepEqual(calls[0], { name: 'sync_held_lessons', params: { p_journal_id: 'journal-1' } });
   assert.ok(calls.some((call) => call.name === 'get_journal_sequence'));
 
+  const directSlots = await repository.getBellSlots('2026-12-01');
+  assert.deepEqual(directSlots, [{ number: 3, startsAt: '10:30:00', endsAt: '11:15:00' }]);
   const slots = await repository.getBellSlotsForDates(['2026-12-01', '2027-03-01']);
   assert.deepEqual(slots.get('2026-12-01'), [{ number: 3, startsAt: '10:30:00', endsAt: '11:15:00' }]);
   assert.equal(slots.get('2027-03-01').length, 10);
