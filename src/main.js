@@ -315,8 +315,10 @@ async function lessonDates() {
   syncFields();
   form.addEventListener('submit', async (event) => {
     event.preventDefault(); const values = Object.fromEntries(new FormData(form)); const error = form.querySelector('#lesson-error'); error.hidden = true;
-    try { await repo.createLesson(s.journal.id, values); await refreshLessonViews(); render(); }
-    catch (err) { error.textContent = err.message; error.hidden = false; }
+    try { await repo.createLesson(s.journal.id, values); }
+    catch (err) { error.textContent = err.message; error.hidden = false; return; }
+    try { await refreshLessonViews(); render(); }
+    catch { render(); alert('Урок додано, але не вдалося оновити екран журналу.'); }
   });
 }
 function monthShift(month, amount) {
