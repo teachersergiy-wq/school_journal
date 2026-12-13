@@ -17,6 +17,7 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
       }];
       if (path === 'students') return [{ class_id: 'class-1' }, { class_id: 'class-1' }];
       if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння', status: 'held', kind: 'regular', work_type: 'control', note: 'Підсумкова робота', other_teacher_name: null }];
+      if (path === 'v_lesson_numbers') return [{ lesson_id: 'lesson-1', continuous_number: 4 }];
       if (path === 'behavior_marks') return [{ code: 'active', label: 'Активна участь' }];
       if (path === 'v_lesson_window') return [{
         lesson_id: 'lesson-1', journal_id: 'journal-1', lesson_date: '2026-11-17',
@@ -57,6 +58,7 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   });
   assert.deepEqual(windowData.behaviorMarks, [{ id: 'active', label: 'Активна участь' }]);
   assert.equal(calls.find((call) => call.path === 'lessons').query.order, 'lesson_date.desc,lesson_number.desc');
+  assert.equal(calls.find((call) => call.path === 'v_lesson_numbers').query.journal_id, 'eq.journal-1');
   assert.equal(calls.find((call) => call.path === 'v_lesson_window').query.lesson_id, 'eq.lesson-1');
 });
 
@@ -73,7 +75,7 @@ test('creates a lesson through the protected lessons endpoint and explains dupli
   });
   assert.deepEqual(await repository.createLesson('journal-1', {
     date: '2026-11-22', number: '3', topic: '  Нова тема  '
-  }), { id: 'lesson-2', date: '2026-11-22', number: 3, topic: 'Нова тема' });
+  }), { id: 'lesson-2', date: '2026-11-22', number: 3, topic: 'Нова тема', kind: 'regular', otherTeacherName: '', note: '' });
   assert.deepEqual(requests[0], {
     path: 'lessons',
     body: { journal_id: 'journal-1', lesson_date: '2026-11-22', lesson_number: 3, topic: 'Нова тема', kind: 'regular', other_teacher_name: null, note: null }
@@ -156,7 +158,7 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
   });
   assert.deepEqual(await repository.updateLesson('lesson-1', {
     date: '2026-11-18', number: 3, topic: 'Нова тема'
-  }), { id: 'lesson-1', date: '2026-11-18', number: 3, topic: 'Нова тема' });
+  }), { id: 'lesson-1', date: '2026-11-18', number: 3, topic: 'Нова тема', kind: 'regular', otherTeacherName: '', note: '' });
   await assert.rejects(repository.updateLesson('lesson-1', {
     date: '2026-11-17', number: 2, topic: 'Дубль'
   }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
@@ -199,7 +201,7 @@ test('held sync is best-effort and bell slots fall back when a date has no sched
     },
     async get(path, query) {
       calls.push({ path, query });
-      if (path === 'lessons') return [];
+      if (path === 'lessons' || path === 'v_lesson_numbers') return [];
       if (path === 'terms') return [{ id: 'term-1', starts_on: '2026-09-01', ends_on: '2027-01-15' }];
       if (path === 'bell_slots') return [{ term_id: 'term-1', slot_number: 3, starts_at: '10:30:00', ends_at: '11:15:00' }];
       throw new Error('Unexpected query');
