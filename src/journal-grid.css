@@ -30,3 +30,5 @@
 .journal-grid-table td.is-unnumbered{background-color:#fbfcfd}
 .journal-grid-table td.is-highlighted.is-unnumbered{background-color:#fff3bd}
 @media(max-width:380px){.journal-grid-date .grid-date-actions>[data-grid-lesson]{padding-right:38px}.journal-grid-date [data-grid-lesson] small{font-size:8px}}
+
+.grid-kind-badge{display:inline-flex;align-items:center;margin-top:1px;padding:1px 5px;border:1px dashed #8296a2;border-radius:8px;color:#526b7b;font-size:8px;font-style:normal;font-weight:800;line-height:1.2}
