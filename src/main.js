@@ -5,7 +5,7 @@ import { getLessonImpact } from './data/lesson-impact.js';
 import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
-import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus } from './data/lesson-ui-state.js';
+import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 
 const app = document.querySelector('#app');
@@ -176,7 +176,7 @@ async function saveLessonMutation(save) {
       : '';
   }
   renderLessonWindowPreservingDrafts();
-  restoreLessonFocus(app, focus);
+  if (shouldRestoreLessonFocus(document.activeElement, document.body)) restoreLessonFocus(app, focus);
 }
 
 async function saveLessonStatus(status, confirmed = false) {
