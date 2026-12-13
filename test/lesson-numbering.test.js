@@ -87,10 +87,22 @@ test('mock regular planned topic uses the plan only as an empty-field default an
   });
   let lesson = (await repository.getLessons(journalId)).find((item) => item.id === planned.id);
   assert.equal(lesson.topic, '');
-  assert.equal(lesson.effectiveTopic, 'Паралельні прямі');
+  assert.equal(lesson.effectiveTopic, 'Подібність трикутників');
   await repository.markLessonHeld(planned.id);
   let windowData = await repository.getLessonWindow(planned.id, journalId);
-  assert.equal(windowData.lesson.topic, 'Паралельні прямі');
+  assert.equal(windowData.lesson.topic, 'Подібність трикутників');
+  await repository.updateLesson(planned.id, {
+    date: '2026-12-26', number: 1, topic: 'Подібність трикутників', kind: 'extra'
+  });
+  windowData = await repository.getLessonWindow(planned.id, journalId);
+  assert.equal(windowData.lesson.topic, 'Подібність трикутників');
+  assert.equal(windowData.lesson.continuousNumber, null);
+  await repository.updateLesson(planned.id, {
+    date: '2026-12-26', number: 1, topic: 'Подібність трикутників', kind: 'regular'
+  });
+  windowData = await repository.getLessonWindow(planned.id, journalId);
+  assert.equal(windowData.lesson.topic, 'Подібність трикутників');
+  assert.ok(windowData.lesson.continuousNumber > 0);
   await repository.deleteLesson(planned.id);
 
   const typed = await repository.createLesson(journalId, {
