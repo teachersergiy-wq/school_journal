@@ -70,6 +70,13 @@ test('CSV headers use continuous numbers or extra/substitution labels and studen
   });
   assert.ok(csv.startsWith('\uFEFFУчень;2026-12-01 · №22;2026-12-02 · дод.;2026-12-03 · зам.'));
   assert.ok(csv.indexOf('Учень А') < csv.indexOf('Учень Б'));
+  const filtered = buildJournalCsv({ lessons: [
+    { id: 'keep', date: '2026-12-01', number: 1, continuousNumber: 1, kind: 'regular', status: 'held' },
+    { id: 'cancelled', date: '2026-12-02', number: 2, kind: 'regular', status: 'cancelled' },
+    { id: 'replaced', date: '2026-12-03', number: 3, kind: 'regular', status: 'replaced' }
+  ], students: [], cells: {} });
+  assert.match(filtered, /2026-12-01 · №1/);
+  assert.doesNotMatch(filtered, /2026-12-02|2026-12-03/);
 });
 
 test('mock regular planned topic uses the plan only as an empty-field default and keeps typed text on hold', async () => {
@@ -106,6 +113,15 @@ test('lesson screens expose the task-card labels, accessible unnumbered cues and
   assert.match(source, /заміна за ' \+ \(lesson\.otherTeacherName/);
   assert.match(source, /Тема з плану \(за замовчуванням\)/);
   assert.match(source, /getBellSlots/);
+  assert.match(source, /numberLabel = l\.continuousNumber/);
+  assert.match(source, /lesson\.continuousNumber == null/);
+  assert.match(source, /lesson-kind-badge/);
+  assert.match(source, /grid-kind-badge/);
+  assert.match(source, /windowTitle = lessonKind/);
+  assert.match(source, /slotText/);
+  const repositorySource = await readFile(new URL('../src/data/supabase-repository.js', import.meta.url), 'utf8');
+  assert.match(repositorySource, /v_lesson_numbers/);
+  assert.match(repositorySource, /get_journal_sequence/);
   assert.match(source, /data-edit-kind/);
   assert.match(source, /<option value="substitution" disabled/);
   assert.match(source, /otherTeacherName" maxlength="120" list="known-teachers"/);
