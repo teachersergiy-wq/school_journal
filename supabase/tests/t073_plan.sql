@@ -1,6 +1,7 @@
 -- T-073 plan shift tests. Synthetic only. Wrap in begin … rollback.
 -- All synthetic lesson dates stay inside the demo term (ends 2026-12-24).
 -- Updated for T-094 D7/D8: extra does not consume plan; typed topic wins for regular.
+-- r4: substitution insert includes other_teacher_name (T-094 constraint).
 
 begin;
 
@@ -161,8 +162,8 @@ begin
     raise notice 'PASS extra (D7 no plan consume)';
   end if;
 
-  insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind, topic)
-  values (v_journal, date '2026-12-13', 9, 'planned', 'substitution', '[ДЕМО] sub')
+  insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind, topic, other_teacher_name)
+  values (v_journal, date '2026-12-13', 9, 'planned', 'substitution', '[ДЕМО] sub', '[ДЕМО] sub-teacher')
   returning id into v_sub;
   select plan_item_id into v_item
   from public.get_journal_sequence(v_journal, v_term) where lesson_id = v_sub;
