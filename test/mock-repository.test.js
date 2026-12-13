@@ -9,10 +9,11 @@ test('mock lesson creation is visible immediately and rejects duplicate journal/
     date: '2026-11-22', number: 3, topic: 'Нова тема'
   });
   const lessons = await repository.getLessons(journalId);
-  assert.deepEqual(lessons[0], created);
+  assert.equal(lessons[0].id, created.id);
+  assert.equal(lessons[0].continuousNumber, 1);
   await assert.rejects(repository.createLesson(journalId, {
     date: '2026-11-22', number: '3', topic: 'Інша тема'
-  }), /Урок із таким номером на цю дату вже існує/);
+  }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
 });
 
 test('mock lesson update validates unique date/number and delete cascades mock records', async () => {
