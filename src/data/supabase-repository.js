@@ -230,22 +230,28 @@ export class SupabaseJournalRepository {
 
   async getLessons(journalId) {
     await this.syncHeldLessons(journalId);
-    const [rows, sequence] = await Promise.all([
+    const [rows, numberRows, sequence] = await Promise.all([
       this.client.get('lessons', {
         select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name',
         journal_id: 'eq.' + journalId,
         order: 'lesson_date.desc,lesson_number.desc'
       }),
+      this.client.get('v_lesson_numbers', {
+        select: 'lesson_id,continuous_number',
+        journal_id: 'eq.' + journalId
+      }),
       this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null })
     ]);
-    const numbers = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
+    const numbers = new Map((numberRows ?? []).map((row) => [row.lesson_id, row.continuous_number]));
+    const topics = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
     return (rows ?? []).filter((row) => ['planned', 'held'].includes(row.status ?? 'planned')).map((row) => {
-      const seq = numbers.get(row.id);
+      const seq = topics.get(row.id);
+      const number = numbers.get(row.id);
       return {
         id: row.id,
         date: row.lesson_date,
         number: Number(row.lesson_number),
-        continuousNumber: seq?.continuous_number == null ? null : Number(seq.continuous_number),
+        continuousNumber: number == null ? null : Number(number),
         topic: row.topic ?? '',
         effectiveTopic: seq?.effective_topic ?? row.topic ?? '',
         status: row.status ?? 'planned',
@@ -277,7 +283,10 @@ export class SupabaseJournalRepository {
         id: row.id,
         date: row.lesson_date,
         number: Number(row.lesson_number),
-        topic: row.topic ?? ''
+        topic: row.topic ?? '',
+        kind: row.kind ?? kind,
+        otherTeacherName: row.other_teacher_name ?? (kind === 'substitution' ? String(otherTeacherName).trim() : ''),
+        note: row.note ?? String(note ?? '').trim()
       };
     } catch (error) {
       if (error?.code === '23505') throw new Error('У цьому журналі вже є урок на цю дату в цей час за розкладом.');
