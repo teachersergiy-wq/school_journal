@@ -193,7 +193,7 @@ export class MockJournalRepository {
   }
   async getLessonWindow(lessonId, journalId) {
     const journal = journals.find((x) => x.id === journalId);
-    const lesson = (lessons[journalId] ?? []).find((x) => x.id === lessonId);
+    const lesson = this.getNumberedLessons(journalId).find((x) => x.id === lessonId);
     if (!journal || !lesson) throw Error('Урок не знайдено.');
     return {
       journal, lesson: { ...lesson }, behaviorMarks,
