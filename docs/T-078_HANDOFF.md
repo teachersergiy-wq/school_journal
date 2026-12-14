@@ -5,32 +5,29 @@ school_journal — T-078 (day exceptions: replacement day + shortened bells)
 
 ## CHANGED
 - Tables: `day_overrides`, `day_override_entries`, `bell_day_exceptions`, `bell_day_exception_slots`
-- Enum: `override_state` (`normal` | `cancelled` | `replaced`)
-- Private helpers: `effective_bells`, `effective_schedule_entries`; `bell_times_for_date` uses effective bells
-- `get_day_schedule` / `get_week_schedule`: effective day + override columns
-- `generate_lessons` / preview from effective schedule (`removed`, `kept_with_data`)
-- `get_bell_schedule`, `copy_standard_day`
-- Migrations: `20261214090001`…`90005`
-- REWORK 1: `#variable_conflict use_column`; `truncate` temps
-- REWORK 2: `bell_times_for_date(..., 1::smallint)` in test; status align **only** when effective row is from `day_override` (`from_override`); manual cancelled/replaced not rewritten to planned
+- Enum: `override_state`
+- Column **`lessons.status_from_override boolean NOT NULL DEFAULT false`** (technical; for DATA_CONTRACT)
+- Effective helpers; schedule functions; `generate_lessons` / preview; `get_bell_schedule`; `copy_standard_day`
+- `set_lesson_replaced` clears `status_from_override`
+- Migrations `90001`…`90005`
 
 ## DECISIONS
 1. Calendar wins over override.
 2. O-1 not extended to overrides.
-3. `get_journal_sequence` unchanged.
-4. After deleting an override the app should call `generate_lessons`.
-5. **Status rewrite (REWORK 2 / card E.1, E.3):** `generate_lessons` auto-sets planned/cancelled/replaced **only while a day_override is active** for that teacher/day. Manual `cancelled`/`replaced` on a standard day are not changed. After override delete there is **no** automatic cancelled→planned without a provenance column (card does not require reverse transition; E.1 only describes applying override states). Former override-derived cancelled/replaced remain until the teacher changes them; they stay visible as history (4.19).
+3. **`status_from_override` (REWORK 3 / card H + E):**
+   - `generate_lessons` sets `true` when it writes `cancelled`/`replaced` from a day_override entry.
+   - Restores to `planned` and clears the flag only for those rows when override is deleted, the slot leaves the effective day, or the override entry becomes `normal`.
+   - Manual status (incl. `set_lesson_replaced`) sets the flag `false` and is never overwritten by a `normal` override entry or a standard day.
+4. **E.3 records/assessments:** if a lesson has any `lesson_records` or `assessments` row, `generate_lessons` does **not** change its status; it is counted in `kept_with_data` (preview same path). Deletion of bare `planned` still treats topic/plan_item_id as data (E.3/E.4).
+5. **E.1 vs E.3 for topic/plan_item_id (status change):** card E.1 wants override states applied; E.3 says a lesson with data is never silently changed and lists topic/plan_item_id as data. This task blocks status change only on **records/assessments** (explicit REWORK 3). Whether topic/plan_item_id should also block **status** updates (not only deletion) is **unresolved** — not guessed; Claude/owner to decide for DATA_CONTRACT.
 
 ## VERIFIED
-**NOT RUN** by Grok. Claude dry-run checklist:
-- Apply `90001`→`90005` in ROLLBACK
-- `t078_exceptions.sql` (includes smallint cast + manual vs override status cases)
-- authenticated: `generate_lessons` + `generate_lessons_preview`
-- Regressions: t071–t073, t091, t092, t094
+**NOT RUN** by Grok. Claude dry-run: `90001`–`90005` + `t078_exceptions.sql` + authenticated generate/preview + regressions in ROLLBACK.
 
 ## TODO
 - Claude dry-run + verdict
 - Owner signal before live apply
+- DATA_CONTRACT: document `status_from_override`
 
 ## FILES
 - `supabase/migrations/20261214090001_t078_p1.sql` … `90005_t078_p5.sql`
