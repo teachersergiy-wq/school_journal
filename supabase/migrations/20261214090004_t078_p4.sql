@@ -1,4 +1,7 @@
 -- T-078 part 4: continues previous parts. Apply in timestamp order.
+-- REWORK 2: status planned/cancelled/replaced is auto-aligned only when the
+-- effective row comes from a day_override. Manual cancelled/replaced without
+-- an override are left unchanged (card T-078 E.1/E.3; no provenance column).
 
 create or replace function private.generate_lessons_core(
   p_term_id uuid,
@@ -53,6 +56,7 @@ begin
     slot_number smallint not null,
     want_status public.lesson_status not null,
     other_teacher_name text,
+    from_override boolean not null default false,
     primary key (journal_id, lesson_date, slot_number)
   ) on commit drop;
   truncate _gl_expected;
@@ -78,7 +82,8 @@ begin
           e.journal_id,
           e.slot_number,
           e.override_state,
-          e.other_teacher_name
+          e.other_teacher_name,
+          (e.override_entry_id is not null) as from_override
         from private.effective_schedule_entries(v_d, null) e
       loop
         v_want_status := case
@@ -87,8 +92,12 @@ begin
           when r.override_state = 'replaced' then 'replaced'::public.lesson_status
           else 'planned'::public.lesson_status
         end;
-        insert into _gl_expected (journal_id, lesson_date, slot_number, want_status, other_teacher_name)
-        values (r.journal_id, v_d, r.slot_number, v_want_status, r.other_teacher_name)
+        insert into _gl_expected (
+          journal_id, lesson_date, slot_number, want_status, other_teacher_name, from_override
+        )
+        values (
+          r.journal_id, v_d, r.slot_number, v_want_status, r.other_teacher_name, r.from_override
+        )
         on conflict do nothing;
         insert into _gl_counts (journal_id) values (r.journal_id)
         on conflict do nothing;
@@ -110,7 +119,10 @@ begin
       on conflict (journal_id) do update
         set skipped_exists = _gl_counts.skipped_exists + 1;
 
+      -- Align status only under an active day_override. Manual cancelled/replaced
+      -- on a standard day are not rewritten to planned (REWORK 2).
       if not p_dry_run
+         and r.from_override
          and v_kind = 'regular'
          and v_status in ('planned', 'cancelled', 'replaced')
          and r.want_status in ('cancelled', 'replaced', 'planned')
@@ -121,6 +133,7 @@ begin
           status = r.want_status,
           other_teacher_name = case
             when r.want_status = 'replaced' then r.other_teacher_name
+            when r.want_status = 'planned' then null
             else other_teacher_name
           end
         where id = v_existing
