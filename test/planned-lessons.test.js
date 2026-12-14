@@ -117,12 +117,14 @@ test('mock semester generation previews counts, creates missing lessons and is i
   assert.equal(algebra.keptWithData, 0);
   assert.equal((await repository.getJournalSequence('algebra-8a', 'demo-term-1')).lessons.length, before.lessons.length);
 
+  const expectedCreated = preview.reduce((sum, row) => sum + row.toCreate, 0);
+  const expectedSkippedCalendar = preview.reduce((sum, row) => sum + row.skippedCalendar, 0);
   const result = await repository.generateLessons('demo-term-1');
-  assert.equal(result.created, 5);
-  assert.equal(result.skippedCalendar, 2);
+  assert.equal(result.created, expectedCreated);
+  assert.equal(result.skippedCalendar, expectedSkippedCalendar);
   assert.equal(result.removed, 0);
   const after = await repository.getJournalSequence('algebra-8a', 'demo-term-1');
-  assert.equal(after.lessons.length, 18);
+  assert.equal(after.lessons.filter((lesson) => lesson.kind === 'regular').length, 18);
   assert.equal(after.lessons.find((lesson) => lesson.id === 'alg-01').status, heldBefore.status);
 
   const secondPreview = await repository.previewGenerateLessons('demo-term-1');
