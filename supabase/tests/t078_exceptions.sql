@@ -18,6 +18,7 @@ declare
   v_exc boolean;
   v_state public.override_state;
   v_note text;
+  v_status public.lesson_status;
   v_created int;
   v_exists int;
   v_cal int;
@@ -94,8 +95,9 @@ begin
       raise notice 'PASS missing exception slot absent';
     end if;
 
+    -- REWORK 2: explicit smallint (function arg is smallint)
     select starts_at, ends_at into v_starts, v_ends
-    from private.bell_times_for_date(v_day, 1);
+    from private.bell_times_for_date(v_day, 1::smallint);
     if v_starts is distinct from time '08:00' then
       v_fail := v_fail || 'bell_times_for_date ignores exception; ';
     else
@@ -318,6 +320,87 @@ begin
     delete from public.day_overrides where id = v_oid;
   exception when others then
     v_fail := v_fail || format('generate_lessons: %s; ', sqlerrm);
+    delete from public.day_overrides where teacher_id = v_teacher and day = v_day;
+  end;
+
+  -- REWORK 2: manual cancelled stays without override; override still sets cancelled
+  begin
+    delete from public.day_overrides where teacher_id = v_teacher and day = v_day;
+
+    -- Ensure a planned regular lesson exists on standard slot
+    select se.slot_number into v_slot
+    from public.schedule_entries se
+    where se.teacher_id = v_teacher and se.journal_id = v_journal
+      and se.weekday = v_wd
+      and se.valid_from <= v_day
+      and (se.valid_to is null or se.valid_to >= v_day)
+    order by se.slot_number limit 1;
+
+    if v_slot is null then
+      v_slot := 3;
+      insert into public.schedule_entries (
+        teacher_id, journal_id, weekday, slot_number, valid_from, valid_to
+      ) values (
+        v_teacher, v_journal, v_wd, v_slot, date '2026-09-01', date '2026-12-24'
+      )
+      on conflict do nothing;
+    end if;
+
+    -- Create or find lesson, set manual cancelled
+    select l.id into v_id
+    from public.lessons l
+    where l.journal_id = v_journal and l.lesson_date = v_day
+      and l.lesson_number = v_slot and l.kind = 'regular';
+    if v_id is null then
+      insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind)
+      values (v_journal, v_day, v_slot, 'planned', 'regular')
+      returning id into v_id;
+    end if;
+    update public.lessons set status = 'cancelled', topic = null, plan_item_id = null
+    where id = v_id and kind = 'regular';
+
+    -- No override: generate must not flip to planned
+    perform public.generate_lessons(v_term);
+    select status into v_status from public.lessons where id = v_id;
+    if v_status is distinct from 'cancelled' then
+      v_fail := v_fail || format('manual cancelled flipped to %s; ', v_status);
+    else
+      raise notice 'PASS manual cancelled unchanged without override';
+    end if;
+
+    -- With override cancelled on same slot: align to cancelled (already is)
+    v_oid := public.copy_standard_day(v_teacher, v_day);
+    update public.day_override_entries
+    set state = 'cancelled'
+    where override_id = v_oid and slot_number = v_slot;
+    -- If slot missing from copy, insert
+    insert into public.day_override_entries (override_id, slot_number, journal_id, state)
+    values (v_oid, v_slot, v_journal, 'cancelled')
+    on conflict (override_id, slot_number) do update set state = 'cancelled';
+
+    update public.lessons set status = 'planned' where id = v_id;
+    perform public.generate_lessons(v_term);
+    select status into v_status from public.lessons where id = v_id;
+    if v_status is distinct from 'cancelled' then
+      v_fail := v_fail || format('override did not set cancelled, got %s; ', v_status);
+    else
+      raise notice 'PASS override sets cancelled on generate';
+    end if;
+
+    -- Delete override: status stays cancelled (no auto restore without provenance)
+    delete from public.day_overrides where id = v_oid;
+    perform public.generate_lessons(v_term);
+    select status into v_status from public.lessons where id = v_id;
+    if v_status is distinct from 'cancelled' then
+      v_fail := v_fail || format('after override delete status became %s; ', v_status);
+    else
+      raise notice 'PASS after override delete cancelled kept (no silent restore)';
+    end if;
+
+    -- cleanup lesson back to planned for other tests noise
+    update public.lessons set status = 'planned' where id = v_id;
+  exception when others then
+    v_fail := v_fail || format('manual vs override status: %s; ', sqlerrm);
     delete from public.day_overrides where teacher_id = v_teacher and day = v_day;
   end;
 
