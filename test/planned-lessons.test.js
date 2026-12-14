@@ -49,14 +49,14 @@ test('mock planned sequence removes continuous number from replaced lessons', as
 
 test('mock planned regular lesson uses the computed plan topic when its topic is empty', async () => {
   const repository = new MockJournalRepository();
-  const created = await repository.createLesson('algebra-8a', {
+  const created = await repository.createLesson('geometry-8a', {
     date: '2026-12-03', number: 4, topic: ''
   });
-  const result = await repository.getJournalSequence('algebra-8a', null);
+  const result = await repository.getJournalSequence('geometry-8a', null);
   const lesson = result.lessons.find((item) => item.id === created.id);
   assert.equal(lesson.status, 'planned');
   assert.equal(lesson.topic, '');
-  assert.equal(lesson.effectiveTopic, 'Тема плану 16');
+  assert.equal(lesson.effectiveTopic, 'Подібність трикутників');
 });
 
 test('Supabase planned sequence calls held sync best-effort and maps five-column data', async () => {
