@@ -19,6 +19,7 @@ language plpgsql
 security invoker
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_starts date;
   v_ends date;
@@ -44,7 +45,7 @@ begin
     removed int not null default 0,
     kept_with_data int not null default 0
   ) on commit drop;
-  delete from _gl_counts;
+  truncate _gl_counts;
 
   create temporary table if not exists _gl_expected (
     journal_id uuid not null,
@@ -54,7 +55,7 @@ begin
     other_teacher_name text,
     primary key (journal_id, lesson_date, slot_number)
   ) on commit drop;
-  delete from _gl_expected;
+  truncate _gl_expected;
 
   v_d := v_starts;
   while v_d <= v_ends loop
