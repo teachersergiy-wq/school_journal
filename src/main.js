@@ -11,7 +11,7 @@ import { createNavigationState, journalsForClass, journalsForPair, navigateBack,
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
-const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '' };
+const s = { user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '', sequencePreview: null, sequenceGenerating: false, sequenceResult: null };
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (v) =>
@@ -339,6 +339,8 @@ async function openPlannedLessons() {
   s.sequencePage = 0;
   s.sequenceTermId = 'all';
   s.showInactiveSequence = false;
+  s.sequencePreview = null;
+  s.sequenceResult = null;
   s.screen = 'planned-lessons';
   s.nav = navigateTo(s.nav, 'planned-lessons', { journalId: s.journal.id });
   render();
@@ -351,6 +353,45 @@ async function openPlannedLessons() {
     s.sequenceError = error.message || 'Не вдалося завантажити плановий список уроків.';
   }
   render();
+}
+
+async function previewSemesterGeneration() {
+  if (!s.sequenceTermId || s.sequenceTermId === 'all' || s.sequenceGenerating) return;
+  s.sequenceError = '';
+  s.sequenceResult = null;
+  s.sequencePreview = null;
+  render();
+  try {
+    s.sequencePreview = await repo.previewGenerateLessons(s.sequenceTermId);
+  } catch (error) {
+    s.sequenceError = error.message || 'Не вдалося сформувати попередній перегляд.';
+  }
+  render();
+}
+
+async function applySemesterGeneration() {
+  if (!s.sequencePreview || !s.sequenceTermId || s.sequenceTermId === 'all' || s.sequenceGenerating) return;
+  const termId = s.sequenceTermId;
+  s.sequenceGenerating = true;
+  s.sequenceError = '';
+  render();
+  try {
+    s.sequenceResult = await repo.generateLessons(termId);
+    s.sequencePreview = null;
+    try {
+      const refreshed = await repo.getJournalSequence(s.journal.id, null);
+      s.sequenceRows = refreshed.lessons ?? [];
+      s.sequenceTerms = refreshed.terms ?? [];
+      s.sequencePlanItems = refreshed.planItems ?? [];
+    } catch (error) {
+      s.sequenceError = 'Уроки сформовано, але список не вдалося оновити: ' + (error.message || 'помилка оновлення.');
+    }
+  } catch (error) {
+    s.sequenceError = error.message || 'Не вдалося сформувати уроки семестру.';
+  } finally {
+    s.sequenceGenerating = false;
+    render();
+  }
 }
 
 function plannedLessons() {
@@ -384,13 +425,22 @@ function plannedLessons() {
     '</select></label><label class="sequence-toggle"><input id="sequence-inactive" type="checkbox" ' + (s.showInactiveSequence ? 'checked' : '') + '> Показати скасовані й замінені</label>' +
     '<p class="sequence-balance">Уроків у списку: <strong>' + numbered + '</strong> · Тем у плані: <strong>' + planCount + '</strong>' +
     (difference > 0 ? ' · <span class="sequence-difference">' + difference + ' тем без уроків</span>' : difference < 0 ? ' · <span class="sequence-difference">' + Math.abs(difference) + ' уроків без теми</span>' : '') + '</p>' +
+    '<section class="sequence-generation" aria-labelledby="sequence-generation-title"><div><h2 id="sequence-generation-title">Формування уроків</h2><p class="muted">Оберіть семестр і перегляньте зміни перед застосуванням.</p></div>' +
+    '<button class="primary-button" data-action="sequence-preview" ' + (s.sequenceTermId === 'all' || s.sequenceGenerating ? 'disabled' : '') + '>' + (s.sequenceGenerating ? 'Формуємо…' : 'Сформувати уроки семестру') + '</button>' +
+    (s.sequenceTermId === 'all' ? '<p class="muted">Щоб сформувати уроки, оберіть конкретний семестр.</p>' : '') +
+    (s.sequencePreview ? '<div class="sequence-preview" role="region" aria-label="Попередній перегляд формування"><h3>Попередній перегляд</h3><div class="sequence-preview-scroll"><table><thead><tr><th>Клас</th><th>Предмет</th><th>До створення</th><th>Вже є</th><th>Неробочі дні</th><th>Буде видалено</th><th>Збережеться з даними</th></tr></thead><tbody>' +
+      s.sequencePreview.map((row) => '<tr><td>' + esc((row.classGrade ?? '') + (row.classLetter ? '-' + row.classLetter : '')) + '</td><td>' + esc(row.subjectName) + '</td><td>' + row.toCreate + '</td><td>' + row.alreadyExist + '</td><td>' + row.skippedCalendar + '</td><td>' + row.toRemove + '</td><td>' + row.keptWithData + '</td></tr>').join('') +
+      '</tbody></table></div><p class="sequence-safety-note">Уроки з даними (позначками, оцінками, проведені або зі збереженою темою чи прив’язкою до плану) не видаляються.</p><div class="sequence-generation-actions"><button class="secondary-button" data-action="sequence-preview-cancel" ' + (s.sequenceGenerating ? 'disabled' : '') + '>Скасувати</button><button class="primary-button" data-action="sequence-generate" ' + (s.sequenceGenerating ? 'disabled' : '') + '>Підтвердити й сформувати</button></div></div>' : '') +
+    (s.sequenceResult ? '<p class="sequence-result" role="status">' + (s.sequenceResult.created === 0 ? 'Нових уроків не створено — повторний запуск не створює дублікатів. ' : 'Створено уроків: ' + s.sequenceResult.created + '. ') +
+      'Вже існувало: ' + s.sequenceResult.skippedExists + '; неробочих днів пропущено: ' + s.sequenceResult.skippedCalendar + '; видалено: ' + s.sequenceResult.removed + '; збережено з даними: ' + s.sequenceResult.keptWithData + '.</p>' : '') +
+    '</section>' +
     (s.sequenceError ? '<p class="form-error" role="alert">' + esc(s.sequenceError) + '</p>' : '') +
     '<div class="sequence-table-wrap"><table class="sequence-table"><thead><tr><th scope="col">№</th><th scope="col">Дата</th><th scope="col">Час</th><th scope="col">Тема</th><th scope="col">Статус</th></tr></thead><tbody>' +
     (rows || '<tr><td colspan="5" class="sequence-empty">Уроків за цей період немає.</td></tr>') +
     '</tbody></table></div>' +
     (visible.length > pageRows.length ? '<button class="secondary-button sequence-more" data-action="sequence-more">Показати ще 200</button>' : '') +
     '</main>' + nav();
-  app.querySelector('#sequence-term')?.addEventListener('change', (event) => { s.sequenceTermId = event.target.value; s.sequencePage = 0; render(); });
+  app.querySelector('#sequence-term')?.addEventListener('change', (event) => { s.sequenceTermId = event.target.value; s.sequencePage = 0; s.sequencePreview = null; s.sequenceResult = null; render(); });
   app.querySelector('#sequence-inactive')?.addEventListener('change', (event) => { s.showInactiveSequence = event.target.checked; s.sequencePage = 0; render(); });
 }
 
@@ -1047,6 +1097,9 @@ document.addEventListener('click', (e) => {
   if (b.dataset.action === 'grid') openJournalGrid();
   if (b.dataset.action === 'planned-lessons') openPlannedLessons();
   if (b.dataset.action === 'sequence-more') { s.sequencePage += 1; render(); }
+  if (b.dataset.action === 'sequence-preview') previewSemesterGeneration();
+  if (b.dataset.action === 'sequence-generate') applySemesterGeneration();
+  if (b.dataset.action === 'sequence-preview-cancel') { s.sequencePreview = null; render(); }
   if (b.dataset.action === 'replacements') openReplacements();
   if (b.dataset.action === 'add-substitution') openAddSubstitution();
   if (b.dataset.action === 'cancel-add-substitution') { s.nav = navigateBack(s.nav); s.screen = s.nav.current.screen; render(); }

@@ -102,3 +102,65 @@ test('Supabase planned sequence calls held sync best-effort and maps five-column
   assert.ok(calls.some((call) => call.type === 'rpc' && call.name === 'get_journal_sequence' &&
     call.params.p_journal_id === 'journal-1' && call.params.p_term_id === null));
 });
+
+
+test('mock semester generation previews counts, creates missing lessons and is idempotent', async () => {
+  const repository = new MockJournalRepository();
+  const before = await repository.getJournalSequence('algebra-8a', 'demo-term-1');
+  const heldBefore = before.lessons.find((lesson) => lesson.id === 'alg-01');
+  const preview = await repository.previewGenerateLessons('demo-term-1');
+  const algebra = preview.find((row) => row.journalId === 'algebra-8a');
+  assert.equal(algebra.alreadyExist, 15);
+  assert.equal(algebra.toCreate, 3);
+  assert.equal(algebra.skippedCalendar, 1);
+  assert.equal(algebra.toRemove, 0);
+  assert.equal(algebra.keptWithData, 0);
+  assert.equal((await repository.getJournalSequence('algebra-8a', 'demo-term-1')).lessons.length, before.lessons.length);
+
+  const result = await repository.generateLessons('demo-term-1');
+  assert.equal(result.created, 5);
+  assert.equal(result.skippedCalendar, 2);
+  assert.equal(result.removed, 0);
+  const after = await repository.getJournalSequence('algebra-8a', 'demo-term-1');
+  assert.equal(after.lessons.length, 18);
+  assert.equal(after.lessons.find((lesson) => lesson.id === 'alg-01').status, heldBefore.status);
+
+  const secondPreview = await repository.previewGenerateLessons('demo-term-1');
+  assert.equal(secondPreview.find((row) => row.journalId === 'algebra-8a').toCreate, 0);
+  const secondRun = await repository.generateLessons('demo-term-1');
+  assert.equal(secondRun.created, 0);
+});
+
+test('mock generation requires a selected semester', async () => {
+  const repository = new MockJournalRepository();
+  await assert.rejects(() => repository.previewGenerateLessons(null), /Оберіть семестр/);
+  await assert.rejects(() => repository.generateLessons('all'), /Оберіть семестр/);
+});
+
+test('Supabase generation methods call preview and apply RPCs and map their results', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, params) {
+      calls.push({ name, params });
+      if (name === 'generate_lessons_preview') return [{
+        journal_id: 'journal-1', class_grade: 8, class_letter: 'А', subject_name: 'Алгебра',
+        to_create: 3, already_exist: 12, skipped_calendar: 2, to_remove: 1, kept_with_data: 4
+      }];
+      if (name === 'generate_lessons') return [{
+        created: 3, skipped_exists: 12, skipped_calendar: 2, removed: 1, kept_with_data: 4
+      }];
+      return [];
+    }
+  });
+  const preview = await repository.previewGenerateLessons('term-1');
+  assert.deepEqual(preview[0], {
+    journalId: 'journal-1', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра',
+    toCreate: 3, alreadyExist: 12, skippedCalendar: 2, toRemove: 1, keptWithData: 4
+  });
+  const result = await repository.generateLessons('term-1');
+  assert.deepEqual(result, { created: 3, skippedExists: 12, skippedCalendar: 2, removed: 1, keptWithData: 4 });
+  assert.deepEqual(calls, [
+    { name: 'generate_lessons_preview', params: { p_term_id: 'term-1' } },
+    { name: 'generate_lessons', params: { p_term_id: 'term-1' } }
+  ]);
+});

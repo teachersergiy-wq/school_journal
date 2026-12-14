@@ -354,6 +354,35 @@ export class SupabaseJournalRepository {
     return { lessons: filteredLessons, terms: allTerms, planItems };
   }
 
+  async previewGenerateLessons(termId) {
+    if (!termId) throw new Error('Оберіть семестр для формування уроків.');
+    const rows = await this.client.rpc('generate_lessons_preview', { p_term_id: termId });
+    return (rows ?? []).map((row) => ({
+      journalId: row.journal_id,
+      classGrade: row.class_grade == null ? null : Number(row.class_grade),
+      classLetter: row.class_letter ?? '',
+      subjectName: row.subject_name ?? '',
+      toCreate: Number(row.to_create ?? 0),
+      alreadyExist: Number(row.already_exist ?? 0),
+      skippedCalendar: Number(row.skipped_calendar ?? 0),
+      toRemove: Number(row.to_remove ?? 0),
+      keptWithData: Number(row.kept_with_data ?? 0)
+    }));
+  }
+
+  async generateLessons(termId) {
+    if (!termId) throw new Error('Оберіть семестр для формування уроків.');
+    const rows = await this.client.rpc('generate_lessons', { p_term_id: termId });
+    const result = Array.isArray(rows) ? (rows[0] ?? {}) : (rows ?? {});
+    return {
+      created: Number(result.created ?? 0),
+      skippedExists: Number(result.skipped_exists ?? 0),
+      skippedCalendar: Number(result.skipped_calendar ?? 0),
+      removed: Number(result.removed ?? 0),
+      keptWithData: Number(result.kept_with_data ?? 0)
+    };
+  }
+
   async getLessons(journalId) {
     await this.syncHeldLessons(journalId);
     const [rows, numberRows, sequence] = await Promise.all([
