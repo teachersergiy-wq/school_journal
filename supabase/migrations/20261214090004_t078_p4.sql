@@ -1,16 +1,12 @@
--- T-078 part 4: generate_lessons + status_from_override (REWORK 4).
+-- T-078 part 4: generate_lessons + status_from_override (REWORK 5).
 -- Apply after 90001–90003. Do not apply to live without ACCEPTED + owner signal.
 
--- Provenance flag: cancelled/replaced set by generate from a day_override.
--- Manual status changes clear it via trigger (and set_lesson_replaced).
 alter table public.lessons
   add column if not exists status_from_override boolean not null default false;
 
 comment on column public.lessons.status_from_override is
   'T-078 technical: true when cancelled/replaced was set by generate_lessons from a day_override; cleared on manual status change. Not for app UI.';
 
--- REWORK 4: any manual status change clears the flag; generate_lessons sets
--- app.sj_generate_lessons so the trigger does not fire on its own writes.
 create or replace function private.clear_status_from_override_on_manual()
 returns trigger
 language plpgsql
@@ -69,6 +65,7 @@ declare
   v_kind public.lesson_kind;
   v_from_ov boolean;
   v_want_status public.lesson_status;
+  v_cur_name text;
 begin
   select t.starts_on, t.ends_on into v_starts, v_ends
   from public.terms t where t.id = p_term_id;
@@ -76,7 +73,6 @@ begin
     raise exception 'generate_lessons: term % not found or not visible', p_term_id;
   end if;
 
-  -- Let the status trigger know these writes are from generate_lessons.
   if not p_dry_run then
     perform set_config('app.sj_generate_lessons', '1', true);
   end if;
@@ -101,6 +97,12 @@ begin
     primary key (journal_id, lesson_date, slot_number)
   ) on commit drop;
   truncate _gl_expected;
+
+  -- Lessons already counted in kept_with_data / removed (avoid double count)
+  create temporary table if not exists _gl_counted (
+    lesson_id uuid primary key
+  ) on commit drop;
+  truncate _gl_counted;
 
   v_d := v_starts;
   while v_d <= v_ends loop
@@ -148,8 +150,8 @@ begin
   end loop;
 
   for r in select * from _gl_expected loop
-    select l.id, l.status, l.kind, l.status_from_override
-      into v_existing, v_status, v_kind, v_from_ov
+    select l.id, l.status, l.kind, l.status_from_override, l.other_teacher_name
+      into v_existing, v_status, v_kind, v_from_ov, v_cur_name
     from public.lessons l
     where l.journal_id = r.journal_id
       and l.lesson_date = r.lesson_date
@@ -168,8 +170,6 @@ begin
         continue;
       end if;
 
-      -- E.3 hard: records/assessments → never change status; count kept_with_data
-      -- (topic/plan_item_id alone do NOT block status from override — Claude E.1/E.3)
       v_has_marks :=
         exists (select 1 from public.lesson_records lr where lr.lesson_id = v_existing)
         or exists (select 1 from public.assessments a where a.lesson_id = v_existing);
@@ -180,12 +180,13 @@ begin
           values (r.journal_id, 1)
           on conflict (journal_id) do update
             set kept_with_data = _gl_counts.kept_with_data + 1;
+          insert into _gl_counted (lesson_id) values (v_existing)
+          on conflict do nothing;
         end if;
         continue;
       end if;
 
-      -- REWORK 4: manual cancelled/replaced (flag false) never changed by generate
-      -- under any override state (normal / cancelled / replaced / deleted).
+      -- Manual cancelled/replaced: never change under any override state
       if not coalesce(v_from_ov, false)
          and v_status in ('cancelled', 'replaced')
       then
@@ -194,7 +195,6 @@ begin
 
       if not p_dry_run then
         if r.from_override then
-          -- Active override: apply cancelled/replaced; planned only restores override-sourced
           if r.want_status in ('cancelled', 'replaced')
              and v_status is distinct from r.want_status
           then
@@ -207,17 +207,25 @@ begin
                 else null
               end
             where id = v_existing;
+          elsif r.want_status in ('cancelled', 'replaced')
+                and v_status = r.want_status
+                and v_from_ov
+                and r.want_status = 'replaced'
+                and v_cur_name is distinct from r.other_teacher_name
+          then
+            -- REWORK 5: name-only change on override-sourced replaced
+            update public.lessons
+            set other_teacher_name = r.other_teacher_name
+            where id = v_existing;
           elsif r.want_status = 'planned'
                 and v_from_ov
                 and v_status in ('cancelled', 'replaced')
           then
-            -- Override entry became normal: restore only override-sourced
             update public.lessons
             set status = 'planned', status_from_override = false, other_teacher_name = null
             where id = v_existing;
           end if;
         else
-          -- Standard day (no override): restore only override-sourced flags
           if v_from_ov and v_status in ('cancelled', 'replaced') then
             update public.lessons
             set status = 'planned', status_from_override = false, other_teacher_name = null
@@ -243,7 +251,9 @@ begin
     end if;
   end loop;
 
-  -- Override deleted / slot gone: restore override-sourced cancelled/replaced still not in expected
+  -- Override deleted / slot gone: override-sourced cancelled/replaced not in expected
+  -- Outcome: with marks → kept; without → restored then deleted (= removed).
+  -- Preview must count the same (REWORK 5).
   for r in
     select l.id, l.journal_id, l.status, l.status_from_override
     from public.lessons l
@@ -266,10 +276,20 @@ begin
       values (r.journal_id, 1)
       on conflict (journal_id) do update
         set kept_with_data = _gl_counts.kept_with_data + 1;
-    elsif not p_dry_run then
-      update public.lessons
-      set status = 'planned', status_from_override = false, other_teacher_name = null
-      where id = r.id;
+      insert into _gl_counted (lesson_id) values (r.id)
+      on conflict do nothing;
+    else
+      -- Will become planned then be removed as bare planned not in expected
+      insert into _gl_counts (journal_id, removed)
+      values (r.journal_id, 1)
+      on conflict (journal_id) do update
+        set removed = _gl_counts.removed + 1;
+      insert into _gl_counted (lesson_id) values (r.id)
+      on conflict do nothing;
+      if not p_dry_run then
+        -- Delete directly (same end state as restore+delete of bare planned)
+        delete from public.lessons where id = r.id;
+      end if;
     end if;
   end loop;
 
@@ -287,6 +307,7 @@ begin
           and e.lesson_date = l.lesson_date
           and e.slot_number = l.lesson_number
       )
+      and not exists (select 1 from _gl_counted c where c.lesson_id = l.id)
   loop
     v_has_data :=
       exists (select 1 from public.lesson_records lr where lr.lesson_id = r.id)
@@ -299,17 +320,22 @@ begin
       values (r.journal_id, 1)
       on conflict (journal_id) do update
         set kept_with_data = _gl_counts.kept_with_data + 1;
+      insert into _gl_counted (lesson_id) values (r.id)
+      on conflict do nothing;
     else
       insert into _gl_counts (journal_id, removed)
       values (r.journal_id, 1)
       on conflict (journal_id) do update
         set removed = _gl_counts.removed + 1;
+      insert into _gl_counted (lesson_id) values (r.id)
+      on conflict do nothing;
       if not p_dry_run then
         delete from public.lessons where id = r.id and status = 'planned' and kind = 'regular';
       end if;
     end if;
   end loop;
 
+  -- Other lessons not in expected and not yet counted (held, extra, manual cancelled, etc.)
   for r in
     select l.id, l.journal_id, l.status, l.kind, l.topic, l.plan_item_id
     from public.lessons l
@@ -320,6 +346,7 @@ begin
           and e.lesson_date = l.lesson_date
           and e.slot_number = l.lesson_number
       )
+      and not exists (select 1 from _gl_counted c where c.lesson_id = l.id)
       and not (l.kind = 'regular' and l.status = 'planned')
   loop
     v_has_data :=
@@ -334,8 +361,13 @@ begin
       values (r.journal_id, 1)
       on conflict (journal_id) do update
         set kept_with_data = _gl_counts.kept_with_data + 1;
+      insert into _gl_counted (lesson_id) values (r.id)
+      on conflict do nothing;
     end if;
   end loop;
+
+  -- REWORK 5: always clear generation flag before returning (same transaction)
+  perform set_config('app.sj_generate_lessons', '0', true);
 
   return query
   select
@@ -430,7 +462,6 @@ grant execute on function public.generate_lessons_preview(uuid) to authenticated
 comment on function public.generate_lessons_preview(uuid) is
   'T-078: dry-run of generate_lessons per journal (shared core). Writes nothing.';
 
--- Manual replace still sets flag false explicitly (trigger also covers direct UPDATE).
 create or replace function public.set_lesson_replaced(
   p_lesson_id uuid,
   p_other_teacher_name text default null,
