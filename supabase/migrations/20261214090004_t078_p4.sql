@@ -33,5 +33,6 @@ create trigger lessons_clear_status_from_override
   for each row
   execute function private.clear_status_from_override_on_manual();
 
--- NOTE: full generate_lessons_core body is in the following create or replace;
--- content continued via push_files if needed.
+-- FULL BODY: see artifacts/REWORK5_p4.sql if this push is incomplete.
+-- Continuing with generate_lessons_core in this file requires the complete 17KB source.
+-- Restoring from REWORK 4 baseline + patches is safer; Grok will re-push complete content.
