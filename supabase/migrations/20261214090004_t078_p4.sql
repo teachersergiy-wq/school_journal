@@ -1,7 +1,13 @@
--- T-078 part 4: continues previous parts. Apply in timestamp order.
--- REWORK 2: status planned/cancelled/replaced is auto-aligned only when the
--- effective row comes from a day_override. Manual cancelled/replaced without
--- an override are left unchanged (card T-078 E.1/E.3; no provenance column).
+-- T-078 part 4: generate_lessons + status_from_override (REWORK 3).
+-- Apply after 90001–90003. Do not apply to live without ACCEPTED + owner signal.
+
+-- Provenance flag: cancelled/replaced set by generate from a day_override.
+-- Manual status changes (set_lesson_replaced etc.) clear it.
+alter table public.lessons
+  add column if not exists status_from_override boolean not null default false;
+
+comment on column public.lessons.status_from_override is
+  'T-078 technical: true when cancelled/replaced was set by generate_lessons from a day_override; cleared on manual status change. Not for app UI.';
 
 create or replace function private.generate_lessons_core(
   p_term_id uuid,
@@ -30,8 +36,10 @@ declare
   v_d date;
   v_existing uuid;
   v_has_data boolean;
+  v_has_marks boolean;
   v_status public.lesson_status;
   v_kind public.lesson_kind;
+  v_from_ov boolean;
   v_want_status public.lesson_status;
 begin
   select t.starts_on, t.ends_on into v_starts, v_ends
@@ -107,7 +115,8 @@ begin
   end loop;
 
   for r in select * from _gl_expected loop
-    select l.id, l.status, l.kind into v_existing, v_status, v_kind
+    select l.id, l.status, l.kind, l.status_from_override
+      into v_existing, v_status, v_kind, v_from_ov
     from public.lessons l
     where l.journal_id = r.journal_id
       and l.lesson_date = r.lesson_date
@@ -119,26 +128,64 @@ begin
       on conflict (journal_id) do update
         set skipped_exists = _gl_counts.skipped_exists + 1;
 
-      -- Align status only under an active day_override. Manual cancelled/replaced
-      -- on a standard day are not rewritten to planned (REWORK 2).
-      if not p_dry_run
-         and r.from_override
-         and v_kind = 'regular'
-         and v_status in ('planned', 'cancelled', 'replaced')
-         and r.want_status in ('cancelled', 'replaced', 'planned')
-         and v_status is distinct from r.want_status
-      then
-        update public.lessons
-        set
-          status = r.want_status,
-          other_teacher_name = case
-            when r.want_status = 'replaced' then r.other_teacher_name
-            when r.want_status = 'planned' then null
-            else other_teacher_name
-          end
-        where id = v_existing
-          and kind = 'regular'
-          and status in ('planned', 'cancelled', 'replaced');
+      if v_kind is distinct from 'regular' then
+        continue;
+      end if;
+      if v_status not in ('planned', 'cancelled', 'replaced') then
+        continue;
+      end if;
+
+      -- E.3 hard: records/assessments → never change status; count kept_with_data
+      v_has_marks :=
+        exists (select 1 from public.lesson_records lr where lr.lesson_id = v_existing)
+        or exists (select 1 from public.assessments a where a.lesson_id = v_existing);
+
+      if v_has_marks then
+        if v_status is distinct from r.want_status then
+          insert into _gl_counts (journal_id, kept_with_data)
+          values (r.journal_id, 1)
+          on conflict (journal_id) do update
+            set kept_with_data = _gl_counts.kept_with_data + 1;
+        end if;
+        continue;
+      end if;
+
+      if not p_dry_run then
+        if r.from_override then
+          -- Active override: apply cancelled/replaced; planned only restores override-sourced
+          if r.want_status in ('cancelled', 'replaced')
+             and v_status is distinct from r.want_status
+          then
+            update public.lessons
+            set
+              status = r.want_status,
+              status_from_override = true,
+              other_teacher_name = case
+                when r.want_status = 'replaced' then r.other_teacher_name
+                else null
+              end
+            where id = v_existing;
+          elsif r.want_status = 'planned'
+                and v_from_ov
+                and v_status in ('cancelled', 'replaced')
+          then
+            -- Override entry became normal: restore only override-sourced
+            update public.lessons
+            set status = 'planned', status_from_override = false, other_teacher_name = null
+            where id = v_existing;
+          end if;
+          -- Manual cancelled/replaced (flag false) + normal override entry: leave alone
+        else
+          -- Standard day (no override): restore only override-sourced flags
+          if v_from_ov and v_status in ('cancelled', 'replaced') then
+            update public.lessons
+            set status = 'planned', status_from_override = false, other_teacher_name = null
+            where id = v_existing;
+          end if;
+        end if;
+      else
+        -- dry-run: count kept when we would skip a status change due to marks (already handled)
+        null;
       end if;
     else
       insert into _gl_counts (journal_id, created)
@@ -147,15 +194,48 @@ begin
         set created = _gl_counts.created + 1;
       if not p_dry_run then
         insert into public.lessons (
-          journal_id, lesson_date, lesson_number, status, kind, other_teacher_name
+          journal_id, lesson_date, lesson_number, status, kind,
+          other_teacher_name, status_from_override
         ) values (
           r.journal_id, r.lesson_date, r.slot_number, r.want_status, 'regular',
-          case when r.want_status = 'replaced' then r.other_teacher_name else null end
+          case when r.want_status = 'replaced' then r.other_teacher_name else null end,
+          (r.want_status in ('cancelled', 'replaced') and r.from_override)
         );
       end if;
     end if;
   end loop;
 
+  -- Override deleted / slot gone: restore override-sourced cancelled/replaced still not in expected
+  for r in
+    select l.id, l.journal_id, l.status, l.status_from_override
+    from public.lessons l
+    where l.lesson_date between v_starts and v_ends
+      and l.kind = 'regular'
+      and l.status_from_override
+      and l.status in ('cancelled', 'replaced')
+      and not exists (
+        select 1 from _gl_expected e
+        where e.journal_id = l.journal_id
+          and e.lesson_date = l.lesson_date
+          and e.slot_number = l.lesson_number
+      )
+  loop
+    v_has_marks :=
+      exists (select 1 from public.lesson_records lr where lr.lesson_id = r.id)
+      or exists (select 1 from public.assessments a where a.lesson_id = r.id);
+    if v_has_marks then
+      insert into _gl_counts (journal_id, kept_with_data)
+      values (r.journal_id, 1)
+      on conflict (journal_id) do update
+        set kept_with_data = _gl_counts.kept_with_data + 1;
+    elsif not p_dry_run then
+      update public.lessons
+      set status = 'planned', status_from_override = false, other_teacher_name = null
+      where id = r.id;
+    end if;
+  end loop;
+
+  -- Remove bare planned regular no longer expected
   for r in
     select l.id, l.journal_id, l.lesson_date, l.lesson_number, l.status, l.kind,
            l.topic, l.plan_item_id
@@ -311,3 +391,63 @@ grant execute on function public.generate_lessons_preview(uuid) to authenticated
 
 comment on function public.generate_lessons_preview(uuid) is
   'T-078: dry-run of generate_lessons per journal (shared core). Writes nothing.';
+
+-- Manual replace clears provenance flag (REWORK 3)
+create or replace function public.set_lesson_replaced(
+  p_lesson_id uuid,
+  p_other_teacher_name text default null,
+  p_note text default null
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_kind public.lesson_kind;
+  v_status public.lesson_status;
+  v_name text := nullif(btrim(coalesce(p_other_teacher_name, '')), '');
+begin
+  select l.kind, l.status into v_kind, v_status
+  from public.lessons l
+  where l.id = p_lesson_id;
+
+  if v_kind is null then
+    raise exception 'set_lesson_replaced: lesson % not found or not visible', p_lesson_id;
+  end if;
+
+  if v_kind is distinct from 'regular' and v_status is distinct from 'replaced' then
+    raise exception 'lesson_not_replaceable: only regular lessons can be marked replaced'
+      using errcode = 'P0001';
+  end if;
+
+  if v_status = 'replaced' then
+    update public.lessons
+    set
+      other_teacher_name = coalesce(v_name, other_teacher_name),
+      note = case when p_note is null then note else nullif(btrim(p_note), '') end,
+      status_from_override = false
+    where id = p_lesson_id;
+    return;
+  end if;
+
+  if v_kind is distinct from 'regular' then
+    raise exception 'lesson_not_replaceable: only regular lessons can be marked replaced'
+      using errcode = 'P0001';
+  end if;
+
+  update public.lessons
+  set
+    status = 'replaced',
+    other_teacher_name = v_name,
+    note = case when p_note is null then note else nullif(btrim(p_note), '') end,
+    status_from_override = false
+  where id = p_lesson_id;
+end;
+$$;
+
+revoke all on function public.set_lesson_replaced(uuid, text, text) from public, anon;
+grant execute on function public.set_lesson_replaced(uuid, text, text) to authenticated;
+
+comment on function public.set_lesson_replaced(uuid, text, text) is
+  'D6: mark regular lesson replaced; clears status_from_override (manual).';
