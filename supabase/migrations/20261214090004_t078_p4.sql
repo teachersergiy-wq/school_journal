@@ -1,4 +1,4 @@
--- T-078 part 4: generate_lessons + status_from_override (REWORK 5).
+-- T-078 part 4: generate_lessons + status_from_override (REWORK 6).
 -- Apply after 90001–90003. Do not apply to live without ACCEPTED + owner signal.
 
 alter table public.lessons
@@ -251,11 +251,12 @@ begin
     end if;
   end loop;
 
-  -- Override deleted / slot gone: override-sourced cancelled/replaced not in expected
-  -- Outcome: with marks → kept; without → restored then deleted (= removed).
-  -- Preview must count the same (REWORK 5).
+  -- Override deleted / slot gone: override-sourced cancelled/replaced not in expected.
+  -- REWORK 6: marks OR topic OR plan_item_id → keep as planned (clear flag/name),
+  -- count kept_with_data once; else remove. Preview counts match real.
   for r in
-    select l.id, l.journal_id, l.status, l.status_from_override
+    select l.id, l.journal_id, l.status, l.status_from_override,
+           l.topic, l.plan_item_id
     from public.lessons l
     where l.lesson_date between v_starts and v_ends
       and l.kind = 'regular'
@@ -268,18 +269,26 @@ begin
           and e.slot_number = l.lesson_number
       )
   loop
-    v_has_marks :=
+    v_has_data :=
       exists (select 1 from public.lesson_records lr where lr.lesson_id = r.id)
-      or exists (select 1 from public.assessments a where a.lesson_id = r.id);
-    if v_has_marks then
+      or exists (select 1 from public.assessments a where a.lesson_id = r.id)
+      or (r.topic is not null and btrim(r.topic) <> '')
+      or r.plan_item_id is not null;
+    if v_has_data then
       insert into _gl_counts (journal_id, kept_with_data)
       values (r.journal_id, 1)
       on conflict (journal_id) do update
         set kept_with_data = _gl_counts.kept_with_data + 1;
       insert into _gl_counted (lesson_id) values (r.id)
       on conflict do nothing;
+      if not p_dry_run then
+        update public.lessons
+        set status = 'planned',
+            status_from_override = false,
+            other_teacher_name = null
+        where id = r.id;
+      end if;
     else
-      -- Will become planned then be removed as bare planned not in expected
       insert into _gl_counts (journal_id, removed)
       values (r.journal_id, 1)
       on conflict (journal_id) do update
@@ -287,7 +296,6 @@ begin
       insert into _gl_counted (lesson_id) values (r.id)
       on conflict do nothing;
       if not p_dry_run then
-        -- Delete directly (same end state as restore+delete of bare planned)
         delete from public.lessons where id = r.id;
       end if;
     end if;
