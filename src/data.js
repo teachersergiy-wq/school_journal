@@ -18,6 +18,25 @@ for (const journalLessons of Object.values(lessons)) {
 }
 const records={'alg-13':{'student-01':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['active'],exits:[],assessments:[{value:11,kind:'current'}]},'student-02':{isAbsent:false,homework:'partial',hasNotebook:true,hasTextbook:false,notTakingNotes:false,boardRefused:false,lateMinutes:5,behavior:['talks'],exits:[],assessments:[]},'student-03':{isAbsent:true,homework:null,hasNotebook:null,hasTextbook:null,notTakingNotes:null,boardRefused:false,lateMinutes:null,behavior:[],exits:[],assessments:[]},'student-04':{isAbsent:false,homework:'not_done',hasNotebook:false,hasTextbook:true,notTakingNotes:true,boardRefused:true,lateMinutes:null,behavior:['uses_phone'],exits:[{reason:'toilet'}],assessments:[]},'student-05':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['helps'],exits:[],assessments:[{value:9,kind:'board'}]}}};
 
+const mockCalendarDays = new Set(['2026-11-18']);
+function mockGenerationSlots(term, existingLessons) {
+  const latest = existingLessons.map((lesson) => lesson.date).filter(Boolean).sort().at(-1) ?? term.startsOn;
+  const cursor = new Date(latest + 'T12:00:00');
+  cursor.setDate(cursor.getDate() + 1);
+  const dates = [];
+  let skippedCalendar = 0;
+  const end = new Date(term.endsOn + 'T12:00:00');
+  while (cursor <= end) {
+    if ([1, 3, 5].includes(cursor.getDay())) {
+      const day = cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0') + '-' + String(cursor.getDate()).padStart(2, '0');
+      if (mockCalendarDays.has(day)) skippedCalendar += 1;
+      else dates.push(day);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { dates, skippedCalendar };
+}
+
 export class MockJournalRepository {
   constructor() { this.mode = 'mock'; }
   async signIn(email, password) {
@@ -128,6 +147,82 @@ export class MockJournalRepository {
         effectiveTopic
       };
     });
+  }
+  async getJournalSequence(journalId, termId = null) {
+    await this.syncHeldLessons(journalId);
+    const terms = [
+      { id: 'demo-term-1', name: 'I семестр', startsOn: '2026-09-01', endsOn: '2026-12-31' },
+      { id: 'demo-term-2', name: 'II семестр', startsOn: '2027-01-01', endsOn: '2027-05-31' }
+    ];
+    const slotsByDate = await this.getBellSlotsForDates((lessons[journalId] ?? []).map((lesson) => lesson.date));
+    const all = this.getNumberedLessons(journalId).map((lesson) => {
+      const term = terms.find((item) => lesson.date >= item.startsOn && lesson.date <= item.endsOn);
+      const slot = (slotsByDate.get(lesson.date) ?? []).find((item) => item.number === Number(lesson.number));
+      return { ...lesson, startsAt: slot?.startsAt ?? null, endsAt: slot?.endsAt ?? null, termId: term?.id ?? null };
+    });
+    const selected = terms.find((term) => term.id === termId);
+    const filtered = selected ? all.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn) : all;
+    const planItems = (mockPlanTopics[journalId] ?? []).map((topic, index) => ({
+      id: journalId + '-plan-' + index,
+      termId: terms[0].id,
+      position: index + 1,
+      topic
+    })).filter((item) => !selected || item.termId === selected.id);
+    return { lessons: filtered, terms, planItems };
+  }
+  async previewGenerateLessons(termId) {
+    const terms = [
+      { id: 'demo-term-1', name: 'I семестр', startsOn: '2026-09-01', endsOn: '2026-12-31' },
+      { id: 'demo-term-2', name: 'II семестр', startsOn: '2027-01-01', endsOn: '2027-05-31' }
+    ];
+    const term = terms.find((item) => item.id === termId);
+    if (!term) throw new Error('Оберіть семестр для формування уроків.');
+    return journals.map((journal) => {
+      const existing = (lessons[journal.id] ?? []).filter((lesson) =>
+        lesson.kind === 'regular' && lesson.date >= term.startsOn && lesson.date <= term.endsOn
+      );
+      const planCount = term.id === 'demo-term-1' ? (mockPlanTopics[journal.id] ?? []).length : 0;
+      const schedule = mockGenerationSlots(term, existing);
+      const match = String(journal.className).match(/^(\d+)-(.+)$/);
+      return {
+        journalId: journal.id,
+        classGrade: match ? Number(match[1]) : null,
+        classLetter: match?.[2] ?? '',
+        subjectName: journal.subject,
+        toCreate: Math.min(Math.max(planCount - existing.length, 0), schedule.dates.length),
+        alreadyExist: existing.length,
+        skippedCalendar: schedule.skippedCalendar,
+        toRemove: 0,
+        keptWithData: 0
+      };
+    });
+  }
+  async generateLessons(termId) {
+    const preview = await this.previewGenerateLessons(termId);
+    let created = 0, skippedExists = 0, skippedCalendar = 0, removed = 0, keptWithData = 0;
+    const term = termId === 'demo-term-1'
+      ? { startsOn: '2026-09-01', endsOn: '2026-12-31' }
+      : { startsOn: '2027-01-01', endsOn: '2027-05-31' };
+    for (const row of preview) {
+      const items = lessons[row.journalId] ?? (lessons[row.journalId] = []);
+      const existing = items.filter((lesson) =>
+        lesson.kind === 'regular' && lesson.date >= term.startsOn && lesson.date <= term.endsOn
+      );
+      const schedule = mockGenerationSlots(term, existing);
+      for (const day of schedule.dates.slice(0, row.toCreate)) {
+        items.push({
+          id: 'demo-generated-' + (++mockLessonId), date: day, number: 1, topic: '',
+          status: 'planned', kind: 'regular', workType: null, note: '',
+          planItem: true, otherTeacherName: ''
+        });
+        created += 1;
+      }
+      skippedExists += row.alreadyExist;
+      skippedCalendar += row.skippedCalendar;
+      removed += row.toRemove;
+      keptWithData += row.keptWithData;
+    }
+    return { created, skippedExists, skippedCalendar, removed, keptWithData };
   }
   async getLessons(id) {
     return this.getNumberedLessons(id)

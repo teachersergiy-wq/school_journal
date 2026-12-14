@@ -311,6 +311,78 @@ export class SupabaseJournalRepository {
     return schedules.get(day) ?? Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
   }
 
+  async getJournalSequence(journalId, termId = null) {
+    await this.syncHeldLessons(journalId);
+    const [sequenceRows, terms, planRows, lessonRows] = await Promise.all([
+      this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null }),
+      this.client.get('terms', { select: 'id,name,starts_on,ends_on', order: 'starts_on.asc' }),
+      this.client.get('lesson_plan_items', { select: 'id,term_id,position,topic', journal_id: 'eq.' + journalId, order: 'term_id.asc,position.asc' }),
+      this.client.get('lessons', { select: 'id,other_teacher_name', journal_id: 'eq.' + journalId })
+    ]);
+    const dates = [...new Set((sequenceRows ?? []).map((row) => row.lesson_date))];
+    const slotsByDate = await this.getBellSlotsForDates(dates);
+    const teachers = new Map((lessonRows ?? []).map((row) => [row.id, row.other_teacher_name ?? '']));
+    const lessons = (sequenceRows ?? []).map((row) => {
+      const slot = (slotsByDate.get(row.lesson_date) ?? []).find((item) => item.number === Number(row.slot_number));
+      return {
+        id: row.lesson_id,
+        date: row.lesson_date,
+        number: Number(row.slot_number),
+        continuousNumber: row.continuous_number == null ? null : Number(row.continuous_number),
+        startsAt: row.starts_at ?? slot?.startsAt ?? null,
+        endsAt: slot?.endsAt ?? null,
+        topic: row.topic ?? '',
+        effectiveTopic: row.effective_topic ?? '',
+        status: row.status ?? 'planned',
+        kind: row.kind ?? 'regular',
+        workType: row.work_type ?? null,
+        planItemId: row.plan_item_id ?? null,
+        planPosition: row.plan_position == null ? null : Number(row.plan_position),
+        otherTeacherName: teachers.get(row.lesson_id) ?? ''
+      };
+    });
+    const allTerms = (terms ?? []).map((term) => ({
+      id: term.id, name: term.name, startsOn: term.starts_on, endsOn: term.ends_on
+    }));
+    const selected = allTerms.find((term) => term.id === termId);
+    const filteredLessons = selected
+      ? lessons.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn)
+      : lessons;
+    const planItems = (planRows ?? []).map((item) => ({
+      id: item.id, termId: item.term_id, position: Number(item.position), topic: item.topic ?? ''
+    })).filter((item) => !selected || item.termId === selected.id);
+    return { lessons: filteredLessons, terms: allTerms, planItems };
+  }
+
+  async previewGenerateLessons(termId) {
+    if (!termId) throw new Error('Оберіть семестр для формування уроків.');
+    const rows = await this.client.rpc('generate_lessons_preview', { p_term_id: termId });
+    return (rows ?? []).map((row) => ({
+      journalId: row.journal_id,
+      classGrade: row.class_grade == null ? null : Number(row.class_grade),
+      classLetter: row.class_letter ?? '',
+      subjectName: row.subject_name ?? '',
+      toCreate: Number(row.to_create ?? 0),
+      alreadyExist: Number(row.already_exist ?? 0),
+      skippedCalendar: Number(row.skipped_calendar ?? 0),
+      toRemove: Number(row.to_remove ?? 0),
+      keptWithData: Number(row.kept_with_data ?? 0)
+    }));
+  }
+
+  async generateLessons(termId) {
+    if (!termId) throw new Error('Оберіть семестр для формування уроків.');
+    const rows = await this.client.rpc('generate_lessons', { p_term_id: termId });
+    const result = Array.isArray(rows) ? (rows[0] ?? {}) : (rows ?? {});
+    return {
+      created: Number(result.created ?? 0),
+      skippedExists: Number(result.skipped_exists ?? 0),
+      skippedCalendar: Number(result.skipped_calendar ?? 0),
+      removed: Number(result.removed ?? 0),
+      keptWithData: Number(result.kept_with_data ?? 0)
+    };
+  }
+
   async getLessons(journalId) {
     await this.syncHeldLessons(journalId);
     const [rows, numberRows, sequence] = await Promise.all([
