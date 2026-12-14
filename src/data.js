@@ -129,6 +129,28 @@ export class MockJournalRepository {
       };
     });
   }
+  async getJournalSequence(journalId, termId = null) {
+    await this.syncHeldLessons(journalId);
+    const terms = [
+      { id: 'demo-term-1', name: 'I семестр', startsOn: '2026-09-01', endsOn: '2026-12-31' },
+      { id: 'demo-term-2', name: 'II семестр', startsOn: '2027-01-01', endsOn: '2027-05-31' }
+    ];
+    const slotsByDate = await this.getBellSlotsForDates((lessons[journalId] ?? []).map((lesson) => lesson.date));
+    const all = this.getNumberedLessons(journalId).map((lesson) => {
+      const term = terms.find((item) => lesson.date >= item.startsOn && lesson.date <= item.endsOn);
+      const slot = (slotsByDate.get(lesson.date) ?? []).find((item) => item.number === Number(lesson.number));
+      return { ...lesson, startsAt: slot?.startsAt ?? null, endsAt: slot?.endsAt ?? null, termId: term?.id ?? null };
+    });
+    const selected = terms.find((term) => term.id === termId);
+    const filtered = selected ? all.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn) : all;
+    const planItems = (mockPlanTopics[journalId] ?? []).map((topic, index) => ({
+      id: journalId + '-plan-' + index,
+      termId: index < Math.ceil((mockPlanTopics[journalId] ?? []).length / 2) ? terms[0].id : terms[1].id,
+      position: index + 1,
+      topic
+    })).filter((item) => !selected || item.termId === selected.id);
+    return { lessons: filtered, terms, planItems };
+  }
   async getLessons(id) {
     return this.getNumberedLessons(id)
       .filter((lesson) => ['planned', 'held'].includes(lesson.status))
