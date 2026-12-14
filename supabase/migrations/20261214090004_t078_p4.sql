@@ -1,13 +1,41 @@
--- T-078 part 4: generate_lessons + status_from_override (REWORK 3).
+-- T-078 part 4: generate_lessons + status_from_override (REWORK 4).
 -- Apply after 90001–90003. Do not apply to live without ACCEPTED + owner signal.
 
 -- Provenance flag: cancelled/replaced set by generate from a day_override.
--- Manual status changes (set_lesson_replaced etc.) clear it.
+-- Manual status changes clear it via trigger (and set_lesson_replaced).
 alter table public.lessons
   add column if not exists status_from_override boolean not null default false;
 
 comment on column public.lessons.status_from_override is
   'T-078 technical: true when cancelled/replaced was set by generate_lessons from a day_override; cleared on manual status change. Not for app UI.';
+
+-- REWORK 4: any manual status change clears the flag; generate_lessons sets
+-- app.sj_generate_lessons so the trigger does not fire on its own writes.
+create or replace function private.clear_status_from_override_on_manual()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if current_setting('app.sj_generate_lessons', true) = '1' then
+    return new;
+  end if;
+  if new.status is distinct from old.status then
+    new.status_from_override := false;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.clear_status_from_override_on_manual()
+  from public, anon, authenticated;
+
+drop trigger if exists lessons_clear_status_from_override on public.lessons;
+create trigger lessons_clear_status_from_override
+  before update of status on public.lessons
+  for each row
+  execute function private.clear_status_from_override_on_manual();
 
 create or replace function private.generate_lessons_core(
   p_term_id uuid,
@@ -46,6 +74,11 @@ begin
   from public.terms t where t.id = p_term_id;
   if v_starts is null then
     raise exception 'generate_lessons: term % not found or not visible', p_term_id;
+  end if;
+
+  -- Let the status trigger know these writes are from generate_lessons.
+  if not p_dry_run then
+    perform set_config('app.sj_generate_lessons', '1', true);
   end if;
 
   create temporary table if not exists _gl_counts (
@@ -136,6 +169,7 @@ begin
       end if;
 
       -- E.3 hard: records/assessments → never change status; count kept_with_data
+      -- (topic/plan_item_id alone do NOT block status from override — Claude E.1/E.3)
       v_has_marks :=
         exists (select 1 from public.lesson_records lr where lr.lesson_id = v_existing)
         or exists (select 1 from public.assessments a where a.lesson_id = v_existing);
@@ -147,6 +181,14 @@ begin
           on conflict (journal_id) do update
             set kept_with_data = _gl_counts.kept_with_data + 1;
         end if;
+        continue;
+      end if;
+
+      -- REWORK 4: manual cancelled/replaced (flag false) never changed by generate
+      -- under any override state (normal / cancelled / replaced / deleted).
+      if not coalesce(v_from_ov, false)
+         and v_status in ('cancelled', 'replaced')
+      then
         continue;
       end if;
 
@@ -174,7 +216,6 @@ begin
             set status = 'planned', status_from_override = false, other_teacher_name = null
             where id = v_existing;
           end if;
-          -- Manual cancelled/replaced (flag false) + normal override entry: leave alone
         else
           -- Standard day (no override): restore only override-sourced flags
           if v_from_ov and v_status in ('cancelled', 'replaced') then
@@ -183,9 +224,6 @@ begin
             where id = v_existing;
           end if;
         end if;
-      else
-        -- dry-run: count kept when we would skip a status change due to marks (already handled)
-        null;
       end if;
     else
       insert into _gl_counts (journal_id, created)
@@ -392,7 +430,7 @@ grant execute on function public.generate_lessons_preview(uuid) to authenticated
 comment on function public.generate_lessons_preview(uuid) is
   'T-078: dry-run of generate_lessons per journal (shared core). Writes nothing.';
 
--- Manual replace clears provenance flag (REWORK 3)
+-- Manual replace still sets flag false explicitly (trigger also covers direct UPDATE).
 create or replace function public.set_lesson_replaced(
   p_lesson_id uuid,
   p_other_teacher_name text default null,
