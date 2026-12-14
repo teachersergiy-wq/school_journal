@@ -145,7 +145,7 @@ export class MockJournalRepository {
     const filtered = selected ? all.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn) : all;
     const planItems = (mockPlanTopics[journalId] ?? []).map((topic, index) => ({
       id: journalId + '-plan-' + index,
-      termId: index < Math.ceil((mockPlanTopics[journalId] ?? []).length / 2) ? terms[0].id : terms[1].id,
+      termId: terms[0].id,
       position: index + 1,
       topic
     })).filter((item) => !selected || item.termId === selected.id);
