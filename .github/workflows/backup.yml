@@ -1,0 +1,97 @@
+name: Database backup (public schema)
+
+# T-043 — free backup on Supabase Free (no built-in daily backups).
+# Approach A: scheduled GitHub Actions + pg_dump → Actions artifact (90 days).
+# Never commits dumps to the public repo. Never dumps auth.users.
+#
+# Required repository secret (owner adds once):
+#   SJ_BACKUP_DB_URL  — Postgres connection string from Supabase
+#                       Project Settings → Database → Connection string (URI).
+#                       Prefer the direct host (db.<ref>.supabase.co:5432),
+#                       user postgres.<ref> or postgres, SSL required.
+#                       Do not put this value in code, Hub, or workflow logs.
+
+on:
+  schedule:
+    # Weekly, Monday 04:17 UTC (low traffic; keeps Free Actions minutes modest)
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check secret
+        env:
+          SJ_BACKUP_DB_URL: ${{ secrets.SJ_BACKUP_DB_URL }}
+        run: |
+          if [[ -z "${SJ_BACKUP_DB_URL:-}" ]]; then
+            echo "::error::Secret SJ_BACKUP_DB_URL is not set."
+            echo "Owner: add it under Settings → Secrets and variables → Actions."
+            echo "Value: Supabase Database URI (direct, SSL). See docs/BACKUP.md."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          pg_dump --version
+
+      - name: Dump public schema (schema + data)
+        env:
+          SJ_BACKUP_DB_URL: ${{ secrets.SJ_BACKUP_DB_URL }}
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          out="school_journal_public_${stamp}.sql"
+          echo "Writing ${out} (public schema only; auth excluded by --schema=public)"
+
+          # --schema=public: no auth.*, no storage.*, no realtime.*
+          # --no-owner --no-acl: restore without matching roles on a new Free project
+          # SSL: Supabase requires it; connection string usually has sslmode=require
+          pg_dump \
+            --dbname="$SJ_BACKUP_DB_URL" \
+            --schema=public \
+            --no-owner \
+            --no-acl \
+            --format=plain \
+            --file="$out"
+
+          # Basic sanity: file non-empty and looks like a dump
+          bytes="$(wc -c < "$out")"
+          if [[ "$bytes" -lt 1000 ]]; then
+            echo "::error::Dump too small (${bytes} bytes) — refuse to publish artifact"
+            exit 1
+          fi
+          if ! grep -q 'PostgreSQL database dump' "$out"; then
+            echo "::error::Dump header missing — refuse to publish artifact"
+            exit 1
+          fi
+
+          # Do not echo connection string or dump contents
+          echo "Dump size: ${bytes} bytes"
+          echo "DUMP_FILE=${out}" >> "$GITHUB_ENV"
+
+          # Compress for artifact storage
+          gzip -9 "$out"
+          echo "DUMP_GZ=${out}.gz" >> "$GITHUB_ENV"
+          echo "Compressed size: $(wc -c < "${out}.gz") bytes"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: school-journal-public-backup
+          path: ${{ env.DUMP_GZ }}
+          # Free tier default retention is 90 days for public repos on GitHub-hosted
+          retention-days: 90
+          if-no-files-found: error
