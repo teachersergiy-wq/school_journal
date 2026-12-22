@@ -1,6 +1,7 @@
 import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
 import { deriveReplacementPeriods } from './replacements.js';
+import { mapDayScheduleRows } from './schedule.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const toArray = (value) => {
@@ -304,6 +305,16 @@ export class SupabaseJournalRepository {
       for (const day of dates) result.set(day, fallback());
     }
     return result;
+  }
+
+  async getDaySchedule(day, teacherId = null) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
+    try {
+      const rows = await this.client.rpc('get_day_schedule', { p_day: day, p_teacher_id: teacherId });
+      return mapDayScheduleRows(rows ?? []);
+    } catch {
+      throw new Error('Не вдалося завантажити розклад на день. Перевірте доступ і повторіть спробу.');
+    }
   }
 
   async getBellSlots(day) {
