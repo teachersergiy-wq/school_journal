@@ -614,19 +614,22 @@ export class SupabaseJournalRepository {
       } : null;
       return { id: row.student_id, fullName: row.full_name, isActive: row.is_active, record };
     });
-    const scheduled = (scheduleRows ?? []).find((row) => row.lesson_id === lessonId);
+    const scheduled = Array.isArray(scheduleRows) ? scheduleRows.find((row) => row.lesson_id === lessonId) : null;
+    const windowLesson = (rows ?? [])[0];
     return {
-      journal: { id: lessonRow.journal_id },
+      journal: { id: lessonRow.journal_id ?? windowLesson?.journal_id ?? null },
       lesson: {
         id: lessonRow.id,
         date: lessonRow.lesson_date,
         number: Number(lessonRow.lesson_number),
         topic: lessonRow.topic ?? '',
-        effectiveTopic: scheduled?.effective_topic ?? lessonRow.topic ?? '',
+        effectiveTopic: scheduled?.effective_topic ?? windowLesson?.effective_topic ?? lessonRow.topic ?? '',
         status: lessonRow.status ?? 'planned',
         workType: lessonRow.work_type ?? null,
         kind: lessonRow.kind ?? 'regular',
-        continuousNumber: scheduled?.continuous_number == null ? null : Number(scheduled.continuous_number),
+        continuousNumber: scheduled?.continuous_number == null
+          ? (windowLesson?.lesson_continuous_number == null ? null : Number(windowLesson.lesson_continuous_number))
+          : Number(scheduled.continuous_number),
         otherTeacherName: lessonRow.other_teacher_name ?? '',
         note: lessonRow.note ?? ''
       },
