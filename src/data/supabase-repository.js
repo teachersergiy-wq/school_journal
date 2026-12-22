@@ -309,6 +309,7 @@ export class SupabaseJournalRepository {
 
   async getDaySchedule(day, teacherId = null) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
+    await this.syncHeldLessons(null);
     try {
       const rows = await this.client.rpc('get_day_schedule', { p_day: day, p_teacher_id: teacherId });
       return mapDayScheduleRows(rows ?? []);
@@ -563,7 +564,11 @@ export class SupabaseJournalRepository {
   }
 
   async getLessonWindow(lessonId) {
-    const [rows, marks] = await Promise.all([
+    const [lessonRows, rows, marks] = await Promise.all([
+      this.client.get('lessons', {
+        select: 'id,journal_id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name',
+        id: 'eq.' + lessonId
+      }),
       this.client.get('v_lesson_window', {
         select: 'lesson_id,journal_id,lesson_date,lesson_number,topic,lesson_status,lesson_work_type,lesson_kind,lesson_continuous_number,lesson_other_teacher_name,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
         lesson_id: 'eq.' + lessonId,
@@ -575,6 +580,9 @@ export class SupabaseJournalRepository {
         order: 'code.asc'
       })
     ]);
+    const lessonRow = Array.isArray(lessonRows) ? lessonRows[0] : lessonRows;
+    if (!lessonRow) throw new Error('Урок не знайдено.');
+    const scheduleRows = await this.client.rpc('get_day_schedule', { p_day: lessonRow.lesson_date, p_teacher_id: null });
     const behaviorMarks = (marks ?? []).map((mark) => ({
       id: mark.code,
       ...(mark.id ? { uuid: mark.id } : {}),
@@ -604,27 +612,24 @@ export class SupabaseJournalRepository {
         journalValue: row.journal_value ?? null,
         journalKind: row.journal_kind ?? null
       } : null;
-      return {
-        id: row.student_id,
-        fullName: row.full_name,
-        isActive: row.is_active,
-        record
-      };
+      return { id: row.student_id, fullName: row.full_name, isActive: row.is_active, record };
     });
-    const first = rows?.[0];
+    const scheduled = (scheduleRows ?? []).find((row) => row.lesson_id === lessonId);
     return {
-      journal: first ? { id: first.journal_id } : null,
-      lesson: first ? {
-        id: first.lesson_id,
-        date: first.lesson_date,
-        number: Number(first.lesson_number),
-        topic: first.topic ?? '',
-        status: first.lesson_status ?? 'planned',
-        workType: first.lesson_work_type ?? null,
-        kind: first.lesson_kind ?? 'regular',
-        continuousNumber: first.lesson_continuous_number == null ? null : Number(first.lesson_continuous_number),
-        otherTeacherName: first.lesson_other_teacher_name ?? ''
-      } : { id: lessonId },
+      journal: { id: lessonRow.journal_id },
+      lesson: {
+        id: lessonRow.id,
+        date: lessonRow.lesson_date,
+        number: Number(lessonRow.lesson_number),
+        topic: lessonRow.topic ?? '',
+        effectiveTopic: scheduled?.effective_topic ?? lessonRow.topic ?? '',
+        status: lessonRow.status ?? 'planned',
+        workType: lessonRow.work_type ?? null,
+        kind: lessonRow.kind ?? 'regular',
+        continuousNumber: scheduled?.continuous_number == null ? null : Number(scheduled.continuous_number),
+        otherTeacherName: lessonRow.other_teacher_name ?? '',
+        note: lessonRow.note ?? ''
+      },
       behaviorMarks,
       students
     };
