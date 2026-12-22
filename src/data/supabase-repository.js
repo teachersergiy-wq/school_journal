@@ -582,7 +582,7 @@ export class SupabaseJournalRepository {
     ]);
     const lessonRow = Array.isArray(lessonRows) ? lessonRows[0] : lessonRows;
     if (!lessonRow) throw new Error('Урок не знайдено.');
-    const scheduleRows = await this.client.rpc('get_day_schedule', { p_day: lessonRow.lesson_date, p_teacher_id: null });
+    const sequenceRows = await this.client.rpc('get_journal_sequence', { p_journal_id: lessonRow.journal_id, p_term_id: null });
     const behaviorMarks = (marks ?? []).map((mark) => ({
       id: mark.code,
       ...(mark.id ? { uuid: mark.id } : {}),
@@ -614,7 +614,7 @@ export class SupabaseJournalRepository {
       } : null;
       return { id: row.student_id, fullName: row.full_name, isActive: row.is_active, record };
     });
-    const scheduled = Array.isArray(scheduleRows) ? scheduleRows.find((row) => row.lesson_id === lessonId) : null;
+    const sequenceLesson = Array.isArray(sequenceRows) ? sequenceRows.find((row) => row.lesson_id === lessonId) : null;
     const windowLesson = (rows ?? [])[0];
     return {
       journal: { id: lessonRow.journal_id ?? windowLesson?.journal_id ?? null },
@@ -623,13 +623,13 @@ export class SupabaseJournalRepository {
         date: lessonRow.lesson_date,
         number: Number(lessonRow.lesson_number),
         topic: lessonRow.topic ?? '',
-        effectiveTopic: scheduled?.effective_topic ?? windowLesson?.effective_topic ?? lessonRow.topic ?? '',
+        effectiveTopic: sequenceLesson?.effective_topic ?? windowLesson?.effective_topic ?? lessonRow.topic ?? '',
         status: lessonRow.status ?? 'planned',
         workType: lessonRow.work_type ?? null,
         kind: lessonRow.kind ?? 'regular',
-        continuousNumber: scheduled?.continuous_number == null
+        continuousNumber: sequenceLesson?.continuous_number == null
           ? (windowLesson?.lesson_continuous_number == null ? null : Number(windowLesson.lesson_continuous_number))
-          : Number(scheduled.continuous_number),
+          : Number(sequenceLesson.continuous_number),
         otherTeacherName: lessonRow.other_teacher_name ?? '',
         note: lessonRow.note ?? ''
       },
