@@ -438,7 +438,7 @@ export class MockJournalRepository {
     const journal = journals.find((x) => x.id === journalId);
     let lesson = this.getNumberedLessons(journalId).find((x) => x.id === lessonId);
     if (!lesson && journal && String(lessonId).startsWith('demo-day-')) {
-      const match = String(lessonId).match(/^demo-day-(\\d{4}-\\d{2}-\\d{2})-(.+)-(\\d+)$/);
+      const match = String(lessonId).match(/^demo-day-(\d{4}-\d{2}-\d{2})-(.+)-(\d+)$/);
       if (match && match[2] === journalId) {
         const day = match[1], number = Number(match[3]);
         const topicIndex = (lessons[journalId] ?? []).filter((item) => item.planItem === true && item.date <= day).length;
