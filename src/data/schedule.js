@@ -5,6 +5,13 @@ export function localIsoDate(value = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+export function invalidateScheduleCache(state) {
+  state.homeScheduleRows = [];
+  state.homeScheduleDate = null;
+  state.homeScheduleLoadingDate = null;
+  state.homeScheduleError = '';
+}
+
 export function shiftIsoDate(day, offset) {
   const value = new Date(String(day) + 'T12:00:00');
   if (Number.isNaN(value.getTime())) throw new Error('Некоректна дата розкладу.');
