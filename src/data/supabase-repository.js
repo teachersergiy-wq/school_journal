@@ -308,7 +308,7 @@ export class SupabaseJournalRepository {
   }
 
   async getDaySchedule(day, teacherId = null) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
     try {
       const rows = await this.client.rpc('get_day_schedule', { p_day: day, p_teacher_id: teacherId });
       return mapDayScheduleRows(rows ?? []);
