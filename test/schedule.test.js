@@ -97,3 +97,18 @@ test('mock schedule browsing does not create lessons in repository state', async
   assert.ok(opened.lesson.date);
   assert.ok(opened.lesson.effectiveTopic);
 });
+
+test('Supabase day schedule syncs held lessons for all journals before reading the day', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return name === 'get_day_schedule' ? [{ slot_number: 1, lesson_id: 'lesson-1' }] : null;
+    },
+    async get() { return []; }
+  });
+  const rows = await repository.getDaySchedule('2026-12-23', null);
+  assert.deepEqual(calls.map((call) => call.name), ['sync_held_lessons', 'get_day_schedule']);
+  assert.deepEqual(calls[0].args, { p_journal_id: null });
+  assert.equal(rows[0].lessonId, 'lesson-1');
+});
