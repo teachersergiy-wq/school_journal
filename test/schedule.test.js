@@ -73,7 +73,7 @@ test('opening cancelled and replaced lessons loads note and planned topic even w
       },
       async rpc(name, args) {
         calls.push({ type: 'rpc', name, args });
-        if (name === 'get_day_schedule') return [{ lesson_id: 'lesson-1', effective_topic: 'Тема з календарного плану', continuous_number: 17 }];
+        if (name === 'get_journal_sequence') return [{ lesson_id: 'lesson-1', effective_topic: 'Тема з календарного плану', continuous_number: 17 }];
         throw new Error('unexpected rpc ' + name);
       }
     };
@@ -85,6 +85,7 @@ test('opening cancelled and replaced lessons loads note and planned topic even w
     assert.equal(result.lesson.continuousNumber, 17);
     assert.deepEqual(result.students, []);
     assert.ok(calls.some((call) => call.type === 'get' && call.table === 'lessons' && call.query.select.includes('note')));
+    assert.ok(calls.some((call) => call.type === 'rpc' && call.name === 'get_journal_sequence' && call.args.p_journal_id === 'journal-1'));
   }
 });
 test('mock schedule browsing does not create lessons in repository state', async () => {
