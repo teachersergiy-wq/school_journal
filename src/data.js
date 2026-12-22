@@ -138,15 +138,16 @@ export class MockJournalRepository {
     const rows = (weekly[dateValue.getDay()] ?? []).map((entry) => {
       const journal = journals.find((item) => item.id === entry.journalId);
       if (!journal) return null;
-      const items = lessons[journal.id] ?? (lessons[journal.id] = []);
-      let lesson = items.find((item) => item.date === day && Number(item.number) === entry.slot);
-      if (!lesson) {
-        lesson = { id: 'demo-day-' + day + '-' + journal.id + '-' + entry.slot, date: day, number: entry.slot,
-          topic: '', status: day < localIsoDate() ? 'held' : 'planned', kind: 'regular', workType: null,
-          note: '', otherTeacherName: '', planItem: true };
-        items.push(lesson);
-      }
-      const numbered = this.getNumberedLessons(journal.id).find((item) => item.id === lesson.id) ?? lesson;
+      const items = lessons[journal.id] ?? [];
+      const existing = items.find((item) => item.date === day && Number(item.number) === entry.slot);
+      const lesson = existing ?? {
+        id: 'demo-day-' + day + '-' + journal.id + '-' + entry.slot, date: day, number: entry.slot,
+        topic: '', status: day < localIsoDate() ? 'held' : 'planned', kind: 'regular', workType: null,
+        note: '', otherTeacherName: '', planItem: true, isVirtual: true
+      };
+      const numbered = existing
+        ? this.getNumberedLessons(journal.id).find((item) => item.id === lesson.id) ?? lesson
+        : { ...lesson, continuousNumber: null, effectiveTopic: mockPlanTopics[journal.id]?.[items.filter((item) => item.planItem === true && item.date <= day).length] ?? '' };
       const bell = bells[entry.slot];
       return {
         slotNumber: entry.slot, startsAt: bell?.[0] ?? null, endsAt: bell?.[1] ?? null,
@@ -335,8 +336,13 @@ export class MockJournalRepository {
     if (!['cancelled', 'replaced'].includes(status) || (status === 'replaced' && lesson.kind !== 'regular') || String(note ?? '').length > 300) {
       throw new Error('Не вдалося змінити статус уроку. Перевірте дані та права доступу.');
     }
+    if (status === 'cancelled' || status === 'replaced') {
+      const journalId = Object.keys(lessons).find((id) => lessons[id].some((item) => item.id === lessonId));
+      const planned = this.getNumberedLessons(journalId).find((item) => item.id === lessonId);
+      if (lesson.planItem === true && !String(lesson.topic ?? '').trim()) lesson.topic = planned?.effectiveTopic ?? '';
+      lesson.planItem = false;
+    }
     lesson.status = status;
-    if (status === 'cancelled' || status === 'replaced') lesson.planItem = false;
     lesson.note = String(note ?? '').trim();
     return { id: lessonId, status, note: lesson.note };
   }
@@ -430,7 +436,17 @@ export class MockJournalRepository {
   }
   async getLessonWindow(lessonId, journalId) {
     const journal = journals.find((x) => x.id === journalId);
-    const lesson = this.getNumberedLessons(journalId).find((x) => x.id === lessonId);
+    let lesson = this.getNumberedLessons(journalId).find((x) => x.id === lessonId);
+    if (!lesson && journal && String(lessonId).startsWith('demo-day-')) {
+      const match = String(lessonId).match(/^demo-day-(\\d{4}-\\d{2}-\\d{2})-(.+)-(\\d+)$/);
+      if (match && match[2] === journalId) {
+        const day = match[1], number = Number(match[3]);
+        const topicIndex = (lessons[journalId] ?? []).filter((item) => item.planItem === true && item.date <= day).length;
+        lesson = { id: lessonId, date: day, number, topic: '', status: day < localIsoDate() ? 'held' : 'planned',
+          kind: 'regular', workType: null, note: '', otherTeacherName: '', planItem: true,
+          continuousNumber: null, effectiveTopic: mockPlanTopics[journalId]?.[topicIndex] ?? '' };
+      }
+    }
     if (!journal || !lesson) throw Error('Урок не знайдено.');
     return {
       journal, lesson: { ...lesson }, behaviorMarks,
