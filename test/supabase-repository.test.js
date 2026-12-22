@@ -218,3 +218,30 @@ test('held sync is best-effort and bell slots fall back when a date has no sched
   assert.equal(slots.get('2027-03-01').length, 10);
   assert.equal(slots.get('2027-03-01')[0].startsAt, null);
 });
+
+test('lesson outside timetable gets effective planned topic and sequence number from journal sequence', async () => {
+  const calls = [];
+  const client = {
+    async get(table) {
+      if (table === 'lessons') return [{ id: 'extra-planned-1', journal_id: 'journal-8a', lesson_date: '2026-12-23',
+        lesson_number: 9, topic: '', status: 'planned', kind: 'regular', work_type: null, note: '', other_teacher_name: null }];
+      if (table === 'v_lesson_window' || table === 'behavior_marks') return [];
+      throw new Error('unexpected table ' + table);
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      if (name === 'get_journal_sequence') return [{
+        lesson_id: 'extra-planned-1', lesson_date: '2026-12-23', slot_number: 9,
+        continuous_number: 26, effective_topic: 'Тема плану для уроку поза розкладом'
+      }];
+      throw new Error('unexpected rpc ' + name);
+    }
+  };
+  const repository = new SupabaseJournalRepository({}, client);
+  const result = await repository.getLessonWindow('extra-planned-1');
+  assert.equal(result.lesson.topic, '');
+  assert.equal(result.lesson.effectiveTopic, 'Тема плану для уроку поза розкладом');
+  assert.equal(result.lesson.continuousNumber, 26);
+  assert.deepEqual(calls, [{ name: 'get_journal_sequence', args: { p_journal_id: 'journal-8a', p_term_id: null } }]);
+  assert.deepEqual(result.students, []);
+});
