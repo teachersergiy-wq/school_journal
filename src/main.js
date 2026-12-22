@@ -8,7 +8,7 @@ import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusC
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
-import { getScheduleDisplayModel, localIsoDate, shiftIsoDate } from './data/schedule.js';
+import { getScheduleDisplayModel, shiftIsoDate } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
