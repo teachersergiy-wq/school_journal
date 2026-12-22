@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, localIsoDate, mapDayScheduleRows, shiftIsoDate } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate } from '../src/data/schedule.js';
+import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
   assert.equal(localIsoDate(new Date(2026, 11, 23, 23, 30)), '2026-12-23');
@@ -52,4 +53,47 @@ test('mock getDaySchedule returns no slots for weekend and calendar holiday', as
   const repository = new MockJournalRepository();
   assert.deepEqual(await repository.getDaySchedule('2026-12-26'), []);
   assert.deepEqual(await repository.getDaySchedule('2026-11-18'), []);
+});
+
+test('returning home invalidates the cached day so the schedule is fetched again', () => {
+  const state = { homeScheduleRows: [{ lessonId: 'old' }], homeScheduleDate: '2026-12-23', homeScheduleLoadingDate: null, homeScheduleError: 'stale' };
+  invalidateScheduleCache(state);
+  assert.deepEqual(state, { homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '' });
+});
+test('opening cancelled and replaced lessons loads note and planned topic even without students', async () => {
+  for (const status of ['cancelled', 'replaced']) {
+    const calls = [];
+    const client = {
+      async get(table, query) {
+        calls.push({ type: 'get', table, query });
+        if (table === 'lessons') return [{ id: 'lesson-1', journal_id: 'journal-1', lesson_date: '2026-12-23', lesson_number: 2,
+          topic: '', status, kind: 'regular', work_type: null, note: 'Зберегти цю примітку', other_teacher_name: null }];
+        if (table === 'v_lesson_window' || table === 'behavior_marks') return [];
+        throw new Error('unexpected table ' + table);
+      },
+      async rpc(name, args) {
+        calls.push({ type: 'rpc', name, args });
+        if (name === 'get_day_schedule') return [{ lesson_id: 'lesson-1', effective_topic: 'Тема з календарного плану', continuous_number: 17 }];
+        throw new Error('unexpected rpc ' + name);
+      }
+    };
+    const repository = new SupabaseJournalRepository({}, client);
+    const result = await repository.getLessonWindow('lesson-1', 'journal-1');
+    assert.equal(result.lesson.status, status);
+    assert.equal(result.lesson.note, 'Зберегти цю примітку');
+    assert.equal(result.lesson.effectiveTopic, 'Тема з календарного плану');
+    assert.equal(result.lesson.continuousNumber, 17);
+    assert.deepEqual(result.students, []);
+    assert.ok(calls.some((call) => call.type === 'get' && call.table === 'lessons' && call.query.select.includes('note')));
+  }
+});
+test('mock schedule browsing does not create lessons in repository state', async () => {
+  const repository = new MockJournalRepository();
+  const before = (await repository.getLessons('algebra-8a')).length;
+  const rows = await repository.getDaySchedule('2026-12-23');
+  assert.ok(rows.length > 0);
+  assert.equal((await repository.getLessons('algebra-8a')).length, before);
+  const opened = await repository.getLessonWindow(rows.find((row) => row.journalId === 'algebra-8a').lessonId, 'algebra-8a');
+  assert.ok(opened.lesson.date);
+  assert.ok(opened.lesson.effectiveTopic);
 });
