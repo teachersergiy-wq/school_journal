@@ -8,7 +8,7 @@ import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusC
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
-import { getScheduleDisplayModel, shiftIsoDate } from './data/schedule.js';
+import { getScheduleDisplayModel, invalidateScheduleCache, shiftIsoDate } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -86,7 +86,7 @@ function home() {
     ${s.homeScheduleError && loaded ? `<div class="info-banner home-schedule-error" role="alert"><p>${esc(s.homeScheduleError)}</p><button type="button" class="secondary-button" data-action="home-reload">Повторити</button></div>` : ''}
     ${loading || (!loaded && !s.homeScheduleError) ? '<div class="home-schedule-state" role="status">Завантажуємо розклад…</div>' : ''}
     ${loaded && rows.length ? `<section class="day-schedule-list" aria-label="Уроки за слотами">${cards}</section>` : ''}
-    ${loaded && !rows.length && !s.homeScheduleError ? '<div class="home-schedule-empty"><span aria-hidden="true">☀</span><strong>Сьогодні уроків немає</strong><p>Вихідний, канікули або на цей день не заплановано занять.</p></div>' : ''}
+    ${loaded && !rows.length && !s.homeScheduleError ? '<div class="home-schedule-empty"><span aria-hidden="true">☀</span><strong>${day === localIsoDate() ? 'Сьогодні уроків немає' : 'На цей день уроків немає'}</strong><p>Вихідний, канікули або на цей день не заплановано занять.</p></div>' : ''}
     <section class="home-quick-links"><button class="journal-card" data-action="journals"><span class="subject-icon">▤</span><span class="journal-main"><strong>Журнали</strong><span>Класи та предмети</span></span><span class="card-chevron">›</span></button><button class="journal-card" data-action="replacements"><span class="subject-icon violet">↔</span><span class="journal-main"><strong>Заміни</strong><span>Кого замінював і хто замінював мене</span></span><span class="card-chevron">›</span></button></section>
   </main>${nav()}`;
   app.querySelectorAll('[data-home-lesson]').forEach((button) => button.addEventListener('click', () => openScheduleLesson(button.dataset.homeLesson, button.dataset.homeJournal)));
@@ -107,8 +107,20 @@ function home() {
 }
 
 async function openScheduleLesson(lessonId, journalId) {
-  const journal = s.journals.find((item) => item.id === journalId);
-  if (!journal) return;
+  let journal = s.journals.find((item) => item.id === journalId);
+  if (!journal) {
+    try {
+      s.journals = await repo.getJournals();
+      journal = s.journals.find((item) => item.id === journalId);
+    } catch (error) {
+      alert(error.message || 'Не вдалося оновити список журналів.');
+      return;
+    }
+  }
+  if (!journal) {
+    alert('Журнал для цього уроку недоступний. Оновіть список журналів і повторіть спробу.');
+    return;
+  }
   try {
     s.journal = journal;
     s.lessons = await repo.getLessons(journal.id);
@@ -1157,6 +1169,7 @@ document.addEventListener('click', (e) => {
     render();
   }
   if (b.dataset.action === 'home') {
+    invalidateScheduleCache(s);
     s.nav = createNavigationState('home');
     s.screen = 'home';
     render();
@@ -1164,6 +1177,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.action === 'back') {
     s.nav = navigateBack(s.nav);
     s.screen = s.nav.current.screen;
+    if (s.screen === 'home') invalidateScheduleCache(s);
     if (s.screen === 'lessons') {
       const item = s.nav.current.params;
       s.journal = s.journals.find((journal) => journal.id === item.journalId) ?? s.journal;
