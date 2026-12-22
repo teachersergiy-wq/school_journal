@@ -1,0 +1,88 @@
+export function localIsoDate(value = new Date()) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function shiftIsoDate(day, offset) {
+  const value = new Date(String(day) + 'T12:00:00');
+  if (Number.isNaN(value.getTime())) throw new Error('Некоректна дата розкладу.');
+  value.setDate(value.getDate() + Number(offset));
+  return localIsoDate(value);
+}
+
+export function mapDayScheduleRow(row = {}) {
+  return {
+    slotNumber: Number(row.slot_number ?? row.slotNumber),
+    startsAt: row.starts_at ?? row.startsAt ?? null,
+    endsAt: row.ends_at ?? row.endsAt ?? null,
+    scheduleEntryId: row.schedule_entry_id ?? row.scheduleEntryId ?? null,
+    journalId: row.journal_id ?? row.journalId ?? null,
+    classId: row.class_id ?? row.classId ?? null,
+    classGrade: row.class_grade ?? row.classGrade ?? null,
+    classLetter: row.class_letter ?? row.classLetter ?? '',
+    subjectId: row.subject_id ?? row.subjectId ?? null,
+    subjectName: row.subject_name ?? row.subjectName ?? '',
+    teacherId: row.teacher_id ?? row.teacherId ?? null,
+    room: row.room ?? null,
+    lessonId: row.lesson_id ?? row.lessonId ?? null,
+    lessonStatus: row.lesson_status ?? row.lessonStatus ?? null,
+    lessonKind: row.lesson_kind ?? row.lessonKind ?? null,
+    lessonWorkType: row.lesson_work_type ?? row.lessonWorkType ?? null,
+    continuousNumber: row.continuous_number == null && row.continuousNumber == null
+      ? null : Number(row.continuous_number ?? row.continuousNumber),
+    lessonTopic: row.lesson_topic ?? row.lessonTopic ?? '',
+    effectiveTopic: row.effective_topic ?? row.effectiveTopic ?? '',
+    lessonOtherTeacherName: row.lesson_other_teacher_name ?? row.lessonOtherTeacherName ?? '',
+    overrideEntryId: row.override_entry_id ?? row.overrideEntryId ?? null,
+    overrideState: row.override_state ?? row.overrideState ?? null,
+    overrideNote: row.override_note ?? row.overrideNote ?? ''
+  };
+}
+
+export function mapDayScheduleRows(rows = []) {
+  return (Array.isArray(rows) ? rows : [])
+    .map(mapDayScheduleRow)
+    .filter((row) => Number.isInteger(row.slotNumber) && row.slotNumber > 0)
+    .sort((a, b) => a.slotNumber - b.slotNumber);
+}
+
+export function formatSlotTime(startsAt, endsAt) {
+  if (!startsAt || !endsAt) return '—';
+  return `${String(startsAt).slice(0, 5)}–${String(endsAt).slice(0, 5)}`;
+}
+
+const STATUS_LABELS = Object.freeze({
+  planned: 'Заплановано',
+  held: 'Проведено',
+  cancelled: 'Скасовано',
+  replaced: 'Замінено'
+});
+const KIND_LABELS = Object.freeze({
+  regular: 'Звичайний',
+  extra: 'Додатковий',
+  substitution: 'Заміна'
+});
+
+export function getScheduleStatusLabel(status) {
+  return STATUS_LABELS[status] ?? '';
+}
+
+export function getScheduleKindLabel(kind) {
+  return KIND_LABELS[kind] ?? '';
+}
+
+export function getScheduleDisplayModel(row) {
+  const item = mapDayScheduleRow(row);
+  return {
+    time: formatSlotTime(item.startsAt, item.endsAt),
+    statusLabel: getScheduleStatusLabel(item.lessonStatus),
+    kindLabel: getScheduleKindLabel(item.lessonKind),
+    continuousNumber: item.lessonKind === 'regular' ? item.continuousNumber : null,
+    isUnnumbered: Boolean(item.lessonId) && (item.lessonKind !== 'regular' || item.continuousNumber == null),
+    topic: item.effectiveTopic || item.lessonTopic || '',
+    otherTeacherName: item.lessonKind === 'substitution' ? item.lessonOtherTeacherName : '',
+    hasDayOverride: Boolean(item.overrideEntryId || item.overrideState)
+  };
+}
