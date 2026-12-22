@@ -65,7 +65,7 @@ function home() {
     const number = model.continuousNumber == null ? '' : `<span class="day-schedule-number">№${esc(model.continuousNumber)}</span>`;
     const override = model.hasDayOverride ? '<span class="day-schedule-badge override-badge">День змінено</span>' : '';
     const otherTeacher = model.otherTeacherName ? `<span class="day-schedule-other">Заміна за ${esc(model.otherTeacherName)}</span>` : '';
-    const topic = model.topic ? `<p class="day-schedule-topic">${number}${esc(model.topic)}</p>` : (number ? `<p class="day-schedule-topic">${number}</p>` : '<p class="day-schedule-topic muted">Тему ще не вказано</p>');
+    const topic = !row.lessonId ? '' : (model.topic ? `<p class="day-schedule-topic">${number}${esc(model.topic)}</p>` : (number ? `<p class="day-schedule-topic">${number}</p>` : '<p class="day-schedule-topic muted">Тему ще не вказано</p>'));
     const tag = row.lessonId ? 'button' : 'article';
     const attrs = row.lessonId ? `type="button" data-home-lesson="${esc(row.lessonId)}" data-home-journal="${esc(row.journalId)}" aria-label="Відкрити урок: ${esc(title)}"` : '';
     return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''}" ${attrs}>
