@@ -122,9 +122,7 @@ async function openScheduleLesson(lessonId, journalId) {
     s.screen = 'lesson';
     render();
   } catch (error) {
-    s.homeScheduleError = error.message || 'Не вдалося відкрити урок.';
-    s.homeScheduleDate = null;
-    render();
+    alert(error.message || 'Не вдалося відкрити урок.');
   }
 }
 
