@@ -109,3 +109,41 @@
   .add-substitution-form label:nth-of-type(5),.add-substitution-form label:nth-of-type(6),.add-substitution-form label:nth-of-type(7){grid-column:1}
   .add-substitution-form .lesson-modal-actions>*{flex:1}
 }
+
+/* T-074: today's schedule */
+.home-schedule-page{padding-top:20px}
+.home-date-toolbar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px;align-items:center;margin:0 0 24px;padding:10px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.home-date-toolbar>.secondary-button{min-height:44px;padding:0;font-size:20px}
+.home-date-label{display:grid;justify-items:center;gap:3px;min-width:0;text-align:center}
+.home-date-label strong{font-size:14px;color:#19364a;text-transform:capitalize}
+.text-button{padding:3px 8px;border:0;background:transparent;color:#1b8178;font-size:12px;font-weight:800}
+.day-schedule-list{display:grid;gap:10px}
+.home-schedule-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px}
+.home-schedule-heading h2{margin:0;color:#1b3548;font-size:18px}
+.day-schedule-card{display:grid;grid-template-columns:58px minmax(0,1fr) 18px;gap:12px;align-items:start;width:100%;min-width:0;padding:14px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;color:inherit;text-align:left;box-shadow:0 2px 7px #102a4308}
+button.day-schedule-card{cursor:pointer}
+button.day-schedule-card:hover{border-color:#9ccbc5}
+.day-schedule-card.is-unnumbered{border-style:dashed;border-width:2px;border-color:#8296a2}
+.day-schedule-card:focus-visible,.home-date-toolbar button:focus-visible,.text-button:focus-visible{outline:3px solid #268d83;outline-offset:3px}
+.day-schedule-time{padding-top:2px;color:#1b8178;font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
+.day-schedule-main{display:grid;gap:5px;min-width:0}
+.day-schedule-title{color:#19364a;font-size:14px;font-weight:850;line-height:1.35;overflow-wrap:anywhere}
+.day-schedule-room,.day-schedule-other{color:#718293;font-size:12px}
+.day-schedule-topic{margin:3px 0 0;color:#315c52;font-size:13px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+.day-schedule-number{display:inline-block;margin-right:6px;color:#1b8178;font-weight:850}
+.day-schedule-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.day-schedule-badge{display:inline-flex;align-items:center;min-height:23px;padding:3px 8px;border-radius:999px;background:#edf2f4;color:#526b7b;font-size:10px;font-weight:800}
+.day-schedule-badge.status-planned{background:#e9f2fb;color:#35617e}
+.day-schedule-badge.status-held{background:#e6f3ed;color:#2f7255}
+.day-schedule-badge.status-cancelled{background:#fff0e8;color:#a35432}
+.day-schedule-badge.status-replaced{background:#f0ebfa;color:#69508c}
+.day-schedule-badge.kind-badge{border:1px dashed #9aabb5;background:#fff}
+.day-schedule-badge.override-badge{background:#fff5dd;color:#7b5a19}
+.day-schedule-chevron{align-self:center;color:#8a9ba6;font-size:22px}
+.home-schedule-state,.home-schedule-empty{display:grid;justify-items:center;gap:8px;padding:28px 16px;border:1px dashed #d4dfe5;border-radius:14px;background:#fff;color:#718293;text-align:center}
+.home-schedule-empty span{font-size:25px}
+.home-schedule-empty strong{color:#315c52;font-size:15px}
+.home-schedule-empty p{max-width:290px;margin:0;font-size:13px;line-height:1.5}
+.home-schedule-error{display:grid;gap:9px}
+.home-quick-links{display:grid;gap:10px;margin-top:24px}
+@media(max-width:380px){.home-schedule-page{padding:16px 12px 28px}.day-schedule-card{grid-template-columns:52px minmax(0,1fr) 12px;gap:8px;padding:12px 9px}.day-schedule-time{font-size:11px}.day-schedule-title{font-size:13px}.day-schedule-badge{font-size:9px}}
