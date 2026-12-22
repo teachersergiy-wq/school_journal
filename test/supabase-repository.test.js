@@ -44,8 +44,8 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   }]);
   const windowData = await repository.getLessonWindow('lesson-1', 'journal-1');
   assert.deepEqual(windowData.lesson, {
-    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', status: 'held', workType: null,
-    kind: 'regular', continuousNumber: 4, otherTeacherName: ''
+    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', effectiveTopic: 'Рівняння', status: 'held', workType: null,
+    kind: 'regular', continuousNumber: 4, otherTeacherName: '', note: 'Підсумкова робота'
   });
   assert.equal(windowData.students[0].id, 'student-1');
   assert.equal(windowData.students[0].fullName, 'Учень 01');
