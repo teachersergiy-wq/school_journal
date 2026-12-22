@@ -1,6 +1,7 @@
 import { SupabaseJournalRepository } from './data/supabase-repository.js';
 import { buildJournalGrid } from './data/journal-grid-model.js';
 import { deriveReplacementPeriods } from './data/replacements.js';
+import { localIsoDate, mapDayScheduleRows } from './data/schedule.js';
 
 let mockAssessmentId = 1;
 
@@ -120,6 +121,45 @@ export class MockJournalRepository {
     };
     items.push(lesson);
     return { id: lesson.id, journalId: journal.id };
+  }
+  async getDaySchedule(day, teacherId = null) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
+    const dateValue = new Date(day + 'T12:00:00');
+    if (Number.isNaN(dateValue.getTime()) || day < '2026-09-01' || day > '2027-05-31' ||
+        dateValue.getDay() === 0 || dateValue.getDay() === 6 || mockCalendarDays.has(day)) return [];
+    const weekly = {
+      1: [{ slot: 1, journalId: 'algebra-8a', room: '204' }, { slot: 3, journalId: 'geometry-8a', room: '206' }],
+      2: [{ slot: 2, journalId: 'algebra-8a', room: '204' }],
+      3: [{ slot: 1, journalId: 'geometry-8a', room: '206' }, { slot: 3, journalId: 'algebra-8a', room: '204' }],
+      4: [{ slot: 2, journalId: 'algebra-8a', room: '204' }, { slot: 4, journalId: 'geometry-8a', room: '206' }],
+      5: [{ slot: 1, journalId: 'algebra-8a', room: '204' }]
+    };
+    const bells = [null, ['08:30:00', '09:15:00'], ['09:25:00', '10:10:00'], ['10:20:00', '11:05:00'], ['11:15:00', '12:00:00']];
+    const rows = (weekly[dateValue.getDay()] ?? []).map((entry) => {
+      const journal = journals.find((item) => item.id === entry.journalId);
+      if (!journal) return null;
+      const items = lessons[journal.id] ?? (lessons[journal.id] = []);
+      let lesson = items.find((item) => item.date === day && Number(item.number) === entry.slot);
+      if (!lesson) {
+        lesson = { id: 'demo-day-' + day + '-' + journal.id + '-' + entry.slot, date: day, number: entry.slot,
+          topic: '', status: day < localIsoDate() ? 'held' : 'planned', kind: 'regular', workType: null,
+          note: '', otherTeacherName: '', planItem: true };
+        items.push(lesson);
+      }
+      const numbered = this.getNumberedLessons(journal.id).find((item) => item.id === lesson.id) ?? lesson;
+      const bell = bells[entry.slot];
+      return {
+        slotNumber: entry.slot, startsAt: bell?.[0] ?? null, endsAt: bell?.[1] ?? null,
+        scheduleEntryId: 'demo-schedule-' + dateValue.getDay() + '-' + entry.slot,
+        journalId: journal.id, classId: journal.classId, classGrade: 8, classLetter: 'А',
+        subjectId: journal.subjectId, subjectName: journal.subject, teacherId: teacherId ?? 'demo-owner',
+        room: entry.room, lessonId: lesson.id, lessonStatus: numbered.status, lessonKind: numbered.kind,
+        lessonWorkType: numbered.workType ?? null, continuousNumber: numbered.continuousNumber ?? null,
+        lessonTopic: numbered.topic ?? '', effectiveTopic: numbered.effectiveTopic ?? numbered.topic ?? '',
+        lessonOtherTeacherName: numbered.otherTeacherName ?? '', overrideEntryId: null, overrideState: null, overrideNote: ''
+      };
+    }).filter(Boolean);
+    return mapDayScheduleRows(rows);
   }
   async getBellSlots() {
     return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
