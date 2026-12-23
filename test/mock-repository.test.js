@@ -51,3 +51,5 @@ test('mock lesson status, work type, and mark-held methods share the lesson mode
   assert.equal(lesson.status, 'held');
   await assert.rejects(repository.setLessonStatus(created.id, 'replaced', 'x'.repeat(301)), /Не вдалося змінити статус уроку/);
 });
+
+test('mock weekly schedule returns seven-day rows without creating lessons', async () => { const repository=new MockJournalRepository(); const before=(await repository.getLessons('algebra-8a')).length; const rows=await repository.getWeekSchedule('2026-12-21'); assert.ok(rows.length>0); assert.ok(rows.every(row=>row.day>='2026-12-21'&&row.day<='2026-12-27')); assert.equal((await repository.getLessons('algebra-8a')).length,before); });
