@@ -319,7 +319,7 @@ export class SupabaseJournalRepository {
   }
 
   async getWeekSchedule(weekStart, teacherId = null) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(weekStart ?? ''))) throw new Error('Некоректна дата тижня.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(weekStart ?? ''))) throw new Error('Некоректна дата тижня.');
     await this.syncHeldLessons(null);
     try {
       const rows = await this.client.rpc('get_week_schedule', { p_week_start: weekStart, p_teacher_id: teacherId });
