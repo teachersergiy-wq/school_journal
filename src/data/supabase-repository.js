@@ -1,7 +1,7 @@
 import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
 import { deriveReplacementPeriods } from './replacements.js';
-import { mapDayScheduleRows } from './schedule.js';
+import { mapDayScheduleRows, mapWeekScheduleRows } from './schedule.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const toArray = (value) => {
@@ -315,6 +315,17 @@ export class SupabaseJournalRepository {
       return mapDayScheduleRows(rows ?? []);
     } catch {
       throw new Error('Не вдалося завантажити розклад на день. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async getWeekSchedule(weekStart, teacherId = null) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(weekStart ?? ''))) throw new Error('Некоректна дата тижня.');
+    await this.syncHeldLessons(null);
+    try {
+      const rows = await this.client.rpc('get_week_schedule', { p_week_start: weekStart, p_teacher_id: teacherId });
+      return mapWeekScheduleRows(rows ?? []);
+    } catch {
+      throw new Error('Не вдалося завантажити розклад на тиждень. Перевірте доступ і повторіть спробу.');
     }
   }
 
