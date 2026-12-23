@@ -163,7 +163,7 @@ export class MockJournalRepository {
     return mapDayScheduleRows(rows);
   }
   async getWeekSchedule(weekStart, teacherId = null) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(weekStart ?? ''))) throw new Error('Некоректна дата тижня.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(weekStart ?? ''))) throw new Error('Некоректна дата тижня.');
     const start = new Date(weekStart + 'T12:00:00');
     if (Number.isNaN(start.getTime()) || start.getDay() !== 1) throw new Error('Початок тижня має бути понеділком.');
     const result = [];
