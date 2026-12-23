@@ -48,6 +48,25 @@ export function mapDayScheduleRow(row = {}) {
   };
 }
 
+export function mapWeekScheduleRows(rows = []) {
+  return (Array.isArray(rows) ? rows : []).map((row) => ({
+    ...mapDayScheduleRow(row),
+    day: row.day ?? row.schedule_day ?? row.date ?? null
+  })).filter((row) => row.day && Number.isInteger(row.slotNumber) && row.slotNumber > 0)
+    .sort((a, b) => a.day.localeCompare(b.day) || a.slotNumber - b.slotNumber);
+}
+
+export function weekStartIso(day = localIsoDate()) {
+  const value = new Date(String(day) + 'T12:00:00');
+  if (Number.isNaN(value.getTime())) throw new Error('Некоректна дата тижня.');
+  value.setDate(value.getDate() - ((value.getDay() + 6) % 7));
+  return localIsoDate(value);
+}
+
+export function shiftIsoWeek(day, offset) {
+  return shiftIsoDate(weekStartIso(day), Number(offset) * 7);
+}
+
 export function mapDayScheduleRows(rows = []) {
   return (Array.isArray(rows) ? rows : [])
     .map(mapDayScheduleRow)
