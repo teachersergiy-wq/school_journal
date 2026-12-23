@@ -119,7 +119,7 @@ function weekSchedule() {
   });
   const end = days[6].iso;
   const range = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' });
-  const dayMarkup = (item) => {
+  const dayMarkup = (item, index) => {
     const cards = item.rows.map((row) => {
       const model = getScheduleDisplayModel(row);
       const klass = [row.classGrade, row.classLetter].filter((v) => v !== null && v !== '').join('-');
@@ -138,7 +138,7 @@ function weekSchedule() {
       </${tag}>`;
     }).join('');
     const empty = item.date.getDay() === 0 || item.date.getDay() === 6 ? 'Вихідний' : 'Канікули або уроків немає';
-    return `<section class="week-day-column" aria-label="${esc(item.iso)}">
+    return `<section class="week-day-column " + (index === s.weekMobileDay ? "is-mobile-active" : "") + " aria-label=""${esc(item.iso)}">
       <header class="week-day-heading"><strong>${new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(item.date)}</strong><span>${item.date.getDate()}</span></header>
       ${cards ? `<div class="day-schedule-list">${cards}</div>` : `<div class="week-day-empty">${empty}</div>`}
     </section>`;
