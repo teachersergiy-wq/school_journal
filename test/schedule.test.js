@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MockJournalRepository } from '../src/data.js';
+import { formatSlotTime, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate } from '../src/data/schedule.js';
+import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
+
+test('local schedule dates shift by calendar day without UTC conversion', () => {
+  assert.equal(localIsoDate(new Date(2026, 11, 23, 23, 30)), '2026-12-23');
+  assert.equal(shiftIsoDate('2026-12-23', -1), '2026-12-22');
+  assert.equal(shiftIsoDate('2026-12-23', 1), '2026-12-24');
+});
+test('schedule rows map contract fields and sort by slot number', () => {
+  const rows = mapDayScheduleRows([
+    { slot_number: 3, class_grade: 8, class_letter: 'А', subject_name: 'Алгебра', lesson_status: 'planned', lesson_kind: 'regular', continuous_number: 9, effective_topic: 'Рівняння' },
+    { slot_number: 1, starts_at: '08:30:00', ends_at: '09:15:00', lesson_id: 'lesson-1', lesson_status: 'held', lesson_kind: 'regular', continuous_number: 8 }
+  ]);
+  assert.deepEqual(rows.map((row) => row.slotNumber), [1, 3]);
+  assert.equal(rows[1].effectiveTopic, 'Рівняння');
+  assert.equal(rows[1].classGrade, 8);
+  assert.equal(rows[0].startsAt, '08:30:00');
+});
+test('schedule time uses em dash if either bell time is missing', () => {
+  assert.equal(formatSlotTime(null, null), '—');
+  assert.equal(formatSlotTime('08:30:00', null), '—');
+  assert.equal(formatSlotTime('08:30:00', '09:15:00'), '08:30–09:15');
+});
+test('schedule status and kind labels cover contract values', () => {
+  assert.equal(getScheduleStatusLabel('planned'), 'Заплановано');
+  assert.equal(getScheduleStatusLabel('held'), 'Проведено');
+  assert.equal(getScheduleStatusLabel('cancelled'), 'Скасовано');
+  assert.equal(getScheduleStatusLabel('replaced'), 'Замінено');
+  assert.equal(getScheduleKindLabel('regular'), 'Звичайний');
+  assert.equal(getScheduleKindLabel('extra'), 'Додатковий');
+  assert.equal(getScheduleKindLabel('substitution'), 'Заміна');
+});
+test('display model hides number for extra/substitution and exposes override', () => {
+  const extra = getScheduleDisplayModel({ lesson_id: 'extra-1', lesson_kind: 'extra', continuous_number: 12, effective_topic: 'Додатковий урок', override_entry_id: 'override-1', override_state: 'normal' });
+  assert.equal(extra.continuousNumber, null); assert.equal(extra.isUnnumbered, true);
+  assert.equal(extra.topic, 'Додатковий урок'); assert.equal(extra.hasDayOverride, true);
+  const substitution = getScheduleDisplayModel({ lesson_id: 'sub-1', lesson_kind: 'substitution', lesson_other_teacher_name: 'Іваненко І.І.' });
+  assert.equal(substitution.otherTeacherName, 'Іваненко І.І.'); assert.equal(substitution.isUnnumbered, true);
+  const cancelled = getScheduleDisplayModel({ lesson_id: 'cancel-1', lesson_kind: 'regular', lesson_status: 'cancelled', continuous_number: null });
+  assert.equal(cancelled.continuousNumber, null); assert.equal(cancelled.isUnnumbered, true);
+});
+test('mock getDaySchedule returns ordered synthetic rows with contract shape', async () => {
+  const repository = new MockJournalRepository(), rows = await repository.getDaySchedule('2026-12-23', null);
+  assert.ok(rows.length > 0);
+  assert.deepEqual(rows.map((row) => row.slotNumber), [...rows.map((row) => row.slotNumber)].sort((a,b)=>a-b));
+  for (const field of ['journalId','classGrade','classLetter','subjectName','lessonId','lessonStatus','lessonKind','continuousNumber','effectiveTopic']) assert.ok(Object.hasOwn(rows[0],field), 'missing '+field);
+  assert.ok(rows.every((row) => row.lessonId && row.classGrade === 8));
+});
+test('mock getDaySchedule returns no slots for weekend and calendar holiday', async () => {
+  const repository = new MockJournalRepository();
+  assert.deepEqual(await repository.getDaySchedule('2026-12-26'), []);
+  assert.deepEqual(await repository.getDaySchedule('2026-11-18'), []);
+});
+
+test('returning home invalidates the cached day so the schedule is fetched again', () => {
+  const state = { homeScheduleRows: [{ lessonId: 'old' }], homeScheduleDate: '2026-12-23', homeScheduleLoadingDate: null, homeScheduleError: 'stale' };
+  invalidateScheduleCache(state);
+  assert.deepEqual(state, { homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '' });
+});
+test('opening cancelled and replaced lessons loads note and planned topic even without students', async () => {
+  for (const status of ['cancelled', 'replaced']) {
+    const calls = [];
+    const client = {
+      async get(table, query) {
+        calls.push({ type: 'get', table, query });
+        if (table === 'lessons') return [{ id: 'lesson-1', journal_id: 'journal-1', lesson_date: '2026-12-23', lesson_number: 2,
+          topic: '', status, kind: 'regular', work_type: null, note: 'Зберегти цю примітку', other_teacher_name: null }];
+        if (table === 'v_lesson_window' || table === 'behavior_marks') return [];
+        throw new Error('unexpected table ' + table);
+      },
+      async rpc(name, args) {
+        calls.push({ type: 'rpc', name, args });
+        if (name === 'get_journal_sequence') return [{ lesson_id: 'lesson-1', effective_topic: 'Тема з календарного плану', continuous_number: 17 }];
+        throw new Error('unexpected rpc ' + name);
+      }
+    };
+    const repository = new SupabaseJournalRepository({}, client);
+    const result = await repository.getLessonWindow('lesson-1', 'journal-1');
+    assert.equal(result.lesson.status, status);
+    assert.equal(result.lesson.note, 'Зберегти цю примітку');
+    assert.equal(result.lesson.effectiveTopic, 'Тема з календарного плану');
+    assert.equal(result.lesson.continuousNumber, 17);
+    assert.deepEqual(result.students, []);
+    assert.ok(calls.some((call) => call.type === 'get' && call.table === 'lessons' && call.query.select.includes('note')));
+    assert.ok(calls.some((call) => call.type === 'rpc' && call.name === 'get_journal_sequence' && call.args.p_journal_id === 'journal-1'));
+  }
+});
+test('mock schedule browsing does not create lessons in repository state', async () => {
+  const repository = new MockJournalRepository();
+  const before = (await repository.getLessons('algebra-8a')).length;
+  const rows = await repository.getDaySchedule('2026-12-23');
+  assert.ok(rows.length > 0);
+  assert.equal((await repository.getLessons('algebra-8a')).length, before);
+  const opened = await repository.getLessonWindow(rows.find((row) => row.journalId === 'algebra-8a').lessonId, 'algebra-8a');
+  assert.ok(opened.lesson.date);
+  assert.ok(opened.lesson.effectiveTopic);
+});
+
+test('Supabase day schedule syncs held lessons for all journals before reading the day', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      return name === 'get_day_schedule' ? [{ slot_number: 1, lesson_id: 'lesson-1' }] : null;
+    },
+    async get() { return []; }
+  });
+  const rows = await repository.getDaySchedule('2026-12-23', null);
+  assert.deepEqual(calls.map((call) => call.name), ['sync_held_lessons', 'get_day_schedule']);
+  assert.deepEqual(calls[0].args, { p_journal_id: null });
+  assert.equal(rows[0].lessonId, 'lesson-1');
+});

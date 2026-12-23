@@ -44,8 +44,8 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   }]);
   const windowData = await repository.getLessonWindow('lesson-1', 'journal-1');
   assert.deepEqual(windowData.lesson, {
-    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', status: 'held', workType: null,
-    kind: 'regular', continuousNumber: 4, otherTeacherName: ''
+    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', effectiveTopic: 'Тема з плану', status: 'held', workType: 'control',
+    kind: 'regular', continuousNumber: 4, otherTeacherName: '', note: 'Підсумкова робота'
   });
   assert.equal(windowData.students[0].id, 'student-1');
   assert.equal(windowData.students[0].fullName, 'Учень 01');
@@ -217,4 +217,31 @@ test('held sync is best-effort and bell slots fall back when a date has no sched
   assert.deepEqual(slots.get('2026-12-01'), [{ number: 3, startsAt: '10:30:00', endsAt: '11:15:00' }]);
   assert.equal(slots.get('2027-03-01').length, 10);
   assert.equal(slots.get('2027-03-01')[0].startsAt, null);
+});
+
+test('lesson outside timetable gets effective planned topic and sequence number from journal sequence', async () => {
+  const calls = [];
+  const client = {
+    async get(table) {
+      if (table === 'lessons') return [{ id: 'extra-planned-1', journal_id: 'journal-8a', lesson_date: '2026-12-23',
+        lesson_number: 9, topic: '', status: 'planned', kind: 'regular', work_type: null, note: '', other_teacher_name: null }];
+      if (table === 'v_lesson_window' || table === 'behavior_marks') return [];
+      throw new Error('unexpected table ' + table);
+    },
+    async rpc(name, args) {
+      calls.push({ name, args });
+      if (name === 'get_journal_sequence') return [{
+        lesson_id: 'extra-planned-1', lesson_date: '2026-12-23', slot_number: 9,
+        continuous_number: 26, effective_topic: 'Тема плану для уроку поза розкладом'
+      }];
+      throw new Error('unexpected rpc ' + name);
+    }
+  };
+  const repository = new SupabaseJournalRepository({}, client);
+  const result = await repository.getLessonWindow('extra-planned-1');
+  assert.equal(result.lesson.topic, '');
+  assert.equal(result.lesson.effectiveTopic, 'Тема плану для уроку поза розкладом');
+  assert.equal(result.lesson.continuousNumber, 26);
+  assert.deepEqual(calls, [{ name: 'get_journal_sequence', args: { p_journal_id: 'journal-8a', p_term_id: null } }]);
+  assert.deepEqual(result.students, []);
 });
