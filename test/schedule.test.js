@@ -113,3 +113,5 @@ test('Supabase day schedule syncs held lessons for all journals before reading t
   assert.deepEqual(calls[0].args, { p_journal_id: null });
   assert.equal(rows[0].lessonId, 'lesson-1');
 });
+
+test('week start and week shifting use Monday boundaries', async () => { const { weekStartIso, shiftIsoWeek } = await import('../src/data/schedule.js'); assert.equal(weekStartIso('2026-12-24'), '2026-12-21'); assert.equal(shiftIsoWeek('2026-12-21', 1), '2026-12-28'); });
