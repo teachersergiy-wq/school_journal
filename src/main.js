@@ -1249,7 +1249,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.action === 'back') {
     s.nav = navigateBack(s.nav);
     s.screen = s.nav.current.screen;
-    if (s.screen === 'home') invalidateScheduleCache(s);
+    if (s.screen === 'home' || s.screen === 'week') invalidateScheduleCache(s);
     if (s.screen === 'lessons') {
       const item = s.nav.current.params;
       s.journal = s.journals.find((journal) => journal.id === item.journalId) ?? s.journal;
