@@ -8,7 +8,7 @@ import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusC
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
-import { getScheduleCardModel, invalidateScheduleCache, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
+import { invalidateScheduleCache, renderScheduleCardHtml, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -55,7 +55,7 @@ function home() {
   const loaded = s.homeScheduleDate === day, loading = s.homeScheduleLoadingDate === day;
   const rows = loaded ? s.homeScheduleRows : [];
   const dateLabel = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day + 'T12:00:00'));
-  const cards = rows.map((row) => renderScheduleCard(row, 'home')).join('');
+  const cards = rows.map((row) => renderScheduleCardHtml(row, 'home')).join('');
   app.innerHTML = `${header('Сьогодні', false)}<main class="page-content home-schedule-page">
     <section class="welcome-row"><div><p class="eyebrow">РОБОЧИЙ ДЕНЬ</p><h1>Мій розклад</h1><p class="muted">Уроки, класи та теми на обраний день.</p></div><div class="welcome-icon" aria-hidden="true">✦</div></section>
     <section class="home-date-toolbar" aria-label="Навігація датами">
@@ -88,25 +88,6 @@ function home() {
 }
 
 
-function renderScheduleCard(row, source) {
-  const model = getScheduleCardModel(row);
-  const status = `<span class="day-schedule-badge status-${esc(row.lessonStatus || 'planned')}">${esc(model.statusLabel)}</span>`;
-  const kind = model.kindLabel ? `<span class="day-schedule-badge kind-badge">${esc(model.kindLabel)}</span>` : '';
-  const override = model.hasDayOverride ? '<span class="day-schedule-badge override-badge">День змінено</span>' : '';
-  const number = model.continuousNumber == null ? '' : `<span class="day-schedule-number">№${esc(model.continuousNumber)}</span>`;
-  const topic = model.topicText ? `<p class="day-schedule-topic">${number}${esc(model.topicText)}</p>` : '';
-  const otherTeacher = model.otherTeacherName ? `<span class="day-schedule-other">Заміна за ${esc(model.otherTeacherName)}</span>` : '';
-  const tag = row.lessonId ? 'button' : 'article';
-  const attrs = row.lessonId
-    ? `type="button" data-${source}-lesson="${esc(row.lessonId)}" data-${source}-journal="${esc(row.journalId)}" aria-label="Відкрити урок: ${esc(model.title)}"`
-    : '';
-  return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''}" ${attrs}>
-    <span class="day-schedule-time">${esc(model.time)}</span><span class="day-schedule-main">
-      <span class="day-schedule-title">${esc(model.title)}</span><span class="day-schedule-room">${esc(model.roomLabel)}</span>
-      ${topic}${otherTeacher}<span class="day-schedule-badges">${status}${kind}${override}</span>
-    </span>${row.lessonId ? '<span class="day-schedule-chevron" aria-hidden="true">›</span>' : ''}
-  </${tag}>`;
-}
 
 function weekSchedule() {
   const start = weekStartIso(s.weekStart || localIsoDate());
@@ -126,7 +107,7 @@ function weekSchedule() {
       return heading + `<div class="week-day-empty ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:2">${empty}</div>`;
     }
     return heading + item.rows.map((row) =>
-      `<div class="week-slot-cell ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:${Math.min(11, Number(row.slotNumber) + 1)}">${renderScheduleCard(row, 'week')}</div>`
+      `<div class="week-slot-cell ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:${Math.min(11, Number(row.slotNumber) + 1)}">${renderScheduleCardHtml(row, 'week')}</div>`
     ).join('');
   }).join('');
   app.innerHTML = `${header('Тижневий розклад')}<main class="page-content week-page">
