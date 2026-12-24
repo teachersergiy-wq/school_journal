@@ -147,3 +147,36 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
 .home-schedule-error{display:grid;gap:9px}
 .home-quick-links{display:grid;gap:10px;margin-top:24px}
 @media(max-width:380px){.home-schedule-page{padding:16px 12px 28px}.day-schedule-card{grid-template-columns:52px minmax(0,1fr) 12px;gap:8px;padding:12px 9px}.day-schedule-time{font-size:11px}.day-schedule-title{font-size:13px}.day-schedule-badge{font-size:9px}}
+
+/* T-075: weekly schedule */
+.week-page{padding-top:20px}
+.week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(10,minmax(72px,auto));gap:8px;align-items:stretch}
+.week-day-heading{grid-row:1!important;display:flex;justify-content:space-between;align-items:center;gap:5px;min-width:0;margin:0;padding:8px 5px;color:#315c52;font-size:12px;text-transform:capitalize}
+.week-day-heading span{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#e7f1ef;font-weight:850}
+.week-slot-cell{display:flex;align-items:stretch;min-width:0;min-height:0}
+.week-slot-cell .day-schedule-card{grid-template-columns:minmax(0,1fr);gap:5px;width:100%;height:100%;min-height:72px;padding:8px;border-radius:10px}
+.week-slot-cell .day-schedule-time{font-size:10px}
+.week-slot-cell .day-schedule-title{font-size:11px}
+.week-slot-cell .day-schedule-room,.week-slot-cell .day-schedule-other{font-size:10px}
+.week-slot-cell .day-schedule-topic{font-size:10px}
+.week-slot-cell .day-schedule-chevron{display:none}
+.week-slot-cell .day-schedule-badge{font-size:9px;padding:2px 5px}
+.week-day-empty{display:grid;place-items:center;min-width:0;min-height:72px;padding:8px 4px;border:1px dashed #d4dfe5;border-radius:10px;background:#fff;color:#82919a;font-size:11px;text-align:center}
+.week-mobile-nav{display:none}
+.week-mobile-nav button{min-height:40px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#526b7b;font-weight:750;text-transform:capitalize}
+.week-mobile-nav button[aria-pressed=true]{border-color:#1b8178;background:#e8f3f1;color:#176e67}
+@media(max-width:700px){
+  .week-mobile-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:0 0 10px}
+  .week-mobile-nav button{min-width:0;padding:6px 1px;font-size:11px}
+  .week-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:7px}
+  .week-grid [data-week-day-index].is-mobile-hidden{display:none}
+  .week-grid [data-week-day-index]:not(.is-mobile-hidden){grid-column:1!important;grid-row:auto!important}
+  .week-day-heading{padding:8px 10px}
+  .week-slot-cell .day-schedule-card{grid-template-columns:58px minmax(0,1fr) 18px;gap:12px;min-height:0;padding:12px}
+  .week-slot-cell .day-schedule-time{font-size:12px}
+  .week-slot-cell .day-schedule-title{font-size:14px}
+  .week-slot-cell .day-schedule-room,.week-slot-cell .day-schedule-other{font-size:12px}
+  .week-slot-cell .day-schedule-topic{font-size:13px}
+  .week-slot-cell .day-schedule-chevron{display:block}
+  .week-slot-cell .day-schedule-badge{font-size:10px;padding:3px 8px}
+}

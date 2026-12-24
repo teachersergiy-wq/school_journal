@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
@@ -56,9 +56,9 @@ test('mock getDaySchedule returns no slots for weekend and calendar holiday', as
 });
 
 test('returning home invalidates the cached day so the schedule is fetched again', () => {
-  const state = { homeScheduleRows: [{ lessonId: 'old' }], homeScheduleDate: '2026-12-23', homeScheduleLoadingDate: null, homeScheduleError: 'stale' };
+  const state = { homeScheduleRows: [{ lessonId: 'old' }], homeScheduleDate: '2026-12-23', homeScheduleLoadingDate: null, homeScheduleError: 'stale', weekRows: [{ lessonId: 'stale-week' }], weekLoadedStart: '2026-12-21', weekLoadingStart: '2026-12-28', weekError: 'stale-week-error' };
   invalidateScheduleCache(state);
-  assert.deepEqual(state, { homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '' });
+  assert.deepEqual(state, { homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '' });
 });
 test('opening cancelled and replaced lessons loads note and planned topic even without students', async () => {
   for (const status of ['cancelled', 'replaced']) {
@@ -112,4 +112,47 @@ test('Supabase day schedule syncs held lessons for all journals before reading t
   assert.deepEqual(calls.map((call) => call.name), ['sync_held_lessons', 'get_day_schedule']);
   assert.deepEqual(calls[0].args, { p_journal_id: null });
   assert.equal(rows[0].lessonId, 'lesson-1');
+});
+
+test('week start and week shifting use Monday boundaries', async () => { const { weekStartIso, shiftIsoWeek } = await import('../src/data/schedule.js'); assert.equal(weekStartIso('2026-12-24'), '2026-12-21'); assert.equal(shiftIsoWeek('2026-12-21', 1), '2026-12-28'); });
+test('mobile week day defaults to today only when today belongs to the displayed week', () => {
+  assert.equal(weekDayIndex('2026-12-24', '2026-12-21'), 3);
+  assert.equal(weekDayIndex('2026-12-24', '2026-12-28'), 0);
+});
+test('week navigation preserves Monday boundaries across year change', async () => {
+  const { weekStartIso, shiftIsoWeek } = await import('../src/data/schedule.js');
+  assert.equal(weekStartIso('2027-01-01'), '2026-12-28');
+  assert.equal(shiftIsoWeek('2026-12-28', 1), '2027-01-04');
+});
+
+
+test('home and week schedule cards use one shared display model', () => {
+  const row = { slotNumber: 2, startsAt: '09:25:00', endsAt: '10:10:00', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204', lessonId: 'lesson-1', journalId: 'algebra-8a', lessonStatus: 'held', lessonKind: 'regular', continuousNumber: 12, effectiveTopic: 'Квадратні рівняння' };
+  const cardModel = getScheduleCardModel(row);
+  assert.equal(cardModel.title, '8-А · Алгебра');
+  assert.equal(cardModel.roomLabel, 'Кабінет 204');
+  assert.equal(cardModel.statusLabel, 'Проведено');
+  assert.equal(cardModel.topicText, 'Квадратні рівняння');
+  assert.equal(cardModel.time, '09:25–10:10');
+  assert.deepEqual(getScheduleCardModel(row), cardModel);
+});
+test('week card model provides the same fallback content for an empty lesson topic', () => {
+  const cardModel = getScheduleCardModel({ lesson_id: 'lesson-2', lesson_kind: 'regular', continuous_number: null, lesson_status: 'planned' });
+  assert.equal(cardModel.topicText, 'Тему ще не вказано');
+  assert.equal(cardModel.statusLabel, 'Заплановано');
+});
+
+test('schedule card HTML keeps continuous number visible when topic is empty', () => {
+  const row = {
+    slotNumber: 3, startsAt: '10:20:00', endsAt: '11:05:00',
+    classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204',
+    lessonId: 'lesson-no-topic', journalId: 'algebra-8a',
+    lessonStatus: 'planned', lessonKind: 'regular', continuousNumber: 17,
+    effectiveTopic: '', lessonTopic: ''
+  };
+  const homeHtml = renderScheduleCardHtml(row, 'home');
+  const weekHtml = renderScheduleCardHtml(row, 'week');
+  assert.match(homeHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
+  assert.match(weekHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
+  assert.doesNotMatch(homeHtml, /Тему ще не вказано/);
 });

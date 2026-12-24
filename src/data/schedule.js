@@ -10,6 +10,10 @@ export function invalidateScheduleCache(state) {
   state.homeScheduleDate = null;
   state.homeScheduleLoadingDate = null;
   state.homeScheduleError = '';
+  state.weekRows = [];
+  state.weekLoadedStart = null;
+  state.weekLoadingStart = null;
+  state.weekError = '';
 }
 
 export function shiftIsoDate(day, offset) {
@@ -48,6 +52,33 @@ export function mapDayScheduleRow(row = {}) {
   };
 }
 
+export function mapWeekScheduleRows(rows = []) {
+  return (Array.isArray(rows) ? rows : []).map((row) => ({
+    ...mapDayScheduleRow(row),
+    day: row.day ?? row.schedule_day ?? row.date ?? null
+  })).filter((row) => row.day && Number.isInteger(row.slotNumber) && row.slotNumber > 0)
+    .sort((a, b) => a.day.localeCompare(b.day) || a.slotNumber - b.slotNumber);
+}
+
+export function weekStartIso(day = localIsoDate()) {
+  const value = new Date(String(day) + 'T12:00:00');
+  if (Number.isNaN(value.getTime())) throw new Error('Некоректна дата тижня.');
+  value.setDate(value.getDate() - ((value.getDay() + 6) % 7));
+  return localIsoDate(value);
+}
+
+export function shiftIsoWeek(day, offset) {
+  return shiftIsoDate(weekStartIso(day), Number(offset) * 7);
+}
+
+export function weekDayIndex(day, weekStart) {
+  const current = new Date(String(day) + 'T12:00:00');
+  const start = new Date(weekStartIso(weekStart) + 'T12:00:00');
+  if (Number.isNaN(current.getTime())) throw new Error('Некоректна дата.');
+  const index = Math.round((current.getTime() - start.getTime()) / 86400000);
+  return index >= 0 && index < 7 ? index : 0;
+}
+
 export function mapDayScheduleRows(rows = []) {
   return (Array.isArray(rows) ? rows : [])
     .map(mapDayScheduleRow)
@@ -78,6 +109,45 @@ export function getScheduleStatusLabel(status) {
 
 export function getScheduleKindLabel(kind) {
   return KIND_LABELS[kind] ?? '';
+}
+
+export function getScheduleCardModel(row) {
+  const item = mapDayScheduleRow(row);
+  const display = getScheduleDisplayModel(item);
+  const className = [item.classGrade, item.classLetter].filter((value) => value !== null && value !== '').join('-');
+  return {
+    ...display,
+    title: [className, item.subjectName].filter(Boolean).join(' · ') || 'Урок за розкладом',
+    roomLabel: item.room ? 'Кабінет ' + item.room : 'Кабінет не вказано',
+    statusLabel: display.statusLabel || 'Слот розкладу',
+    topicText: !item.lessonId ? '' : (display.topic || (display.continuousNumber == null ? 'Тему ще не вказано' : ''))
+  };
+}
+
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[character]));
+
+export function renderScheduleCardHtml(row, source = 'home') {
+  const model = getScheduleCardModel(row);
+  const status = `<span class="day-schedule-badge status-${escapeHtml(row.lessonStatus || 'planned')}">${escapeHtml(model.statusLabel)}</span>`;
+  const kind = model.kindLabel ? `<span class="day-schedule-badge kind-badge">${escapeHtml(model.kindLabel)}</span>` : '';
+  const override = model.hasDayOverride ? '<span class="day-schedule-badge override-badge">День змінено</span>' : '';
+  const number = model.continuousNumber == null ? '' : `<span class="day-schedule-number">№${escapeHtml(model.continuousNumber)}</span>`;
+  const topic = number || model.topicText
+    ? `<p class="day-schedule-topic">${number}${escapeHtml(model.topicText)}</p>`
+    : '';
+  const otherTeacher = model.otherTeacherName ? `<span class="day-schedule-other">Заміна за ${escapeHtml(model.otherTeacherName)}</span>` : '';
+  const tag = row.lessonId ? 'button' : 'article';
+  const attrs = row.lessonId
+    ? `type="button" data-${source}-lesson="${escapeHtml(row.lessonId)}" data-${source}-journal="${escapeHtml(row.journalId)}" aria-label="Відкрити урок: ${escapeHtml(model.title)}"`
+    : '';
+  return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''}" ${attrs}>
+    <span class="day-schedule-time">${escapeHtml(model.time)}</span><span class="day-schedule-main">
+      <span class="day-schedule-title">${escapeHtml(model.title)}</span><span class="day-schedule-room">${escapeHtml(model.roomLabel)}</span>
+      ${topic}${otherTeacher}<span class="day-schedule-badges">${status}${kind}${override}</span>
+    </span>${row.lessonId ? '<span class="day-schedule-chevron" aria-hidden="true">›</span>' : ''}
+  </${tag}>`;
 }
 
 export function getScheduleDisplayModel(row) {

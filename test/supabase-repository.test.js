@@ -245,3 +245,5 @@ test('lesson outside timetable gets effective planned topic and sequence number 
   assert.deepEqual(calls, [{ name: 'get_journal_sequence', args: { p_journal_id: 'journal-8a', p_term_id: null } }]);
   assert.deepEqual(result.students, []);
 });
+
+test('Supabase week schedule calls get_week_schedule without teacher filtering', async () => { const calls=[]; const repository=new SupabaseJournalRepository({}, { async rpc(name,args){ calls.push({name,args}); return name==='get_week_schedule' ? [{day:'2026-12-21',slot_number:2,lesson_id:'lesson-1'}] : null; } }); const rows=await repository.getWeekSchedule('2026-12-21',null); assert.deepEqual(calls,[{name:'sync_held_lessons',args:{p_journal_id:null}},{name:'get_week_schedule',args:{p_week_start:'2026-12-21',p_teacher_id:null}}]); assert.equal(rows[0].day,'2026-12-21'); assert.equal(rows[0].lessonId,'lesson-1'); await assert.rejects(repository.getWeekSchedule('bad'),/Некоректна дата тижня/); });

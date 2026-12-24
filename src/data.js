@@ -162,6 +162,19 @@ export class MockJournalRepository {
     }).filter(Boolean);
     return mapDayScheduleRows(rows);
   }
+  async getWeekSchedule(weekStart, teacherId = null) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(weekStart ?? ''))) throw new Error('Некоректна дата тижня.');
+    const start = new Date(weekStart + 'T12:00:00');
+    if (Number.isNaN(start.getTime()) || start.getDay() !== 1) throw new Error('Початок тижня має бути понеділком.');
+    const result = [];
+    for (let offset = 0; offset < 7; offset += 1) {
+      const day = new Date(start); day.setDate(start.getDate() + offset);
+      const iso = day.getFullYear() + '-' + String(day.getMonth() + 1).padStart(2, '0') + '-' + String(day.getDate()).padStart(2, '0');
+      const rows = await this.getDaySchedule(iso, teacherId);
+      result.push(...rows.map((row) => ({ ...row, day: iso })));
+    }
+    return result;
+  }
   async getBellSlots() {
     return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
   }
