@@ -10,6 +10,10 @@ export function invalidateScheduleCache(state) {
   state.homeScheduleDate = null;
   state.homeScheduleLoadingDate = null;
   state.homeScheduleError = '';
+  state.weekRows = [];
+  state.weekLoadedStart = null;
+  state.weekLoadingStart = null;
+  state.weekError = '';
 }
 
 export function shiftIsoDate(day, offset) {
@@ -65,6 +69,14 @@ export function weekStartIso(day = localIsoDate()) {
 
 export function shiftIsoWeek(day, offset) {
   return shiftIsoDate(weekStartIso(day), Number(offset) * 7);
+}
+
+export function weekDayIndex(day, weekStart) {
+  const current = new Date(String(day) + 'T12:00:00');
+  const start = new Date(weekStartIso(weekStart) + 'T12:00:00');
+  if (Number.isNaN(current.getTime())) throw new Error('Некоректна дата.');
+  const index = Math.round((current.getTime() - start.getTime()) / 86400000);
+  return index >= 0 && index < 7 ? index : 0;
 }
 
 export function mapDayScheduleRows(rows = []) {
