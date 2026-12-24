@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
@@ -123,4 +123,21 @@ test('week navigation preserves Monday boundaries across year change', async () 
   const { weekStartIso, shiftIsoWeek } = await import('../src/data/schedule.js');
   assert.equal(weekStartIso('2027-01-01'), '2026-12-28');
   assert.equal(shiftIsoWeek('2026-12-28', 1), '2027-01-04');
+});
+
+
+test('home and week schedule cards use one shared display model', () => {
+  const row = { slotNumber: 2, startsAt: '09:25:00', endsAt: '10:10:00', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204', lessonId: 'lesson-1', journalId: 'algebra-8a', lessonStatus: 'held', lessonKind: 'regular', continuousNumber: 12, effectiveTopic: 'Квадратні рівняння' };
+  const cardModel = getScheduleCardModel(row);
+  assert.equal(cardModel.title, '8-А · Алгебра');
+  assert.equal(cardModel.roomLabel, 'Кабінет 204');
+  assert.equal(cardModel.statusLabel, 'Проведено');
+  assert.equal(cardModel.topicText, 'Квадратні рівняння');
+  assert.equal(cardModel.time, '09:25–10:10');
+  assert.deepEqual(getScheduleCardModel(row), cardModel);
+});
+test('week card model provides the same fallback content for an empty lesson topic', () => {
+  const cardModel = getScheduleCardModel({ lesson_id: 'lesson-2', lesson_kind: 'regular', continuous_number: null, lesson_status: 'planned' });
+  assert.equal(cardModel.topicText, 'Тему ще не вказано');
+  assert.equal(cardModel.statusLabel, 'Заплановано');
 });
