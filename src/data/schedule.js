@@ -111,6 +111,19 @@ export function getScheduleKindLabel(kind) {
   return KIND_LABELS[kind] ?? '';
 }
 
+export function getScheduleCardModel(row) {
+  const item = mapDayScheduleRow(row);
+  const display = getScheduleDisplayModel(item);
+  const className = [item.classGrade, item.classLetter].filter((value) => value !== null && value !== '').join('-');
+  return {
+    ...display,
+    title: [className, item.subjectName].filter(Boolean).join(' · ') || 'Урок за розкладом',
+    roomLabel: item.room ? 'Кабінет ' + item.room : 'Кабінет не вказано',
+    statusLabel: display.statusLabel || 'Слот розкладу',
+    topicText: !item.lessonId ? '' : (display.topic || (display.continuousNumber == null ? 'Тему ще не вказано' : ''))
+  };
+}
+
 export function getScheduleDisplayModel(row) {
   const item = mapDayScheduleRow(row);
   return {
