@@ -8,7 +8,7 @@ import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusC
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
-import { getScheduleCardModel, getScheduleDisplayModel, invalidateScheduleCache, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
+import { getScheduleCardModel, invalidateScheduleCache, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -120,13 +120,13 @@ function weekSchedule() {
   });
   const range = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' });
   const gridItems = days.map((item, index) => {
-    const heading = `<div class="week-day-heading" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:1"><strong>${new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(item.date)}</strong><span>${item.date.getDate()}</span></div>`;
+    const heading = `<div class="week-day-heading ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:1"><strong>${new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(item.date)}</strong><span>${item.date.getDate()}</span></div>`;
     if (!item.rows.length) {
       const empty = item.date.getDay() === 0 || item.date.getDay() === 6 ? 'Вихідний' : 'Канікули або уроків немає';
-      return heading + `<div class="week-day-empty" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:2">${empty}</div>`;
+      return heading + `<div class="week-day-empty ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:2">${empty}</div>`;
     }
     return heading + item.rows.map((row) =>
-      `<div class="week-slot-cell" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:${Math.min(11, Number(row.slotNumber) + 1)}">${renderScheduleCard(row, 'week')}</div>`
+      `<div class="week-slot-cell ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:${Math.min(11, Number(row.slotNumber) + 1)}">${renderScheduleCard(row, 'week')}</div>`
     ).join('');
   }).join('');
   app.innerHTML = `${header('Тижневий розклад')}<main class="page-content week-page">
