@@ -8,7 +8,7 @@ import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusC
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
-import { getScheduleDisplayModel, invalidateScheduleCache, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
+import { getScheduleCardModel, getScheduleDisplayModel, invalidateScheduleCache, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -89,26 +89,20 @@ function home() {
 
 
 function renderScheduleCard(row, source) {
-  const model = getScheduleDisplayModel(row);
-  const className = [row.classGrade, row.classLetter].filter((value) => value !== null && value !== '').join('-');
-  const title = [className, row.subjectName].filter(Boolean).join(' · ') || 'Урок за розкладом';
-  const status = model.statusLabel
-    ? `<span class="day-schedule-badge status-${esc(row.lessonStatus)}">${esc(model.statusLabel)}</span>`
-    : '<span class="day-schedule-badge status-planned">Слот розкладу</span>';
+  const model = getScheduleCardModel(row);
+  const status = `<span class="day-schedule-badge status-${esc(row.lessonStatus || 'planned')}">${esc(model.statusLabel)}</span>`;
   const kind = model.kindLabel ? `<span class="day-schedule-badge kind-badge">${esc(model.kindLabel)}</span>` : '';
   const override = model.hasDayOverride ? '<span class="day-schedule-badge override-badge">День змінено</span>' : '';
   const number = model.continuousNumber == null ? '' : `<span class="day-schedule-number">№${esc(model.continuousNumber)}</span>`;
-  const topic = !row.lessonId ? '' : (model.topic
-    ? `<p class="day-schedule-topic">${number}${esc(model.topic)}</p>`
-    : (number ? `<p class="day-schedule-topic">${number}</p>` : '<p class="day-schedule-topic muted">Тему ще не вказано</p>'));
+  const topic = model.topicText ? `<p class="day-schedule-topic">${number}${esc(model.topicText)}</p>` : '';
   const otherTeacher = model.otherTeacherName ? `<span class="day-schedule-other">Заміна за ${esc(model.otherTeacherName)}</span>` : '';
   const tag = row.lessonId ? 'button' : 'article';
   const attrs = row.lessonId
-    ? `type="button" data-${source}-lesson="${esc(row.lessonId)}" data-${source}-journal="${esc(row.journalId)}" aria-label="Відкрити урок: ${esc(title)}"`
+    ? `type="button" data-${source}-lesson="${esc(row.lessonId)}" data-${source}-journal="${esc(row.journalId)}" aria-label="Відкрити урок: ${esc(model.title)}"`
     : '';
   return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''}" ${attrs}>
     <span class="day-schedule-time">${esc(model.time)}</span><span class="day-schedule-main">
-      <span class="day-schedule-title">${esc(title)}</span><span class="day-schedule-room">${esc(row.room ? 'Кабінет ' + row.room : 'Кабінет не вказано')}</span>
+      <span class="day-schedule-title">${esc(model.title)}</span><span class="day-schedule-room">${esc(model.roomLabel)}</span>
       ${topic}${otherTeacher}<span class="day-schedule-badges">${status}${kind}${override}</span>
     </span>${row.lessonId ? '<span class="day-schedule-chevron" aria-hidden="true">›</span>' : ''}
   </${tag}>`;
