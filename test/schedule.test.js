@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
@@ -56,9 +56,9 @@ test('mock getDaySchedule returns no slots for weekend and calendar holiday', as
 });
 
 test('returning home invalidates the cached day so the schedule is fetched again', () => {
-  const state = { homeScheduleRows: [{ lessonId: 'old' }], homeScheduleDate: '2026-12-23', homeScheduleLoadingDate: null, homeScheduleError: 'stale' };
+  const state = { homeScheduleRows: [{ lessonId: 'old' }], homeScheduleDate: '2026-12-23', homeScheduleLoadingDate: null, homeScheduleError: 'stale', weekRows: [{ lessonId: 'stale-week' }], weekLoadedStart: '2026-12-21', weekLoadingStart: '2026-12-28', weekError: 'stale-week-error' };
   invalidateScheduleCache(state);
-  assert.deepEqual(state, { homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '' });
+  assert.deepEqual(state, { homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '' });
 });
 test('opening cancelled and replaced lessons loads note and planned topic even without students', async () => {
   for (const status of ['cancelled', 'replaced']) {
@@ -115,3 +115,12 @@ test('Supabase day schedule syncs held lessons for all journals before reading t
 });
 
 test('week start and week shifting use Monday boundaries', async () => { const { weekStartIso, shiftIsoWeek } = await import('../src/data/schedule.js'); assert.equal(weekStartIso('2026-12-24'), '2026-12-21'); assert.equal(shiftIsoWeek('2026-12-21', 1), '2026-12-28'); });
+test('mobile week day defaults to today only when today belongs to the displayed week', () => {
+  assert.equal(weekDayIndex('2026-12-24', '2026-12-21'), 3);
+  assert.equal(weekDayIndex('2026-12-24', '2026-12-28'), 0);
+});
+test('week navigation preserves Monday boundaries across year change', async () => {
+  const { weekStartIso, shiftIsoWeek } = await import('../src/data/schedule.js');
+  assert.equal(weekStartIso('2027-01-01'), '2026-12-28');
+  assert.equal(shiftIsoWeek('2026-12-28', 1), '2027-01-04');
+});
