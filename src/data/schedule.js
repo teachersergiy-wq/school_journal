@@ -124,6 +124,32 @@ export function getScheduleCardModel(row) {
   };
 }
 
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[character]));
+
+export function renderScheduleCardHtml(row, source = 'home') {
+  const model = getScheduleCardModel(row);
+  const status = `<span class="day-schedule-badge status-${escapeHtml(row.lessonStatus || 'planned')}">${escapeHtml(model.statusLabel)}</span>`;
+  const kind = model.kindLabel ? `<span class="day-schedule-badge kind-badge">${escapeHtml(model.kindLabel)}</span>` : '';
+  const override = model.hasDayOverride ? '<span class="day-schedule-badge override-badge">День змінено</span>' : '';
+  const number = model.continuousNumber == null ? '' : `<span class="day-schedule-number">№${escapeHtml(model.continuousNumber)}</span>`;
+  const topic = number || model.topicText
+    ? `<p class="day-schedule-topic">${number}${escapeHtml(model.topicText)}</p>`
+    : '';
+  const otherTeacher = model.otherTeacherName ? `<span class="day-schedule-other">Заміна за ${escapeHtml(model.otherTeacherName)}</span>` : '';
+  const tag = row.lessonId ? 'button' : 'article';
+  const attrs = row.lessonId
+    ? `type="button" data-${source}-lesson="${escapeHtml(row.lessonId)}" data-${source}-journal="${escapeHtml(row.journalId)}" aria-label="Відкрити урок: ${escapeHtml(model.title)}"`
+    : '';
+  return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''}" ${attrs}>
+    <span class="day-schedule-time">${escapeHtml(model.time)}</span><span class="day-schedule-main">
+      <span class="day-schedule-title">${escapeHtml(model.title)}</span><span class="day-schedule-room">${escapeHtml(model.roomLabel)}</span>
+      ${topic}${otherTeacher}<span class="day-schedule-badges">${status}${kind}${override}</span>
+    </span>${row.lessonId ? '<span class="day-schedule-chevron" aria-hidden="true">›</span>' : ''}
+  </${tag}>`;
+}
+
 export function getScheduleDisplayModel(row) {
   const item = mapDayScheduleRow(row);
   return {
