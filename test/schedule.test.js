@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
@@ -140,4 +140,19 @@ test('week card model provides the same fallback content for an empty lesson top
   const cardModel = getScheduleCardModel({ lesson_id: 'lesson-2', lesson_kind: 'regular', continuous_number: null, lesson_status: 'planned' });
   assert.equal(cardModel.topicText, 'Тему ще не вказано');
   assert.equal(cardModel.statusLabel, 'Заплановано');
+});
+
+test('schedule card HTML keeps continuous number visible when topic is empty', () => {
+  const row = {
+    slotNumber: 3, startsAt: '10:20:00', endsAt: '11:05:00',
+    classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204',
+    lessonId: 'lesson-no-topic', journalId: 'algebra-8a',
+    lessonStatus: 'planned', lessonKind: 'regular', continuousNumber: 17,
+    effectiveTopic: '', lessonTopic: ''
+  };
+  const homeHtml = renderScheduleCardHtml(row, 'home');
+  const weekHtml = renderScheduleCardHtml(row, 'week');
+  assert.match(homeHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
+  assert.match(weekHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
+  assert.doesNotMatch(homeHtml, /Тему ще не вказано/);
 });
