@@ -13,6 +13,9 @@ const mockPlanTopics = {
   'algebra-8a': ['Квадратні рівняння', 'Формули скороченого множення', 'Раціональні вирази', 'Функції', 'Корені рівнянь', 'Дискримінант', 'Графіки функцій', 'Системи рівнянь', 'Нерівності', 'Модуль', 'Степеневі вирази', 'Раціональні рівняння', 'Текстові задачі', 'Повторення', 'Контрольна робота', 'Тема плану 16', 'Тема плану 17', 'Тема плану 18'],
   'geometry-8a': ['Паралельні прямі', 'Чотирикутники', 'Подібність трикутників', 'Площі фігур']
 };
+const mockPlanItems = Object.fromEntries(Object.entries(mockPlanTopics).map(([journalId, topics]) => [
+  journalId + ':demo-term-1', topics.map((topic, index) => ({ id: journalId + '-plan-' + index, topic, workType: null }))
+]));
 const lessons={'algebra-8a':[{id:'alg-01',date:'2026-09-02',number:1,topic:'Дійсні числа'},{id:'alg-02',date:'2026-09-04',number:2,topic:'Раціональні вирази'},{id:'alg-03',date:'2026-09-08',number:1,topic:'Степінь'},{id:'alg-04',date:'2026-09-11',number:2,topic:'Властивості степеня'},{id:'alg-05',date:'2026-09-15',number:1,topic:'Формули скороченого множення'},{id:'alg-06',date:'2026-09-18',number:1,topic:'Раціональні числа'},{id:'alg-07',date:'2026-10-02',number:1,topic:'Многочлени'},{id:'alg-08',date:'2026-10-06',number:2,topic:'Розкладання на множники'},{id:'alg-09',date:'2026-10-09',number:2,topic:'Множення коренів'},{id:'alg-10',date:'2026-10-13',number:1,topic:'Квадратні рівняння'},{id:'alg-11',date:'2026-11-04',number:1,topic:'Арифметичний квадратний корінь'},{id:'alg-12',date:'2026-11-06',number:2,topic:'Властивості коренів'},{id:'alg-13',date:'2026-11-09',number:1,topic:'Квадратні корені'},{id:'alg-14',date:'2026-11-11',number:2,topic:'Перетворення виразів'},{id:'alg-15',date:'2026-11-13',number:1,topic:'Контрольна робота'}],'geometry-8a':[{id:'geo-10',date:'2026-11-10',number:1,topic:'Паралельні прямі'},{id:'geo-12',date:'2026-11-12',number:2,topic:'Чотирикутники'}]};
 const mockOutOfScheduleLessons = {
   'algebra-8a': [
@@ -310,6 +313,24 @@ export class MockJournalRepository {
       keptWithData += row.keptWithData;
     }
     return { created, skippedExists, skippedCalendar, removed, keptWithData };
+  }
+  async saveLessonPlan(journalId, termId, items) {
+    const key = journalId + ':' + termId;
+    const current = mockPlanItems[key] ?? [];
+    const used = new Set(this.getNumberedLessons(journalId).map((lesson) => lesson.planItemId).filter(Boolean));
+    if (current.some((item) => used.has(item.id) && !items.some((next) => next.id === item.id))) {
+      const error = new Error('plan_item_in_use');
+      error.code = 'plan_item_in_use';
+      throw error;
+    }
+    const nextItems = items.map((item) => {
+      const existing = item.id ? current.find((entry) => entry.id === item.id) : null;
+      return { id: existing?.id ?? 'mock-plan-' + (++mockLessonId), topic: String(item.topic ?? '').trim(), workType: item.workType ?? null };
+    });
+    if (nextItems.some((item) => !item.topic)) throw new Error('Заповніть тему кожного пункту плану.');
+    mockPlanItems[key] = nextItems;
+    if (termId === 'demo-term-1') mockPlanTopics[journalId] = nextItems.map((item) => item.topic);
+    return { saved: nextItems.length };
   }
   async getLessons(id) {
     return this.getNumberedLessons(id)
