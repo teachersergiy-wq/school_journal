@@ -131,7 +131,7 @@ test('week navigation preserves Monday boundaries across year change', async () 
 
 
 test('home and week schedule cards use one shared display model', () => {
-  const row = { slotNumber: 2, startsAt: '09:25:00', endsAt: '10:10:00', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204', lessonId: 'lesson-1', journalId: 'algebra-8a', lessonStatus: 'held', lessonKind: 'regular', continuousNumber: 12, effectiveTopic: 'Квадратні рівняння' };
+  const row = { slotNumber: 2, startsAt: '09:25:00', endsAt: '10:10:00', scheduleEntryId: 'schedule-1', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204', lessonId: 'lesson-1', journalId: 'algebra-8a', lessonStatus: 'held', lessonKind: 'regular', continuousNumber: 12, effectiveTopic: 'Квадратні рівняння' };
   const cardModel = getScheduleCardModel(row);
   assert.equal(cardModel.title, '8-А · Алгебра');
   assert.equal(cardModel.roomLabel, 'Кабінет 204');
@@ -141,14 +141,14 @@ test('home and week schedule cards use one shared display model', () => {
   assert.deepEqual(getScheduleCardModel(row), cardModel);
 });
 test('week card model provides the same fallback content for an empty lesson topic', () => {
-  const cardModel = getScheduleCardModel({ lesson_id: 'lesson-2', lesson_kind: 'regular', continuous_number: null, lesson_status: 'planned' });
+  const cardModel = getScheduleCardModel({ lesson_id: 'lesson-2', schedule_entry_id: 'schedule-2', lesson_kind: 'regular', continuous_number: null, lesson_status: 'planned' });
   assert.equal(cardModel.topicText, 'Тему ще не вказано');
   assert.equal(cardModel.statusLabel, 'Заплановано');
 });
 
 test('schedule card HTML keeps continuous number visible when topic is empty', () => {
   const row = {
-    slotNumber: 3, startsAt: '10:20:00', endsAt: '11:05:00',
+    slotNumber: 3, startsAt: '10:20:00', endsAt: '11:05:00', scheduleEntryId: 'schedule-3',
     classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204',
     lessonId: 'lesson-no-topic', journalId: 'algebra-8a',
     lessonStatus: 'planned', lessonKind: 'regular', continuousNumber: 17,
