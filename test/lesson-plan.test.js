@@ -4,7 +4,7 @@ import { parseLessonPlanPaste } from '../src/data/lesson-plan.js';
 import { MockJournalRepository } from '../src/data.js';
 
 test('lesson plan paste parser removes leading numbering and skips blank lines', () => {
-  assert.deepEqual(parseLessonPlanPaste('1. Перша тема\\n\\n2) Друга тема\\n  3.   Третя тема  \\nБез номера'), [
+  assert.deepEqual(parseLessonPlanPaste('1. Перша тема\n\n2) Друга тема\n  3.   Третя тема  \nБез номера'), [
     'Перша тема', 'Друга тема', 'Третя тема', 'Без номера'
   ]);
 });
