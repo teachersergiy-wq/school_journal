@@ -30,6 +30,10 @@ const mockOutOfScheduleLessons = {
 for (const journalLessons of Object.values(lessons)) {
   for (const lesson of journalLessons) Object.assign(lesson, { status: 'held', kind: 'regular', workType: null, note: '', planItem: true });
 }
+for (const [journalId, journalLessons] of Object.entries(lessons)) {
+  [...journalLessons].sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number)
+    .forEach((lesson, index) => { lesson.planItemId = mockPlanItems[journalId + ':demo-term-1']?.[index]?.id ?? null; });
+}
 const records={'alg-13':{'student-01':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['active'],exits:[],assessments:[{value:11,kind:'current'}]},'student-02':{isAbsent:false,homework:'partial',hasNotebook:true,hasTextbook:false,notTakingNotes:false,boardRefused:false,lateMinutes:5,behavior:['talks'],exits:[],assessments:[]},'student-03':{isAbsent:true,homework:null,hasNotebook:null,hasTextbook:null,notTakingNotes:null,boardRefused:false,lateMinutes:null,behavior:[],exits:[],assessments:[]},'student-04':{isAbsent:false,homework:'not_done',hasNotebook:false,hasTextbook:true,notTakingNotes:true,boardRefused:true,lateMinutes:null,behavior:['uses_phone'],exits:[{reason:'toilet'}],assessments:[]},'student-05':{isAbsent:false,homework:'done',hasNotebook:true,hasTextbook:true,notTakingNotes:false,boardRefused:false,lateMinutes:null,behavior:['helps'],exits:[],assessments:[{value:9,kind:'board'}]}}};
 
 const mockCalendarDays = new Set(['2026-11-18']);
@@ -228,7 +232,8 @@ export class MockJournalRepository {
       let effectiveTopic = lesson.topic ?? '';
       let planItemId = lesson.planItemId ?? null;
       if (lesson.planItem === true) {
-        const planItem = mockPlanItems[journalId + ':demo-term-1']?.[planPosition];
+        const planItems = mockPlanItems[journalId + ':demo-term-1'] ?? [];
+        const planItem = planItems.find((item) => item.id === planItemId) ?? planItems[planPosition];
         const planTopic = planItem?.topic ?? '';
         planItemId = planItem?.id ?? planItemId;
         planPosition += 1;
