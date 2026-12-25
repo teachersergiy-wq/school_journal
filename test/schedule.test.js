@@ -181,26 +181,31 @@ test('T-097 mock data returns every lesson without a matching schedule entry, in
   assert.ok(weekRows.some((row) => row.day === '2026-12-26' && row.lessonId === 'demo-weekend-lesson-2026-12-26'));
 });
 
-test('T-097 card HTML labels out-of-schedule lessons and shows slot number without bell time', () => {
-  const row = {
-    slotNumber: 5, startsAt: null, endsAt: null, scheduleEntryId: null, overrideEntryId: null,
-    classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: null,
-    lessonId: 'outside-lesson', journalId: 'algebra-8a',
-    lessonStatus: 'planned', lessonKind: 'extra', continuousNumber: null,
-    effectiveTopic: 'Додатковий урок'
-  };
-  const model = getScheduleCardModel(row);
-  assert.equal(model.statusLabel, 'Поза розкладом');
-  assert.equal(model.time, 'Урок 5');
-  const html = renderScheduleCardHtml(row, 'home');
-  const weekHtml = renderScheduleCardHtml(row, 'week');
-  for (const cardHtml of [html, weekHtml]) {
-    assert.match(cardHtml, /<span class="day-schedule-time">Урок 5<\/span>/);
-    assert.match(cardHtml, /Поза розкладом/);
-    assert.doesNotMatch(cardHtml, /day-schedule-time[^<]*—/);
+test('T-097 outside-schedule HTML keeps lesson status beside its separate marker on Today and week', () => {
+  for (const [lessonStatus, expectedStatus] of [['held', 'Проведено'], ['cancelled', 'Скасовано']]) {
+    const row = {
+      slotNumber: 5, startsAt: null, endsAt: null, scheduleEntryId: null, overrideEntryId: null,
+      classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: null,
+      lessonId: 'outside-' + lessonStatus, journalId: 'algebra-8a',
+      lessonStatus, lessonKind: 'extra', continuousNumber: null,
+      effectiveTopic: 'Додатковий урок'
+    };
+    const model = getScheduleCardModel(row);
+    assert.equal(model.statusLabel, expectedStatus);
+    assert.equal(model.isOutsideSchedule, true);
+    assert.equal(model.time, 'Урок 5');
+    const homeHtml = renderScheduleCardHtml(row, 'home');
+    const weekHtml = renderScheduleCardHtml(row, 'week');
+    for (const [view, html] of [['Today', homeHtml], ['week', weekHtml]]) {
+      assert.match(html, new RegExp('status-' + lessonStatus + '">' + expectedStatus));
+      assert.match(html, /outside-schedule-badge">Поза розкладом<\\/span>/);
+      assert.ok(html.indexOf(expectedStatus) < html.indexOf('Поза розкладом'), view + ' must show status and marker as separate badges');
+      assert.match(html, /<span class="day-schedule-time">Урок 5<\\/span>/);
+      assert.doesNotMatch(html, /day-schedule-time[^<]*—/);
+    }
+    assert.match(homeHtml, new RegExp('data-home-lesson="outside-' + lessonStatus + '"'));
+    assert.match(weekHtml, new RegExp('data-week-lesson="outside-' + lessonStatus + '"'));
   }
-  assert.match(html, /data-home-lesson="outside-lesson"/);
-  assert.match(weekHtml, /data-week-lesson="outside-lesson"/);
 });
 
 test('T-097 weekly grid groups all cards sharing one slot into a single cell', async () => {
