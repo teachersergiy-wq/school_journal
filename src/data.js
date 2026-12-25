@@ -14,14 +14,16 @@ const mockPlanTopics = {
   'geometry-8a': ['Паралельні прямі', 'Чотирикутники', 'Подібність трикутників', 'Площі фігур']
 };
 const lessons={'algebra-8a':[{id:'alg-01',date:'2026-09-02',number:1,topic:'Дійсні числа'},{id:'alg-02',date:'2026-09-04',number:2,topic:'Раціональні вирази'},{id:'alg-03',date:'2026-09-08',number:1,topic:'Степінь'},{id:'alg-04',date:'2026-09-11',number:2,topic:'Властивості степеня'},{id:'alg-05',date:'2026-09-15',number:1,topic:'Формули скороченого множення'},{id:'alg-06',date:'2026-09-18',number:1,topic:'Раціональні числа'},{id:'alg-07',date:'2026-10-02',number:1,topic:'Многочлени'},{id:'alg-08',date:'2026-10-06',number:2,topic:'Розкладання на множники'},{id:'alg-09',date:'2026-10-09',number:2,topic:'Множення коренів'},{id:'alg-10',date:'2026-10-13',number:1,topic:'Квадратні рівняння'},{id:'alg-11',date:'2026-11-04',number:1,topic:'Арифметичний квадратний корінь'},{id:'alg-12',date:'2026-11-06',number:2,topic:'Властивості коренів'},{id:'alg-13',date:'2026-11-09',number:1,topic:'Квадратні корені'},{id:'alg-14',date:'2026-11-11',number:2,topic:'Перетворення виразів'},{id:'alg-15',date:'2026-11-13',number:1,topic:'Контрольна робота'}],'geometry-8a':[{id:'geo-10',date:'2026-11-10',number:1,topic:'Паралельні прямі'},{id:'geo-12',date:'2026-11-12',number:2,topic:'Чотирикутники'}]};
-lessons['algebra-8a'].push(
-  { id: 'demo-outside-algebra-2026-12-23', date: '2026-12-23', number: 5, topic: 'Додатковий урок алгебри', status: 'planned', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '' },
-  { id: 'demo-calendar-lesson-2026-11-18', date: '2026-11-18', number: 6, topic: 'Урок у неробочий день', status: 'planned', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '' }
-);
-lessons['geometry-8a'].push(
-  { id: 'demo-outside-geometry-2026-12-23', date: '2026-12-23', number: 5, topic: 'Додатковий урок геометрії', status: 'held', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '' },
-  { id: 'demo-weekend-lesson-2026-12-26', date: '2026-12-26', number: 7, topic: 'Урок у вихідний', status: 'planned', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '' }
-);
+const mockOutOfScheduleLessons = {
+  'algebra-8a': [
+    { id: 'demo-outside-algebra-2026-12-23', date: '2026-12-23', number: 5, topic: 'Додатковий урок алгебри', status: 'planned', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '', continuousNumber: null, effectiveTopic: 'Додатковий урок алгебри' },
+    { id: 'demo-calendar-lesson-2026-11-18', date: '2026-11-18', number: 6, topic: 'Урок у неробочий день', status: 'planned', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '', continuousNumber: null, effectiveTopic: 'Урок у неробочий день' }
+  ],
+  'geometry-8a': [
+    { id: 'demo-outside-geometry-2026-12-23', date: '2026-12-23', number: 5, topic: 'Додатковий урок геометрії', status: 'held', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '', continuousNumber: null, effectiveTopic: 'Додатковий урок геометрії' },
+    { id: 'demo-weekend-lesson-2026-12-26', date: '2026-12-26', number: 7, topic: 'Урок у вихідний', status: 'planned', kind: 'extra', workType: null, note: '', planItem: false, otherTeacherName: '', continuousNumber: null, effectiveTopic: 'Урок у вихідний' }
+  ]
+};
 for (const journalLessons of Object.values(lessons)) {
   for (const lesson of journalLessons) Object.assign(lesson, { status: 'held', kind: 'regular', workType: null, note: '', planItem: true });
 }
@@ -172,7 +174,10 @@ export class MockJournalRepository {
     }).filter(Boolean);
     const scheduledKeys = new Set(entries.map((entry) => entry.journalId + ':' + entry.slot));
     for (const journal of journals) {
-      const numberedLessons = this.getNumberedLessons(journal.id);
+      const numberedLessons = [
+        ...this.getNumberedLessons(journal.id),
+        ...(mockOutOfScheduleLessons[journal.id] ?? [])
+      ];
       for (const lesson of numberedLessons.filter((item) => item.date === day &&
         !scheduledKeys.has(journal.id + ':' + Number(item.number)))) {
         const bell = bells[Number(lesson.number)];
@@ -477,7 +482,8 @@ export class MockJournalRepository {
   }
   async getLessonWindow(lessonId, journalId) {
     const journal = journals.find((x) => x.id === journalId);
-    let lesson = this.getNumberedLessons(journalId).find((x) => x.id === lessonId);
+    let lesson = this.getNumberedLessons(journalId).find((x) => x.id === lessonId)
+      ?? (mockOutOfScheduleLessons[journalId] ?? []).find((x) => x.id === lessonId);
     if (!lesson && journal && String(lessonId).startsWith('demo-day-')) {
       const match = String(lessonId).match(/^demo-day-(\d{4}-\d{2}-\d{2})-(.+)-(\d+)$/);
       if (match && match[2] === journalId) {
