@@ -188,7 +188,7 @@ test('T-097 card HTML labels out-of-schedule lessons and shows slot number witho
   assert.equal(model.statusLabel, 'Поза розкладом');
   assert.equal(model.time, 'Урок 5');
   const html = renderScheduleCardHtml(row, 'home');
-  assert.match(html, /<span class="day-schedule-time">Урок 5<\\/span>/);
+  assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
   assert.match(html, /Поза розкладом/);
   assert.match(html, /data-home-lesson="outside-lesson"/);
   assert.doesNotMatch(html, /day-schedule-time[^<]*—/);
