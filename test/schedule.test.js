@@ -177,6 +177,8 @@ test('T-097 mock data returns every lesson without a matching schedule entry, in
   const opened = await repository.getLessonWindow(outside[0].lessonId, outside[0].journalId);
   assert.equal(opened.lesson.id, outside[0].lessonId);
   assert.equal(opened.lesson.topic, 'Додатковий урок алгебри');
+  const weekRows = await repository.getWeekSchedule('2026-12-21');
+  assert.ok(weekRows.some((row) => row.day === '2026-12-26' && row.lessonId === 'demo-weekend-lesson-2026-12-26'));
 });
 
 test('T-097 card HTML labels out-of-schedule lessons and shows slot number without bell time', () => {
