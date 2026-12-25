@@ -517,7 +517,7 @@ function planEditor() {
       (!item.inUse ? '<button type="button" class="danger-button" data-action="plan-delete" data-index="' + index + '" aria-label="Видалити пункт ' + (index + 1) + '">Видалити</button>' : '') + '</div></article>';
   }).join('');
   const preview = s.planEditorPastePreview;
-  app.innerHTML = header('План уроків') + '<main class="page-content plan-editor-page"><div class="crumb">ЖУРНАЛИ <span>/</span> ' + esc(s.journal.className.toUpperCase()) + ' <span>/</span> ' + esc(s.journal.subject.toUpperCase()) + '</div>' +
+  app.innerHTML = header('План уроків', 'lessons') + '<main class="page-content plan-editor-page"><div class="crumb">ЖУРНАЛИ <span>/</span> ' + esc(s.journal.className.toUpperCase()) + ' <span>/</span> ' + esc(s.journal.subject.toUpperCase()) + '</div>' +
     '<section class="journal-summary"><div><h1>План уроків</h1><p>' + esc(s.journal.subject) + ' · ' + esc(s.journal.className) + '</p></div></section>' +
     '<label class="plan-term-select">Семестр<select id="plan-editor-term" ' + (s.planEditorLoading || !s.planEditorTerms.length ? 'disabled' : '') + '>' + s.planEditorTerms.map((term) => '<option value="' + esc(term.id) + '" ' + (term.id === s.planEditorTermId ? 'selected' : '') + '>' + esc(term.name) + '</option>').join('') + '</select></label>' +
     (s.planEditorLoading ? '<p class="muted" role="status">Завантажуємо план…</p>' : '') +
@@ -534,6 +534,7 @@ function planEditor() {
   app.querySelector('#plan-paste-text')?.addEventListener('input', (event) => {
     s.planEditorPasteText = event.target.value;
     s.planEditorPastePreview = null;
+    app.querySelector('.plan-paste-preview')?.remove();
   });
   app.querySelectorAll('[data-plan-topic]').forEach((input) => input.addEventListener('input', () => {
     s.planEditorItems[Number(input.dataset.planTopic)].topic = input.value;
