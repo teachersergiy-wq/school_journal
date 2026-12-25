@@ -18,16 +18,19 @@ test('mock lesson plan save preserves used items, updates order and supports bul
     (error) => error.code === 'plan_item_in_use'
   );
   const reordered = before.planItems.map((item) => ({ id: item.id, topic: item.topic, workType: item.workType }));
-  reordered[0] = { ...reordered[0], topic: 'Оновлена тема', workType: 'control' };
-  reordered[1] = { ...reordered[1], topic: 'Друга тема', workType: 'independent' };
+  [reordered[0], reordered[1]] = [reordered[1], reordered[0]];
+  reordered[0] = { ...reordered[0], topic: 'Друга тема', workType: 'independent' };
+  reordered[1] = { ...reordered[1], topic: 'Оновлена тема', workType: 'control' };
   reordered.pop();
   reordered.push({ topic: 'Додана з буфера', workType: null });
   await repository.saveLessonPlan('algebra-8a', 'demo-term-1', reordered);
   const after = await repository.getJournalSequence('algebra-8a', 'demo-term-1');
   assert.equal(after.planItems.length, reordered.length);
-  assert.equal(after.planItems[0].topic, 'Оновлена тема');
-  assert.equal(after.planItems[0].workType, 'control');
+  assert.equal(after.planItems[0].id, reordered[0].id);
+  assert.equal(after.planItems[0].topic, 'Друга тема');
+  assert.equal(after.planItems[0].workType, 'independent');
   assert.equal(after.planItems[0].inUse, true);
-  assert.equal(after.planItems[1].workType, 'independent');
+  assert.equal(after.planItems[1].topic, 'Оновлена тема');
+  assert.equal(after.planItems[1].workType, 'control');
   assert.equal(after.planItems.at(-1).topic, 'Додана з буфера');
 });
