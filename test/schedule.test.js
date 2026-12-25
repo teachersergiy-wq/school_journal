@@ -198,9 +198,9 @@ test('T-097 outside-schedule HTML keeps lesson status beside its separate marker
     const weekHtml = renderScheduleCardHtml(row, 'week');
     for (const [view, html] of [['Today', homeHtml], ['week', weekHtml]]) {
       assert.match(html, new RegExp('status-' + lessonStatus + '">' + expectedStatus));
-      assert.match(html, /outside-schedule-badge">Поза розкладом<\\/span>/);
+      assert.match(html, /outside-schedule-badge">Поза розкладом<\/span>/);
       assert.ok(html.indexOf(expectedStatus) < html.indexOf('Поза розкладом'), view + ' must show status and marker as separate badges');
-      assert.match(html, /<span class="day-schedule-time">Урок 5<\\/span>/);
+      assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
       assert.doesNotMatch(html, /day-schedule-time[^<]*—/);
     }
     assert.match(homeHtml, new RegExp('data-home-lesson="outside-' + lessonStatus + '"'));
