@@ -119,7 +119,8 @@ export function getScheduleCardModel(row) {
     ...display,
     title: [className, item.subjectName].filter(Boolean).join(' · ') || 'Урок за розкладом',
     roomLabel: item.room ? 'Кабінет ' + item.room : 'Кабінет не вказано',
-    statusLabel: display.statusLabel || 'Слот розкладу',
+    statusLabel: display.isOutsideSchedule ? 'Поза розкладом' : (display.statusLabel || 'Слот розкладу'),
+    time: item.startsAt || item.endsAt ? formatSlotTime(item.startsAt, item.endsAt) : 'Урок ' + item.slotNumber,
     topicText: !item.lessonId ? '' : (display.topic || (display.continuousNumber == null ? 'Тему ще не вказано' : ''))
   };
 }
@@ -160,6 +161,21 @@ export function getScheduleDisplayModel(row) {
     isUnnumbered: Boolean(item.lessonId) && (item.lessonKind !== 'regular' || item.continuousNumber == null),
     topic: item.effectiveTopic || item.lessonTopic || '',
     otherTeacherName: item.lessonKind === 'substitution' ? item.lessonOtherTeacherName : '',
-    hasDayOverride: Boolean(item.overrideEntryId || item.overrideState)
+    hasDayOverride: Boolean(item.overrideEntryId || item.overrideState),
+    isOutsideSchedule: Boolean(item.lessonId) && item.scheduleEntryId == null && item.overrideEntryId == null
   };
+}
+
+
+export function renderWeekSlotCellsHtml(rows = [], dayIndex = 0, mobileDay = 0) {
+  const groups = new Map();
+  for (const row of rows) {
+    const slot = Number(row.slotNumber ?? row.slot_number);
+    if (!Number.isInteger(slot) || slot < 1) continue;
+    if (!groups.has(slot)) groups.set(slot, []);
+    groups.get(slot).push(row);
+  }
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([slot, items]) =>
+    `<div class="week-slot-cell ${dayIndex === mobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${dayIndex}" style="grid-column:${dayIndex + 1};grid-row:${Math.min(11, slot + 1)}">${items.map((row) => renderScheduleCardHtml(row, 'week')).join('')}</div>`
+  ).join('');
 }
