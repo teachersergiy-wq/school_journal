@@ -55,14 +55,15 @@ test('mock lesson status, work type, and mark-held methods share the lesson mode
 test('mock weekly schedule returns seven-day rows without creating lessons', async () => { const repository=new MockJournalRepository(); const before=(await repository.getLessons('algebra-8a')).length; const rows=await repository.getWeekSchedule('2026-12-21'); assert.ok(rows.length>0); assert.ok(rows.every(row=>row.day>='2026-12-21'&&row.day<='2026-12-27')); assert.equal((await repository.getLessons('algebra-8a')).length,before); });
 
 
-test('mock weekly schedule represents empty holidays and weekends without rows', async () => {
+test('mock weekly schedule keeps empty weekends empty but includes lessons on calendar days', async () => {
   const repository = new MockJournalRepository();
   const rows = await repository.getWeekSchedule('2026-11-16');
   assert.ok(rows.some((row) => row.day === '2026-11-16'));
   assert.ok(rows.some((row) => row.day === '2026-11-17'));
   assert.ok(rows.some((row) => row.day === '2026-11-19'));
   assert.ok(rows.some((row) => row.day === '2026-11-20'));
-  assert.ok(rows.every((row) => !['2026-11-18', '2026-11-21', '2026-11-22'].includes(row.day)));
+  assert.ok(rows.some((row) => row.day === '2026-11-18' && row.lessonId === 'demo-calendar-lesson-2026-11-18'));
+  assert.ok(rows.every((row) => !['2026-11-21', '2026-11-22'].includes(row.day)));
 });
 test('mock weekly schedule can move to the adjacent week without retaining previous rows', async () => {
   const repository = new MockJournalRepository();
