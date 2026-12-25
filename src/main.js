@@ -8,7 +8,7 @@ import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusC
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
-import { invalidateScheduleCache, renderScheduleCardHtml, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
+import { invalidateScheduleCache, renderScheduleCardHtml, renderWeekSlotCellsHtml, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -106,9 +106,7 @@ function weekSchedule() {
       const empty = item.date.getDay() === 0 || item.date.getDay() === 6 ? 'Вихідний' : 'Канікули або уроків немає';
       return heading + `<div class="week-day-empty ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:2">${empty}</div>`;
     }
-    return heading + item.rows.map((row) =>
-      `<div class="week-slot-cell ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:${Math.min(11, Number(row.slotNumber) + 1)}">${renderScheduleCardHtml(row, 'week')}</div>`
-    ).join('');
+    return heading + renderWeekSlotCellsHtml(item.rows, index, s.weekMobileDay);
   }).join('');
   app.innerHTML = `${header('Тижневий розклад')}<main class="page-content week-page">
     <section class="home-date-toolbar" aria-label="Навігація тижнями">

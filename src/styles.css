@@ -180,3 +180,8 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
   .week-slot-cell .day-schedule-chevron{display:block}
   .week-slot-cell .day-schedule-badge{font-size:10px;padding:3px 8px}
 }
+
+
+/* T-097: stack every lesson sharing a weekly slot instead of overlapping grid items */
+.week-slot-cell{display:grid;align-content:stretch;gap:6px}
+.week-slot-cell .day-schedule-card{height:auto;min-height:72px}

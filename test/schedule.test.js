@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, renderWeekSlotCellsHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
@@ -49,10 +49,14 @@ test('mock getDaySchedule returns ordered synthetic rows with contract shape', a
   for (const field of ['journalId','classGrade','classLetter','subjectName','lessonId','lessonStatus','lessonKind','continuousNumber','effectiveTopic']) assert.ok(Object.hasOwn(rows[0],field), 'missing '+field);
   assert.ok(rows.every((row) => row.lessonId && row.classGrade === 8));
 });
-test('mock getDaySchedule returns no slots for weekend and calendar holiday', async () => {
+test('mock getDaySchedule includes created lessons on weekends and calendar holidays', async () => {
   const repository = new MockJournalRepository();
-  assert.deepEqual(await repository.getDaySchedule('2026-12-26'), []);
-  assert.deepEqual(await repository.getDaySchedule('2026-11-18'), []);
+  const weekend = await repository.getDaySchedule('2026-12-26');
+  const holiday = await repository.getDaySchedule('2026-11-18');
+  assert.deepEqual(weekend.map((row) => row.lessonId), ['demo-weekend-lesson-2026-12-26']);
+  assert.deepEqual(holiday.map((row) => row.lessonId), ['demo-calendar-lesson-2026-11-18']);
+  assert.ok(weekend.every((row) => row.scheduleEntryId === null && row.overrideEntryId === null));
+  assert.ok(holiday.every((row) => row.scheduleEntryId === null && row.overrideEntryId === null));
 });
 
 test('returning home invalidates the cached day so the schedule is fetched again', () => {
@@ -127,7 +131,7 @@ test('week navigation preserves Monday boundaries across year change', async () 
 
 
 test('home and week schedule cards use one shared display model', () => {
-  const row = { slotNumber: 2, startsAt: '09:25:00', endsAt: '10:10:00', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204', lessonId: 'lesson-1', journalId: 'algebra-8a', lessonStatus: 'held', lessonKind: 'regular', continuousNumber: 12, effectiveTopic: 'Квадратні рівняння' };
+  const row = { slotNumber: 2, startsAt: '09:25:00', endsAt: '10:10:00', scheduleEntryId: 'schedule-1', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204', lessonId: 'lesson-1', journalId: 'algebra-8a', lessonStatus: 'held', lessonKind: 'regular', continuousNumber: 12, effectiveTopic: 'Квадратні рівняння' };
   const cardModel = getScheduleCardModel(row);
   assert.equal(cardModel.title, '8-А · Алгебра');
   assert.equal(cardModel.roomLabel, 'Кабінет 204');
@@ -137,14 +141,14 @@ test('home and week schedule cards use one shared display model', () => {
   assert.deepEqual(getScheduleCardModel(row), cardModel);
 });
 test('week card model provides the same fallback content for an empty lesson topic', () => {
-  const cardModel = getScheduleCardModel({ lesson_id: 'lesson-2', lesson_kind: 'regular', continuous_number: null, lesson_status: 'planned' });
+  const cardModel = getScheduleCardModel({ lesson_id: 'lesson-2', schedule_entry_id: 'schedule-2', lesson_kind: 'regular', continuous_number: null, lesson_status: 'planned' });
   assert.equal(cardModel.topicText, 'Тему ще не вказано');
   assert.equal(cardModel.statusLabel, 'Заплановано');
 });
 
 test('schedule card HTML keeps continuous number visible when topic is empty', () => {
   const row = {
-    slotNumber: 3, startsAt: '10:20:00', endsAt: '11:05:00',
+    slotNumber: 3, startsAt: '10:20:00', endsAt: '11:05:00', scheduleEntryId: 'schedule-3',
     classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: '204',
     lessonId: 'lesson-no-topic', journalId: 'algebra-8a',
     lessonStatus: 'planned', lessonKind: 'regular', continuousNumber: 17,
@@ -155,4 +159,61 @@ test('schedule card HTML keeps continuous number visible when topic is empty', (
   assert.match(homeHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
   assert.match(weekHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
   assert.doesNotMatch(homeHtml, /Тему ще не вказано/);
+});
+
+
+test('T-097 mock data returns every lesson without a matching schedule entry, including shared slots', async () => {
+  const repository = new MockJournalRepository();
+  const rows = await repository.getDaySchedule('2026-12-23');
+  const outside = rows.filter((row) => row.scheduleEntryId === null);
+  assert.deepEqual(outside.map((row) => row.lessonId), [
+    'demo-outside-algebra-2026-12-23',
+    'demo-outside-geometry-2026-12-23'
+  ]);
+  assert.deepEqual(outside.map((row) => row.slotNumber), [5, 5]);
+  assert.ok(outside.every((row) => row.overrideEntryId === null));
+  assert.equal(outside[0].startsAt, null);
+  assert.equal(outside[0].endsAt, null);
+  const opened = await repository.getLessonWindow(outside[0].lessonId, outside[0].journalId);
+  assert.equal(opened.lesson.id, outside[0].lessonId);
+  assert.equal(opened.lesson.topic, 'Додатковий урок алгебри');
+  const weekRows = await repository.getWeekSchedule('2026-12-21');
+  assert.ok(weekRows.some((row) => row.day === '2026-12-26' && row.lessonId === 'demo-weekend-lesson-2026-12-26'));
+});
+
+test('T-097 outside-schedule HTML keeps lesson status beside its separate marker on Today and week', () => {
+  for (const [lessonStatus, expectedStatus] of [['held', 'Проведено'], ['cancelled', 'Скасовано']]) {
+    const row = {
+      slotNumber: 5, startsAt: null, endsAt: null, scheduleEntryId: null, overrideEntryId: null,
+      classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', room: null,
+      lessonId: 'outside-' + lessonStatus, journalId: 'algebra-8a',
+      lessonStatus, lessonKind: 'extra', continuousNumber: null,
+      effectiveTopic: 'Додатковий урок'
+    };
+    const model = getScheduleCardModel(row);
+    assert.equal(model.statusLabel, expectedStatus);
+    assert.equal(model.isOutsideSchedule, true);
+    assert.equal(model.time, 'Урок 5');
+    const homeHtml = renderScheduleCardHtml(row, 'home');
+    const weekHtml = renderScheduleCardHtml(row, 'week');
+    for (const [view, html] of [['Today', homeHtml], ['week', weekHtml]]) {
+      assert.match(html, new RegExp('status-' + lessonStatus + '">' + expectedStatus));
+      assert.match(html, /outside-schedule-badge">Поза розкладом<\/span>/);
+      assert.ok(html.indexOf(expectedStatus) < html.indexOf('Поза розкладом'), view + ' must show status and marker as separate badges');
+      assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
+      assert.doesNotMatch(html, /day-schedule-time[^<]*—/);
+    }
+    assert.match(homeHtml, new RegExp('data-home-lesson="outside-' + lessonStatus + '"'));
+    assert.match(weekHtml, new RegExp('data-week-lesson="outside-' + lessonStatus + '"'));
+  }
+});
+
+test('T-097 weekly grid groups all cards sharing one slot into a single cell', async () => {
+  const repository = new MockJournalRepository();
+  const rows = (await repository.getDaySchedule('2026-12-23')).filter((row) => row.slotNumber === 5);
+  const html = renderWeekSlotCellsHtml(rows, 2, 2);
+  assert.equal((html.match(/class="week-slot-cell/g) ?? []).length, 1);
+  assert.equal((html.match(/class="day-schedule-card/g) ?? []).length, 2);
+  assert.match(html, /data-week-lesson="demo-outside-algebra-2026-12-23"/);
+  assert.match(html, /data-week-lesson="demo-outside-geometry-2026-12-23"/);
 });
