@@ -231,13 +231,15 @@ export class MockJournalRepository {
     return ordered.map((lesson) => {
       const numbered = ['planned', 'held'].includes(lesson.status) && lesson.kind === 'regular';
       let effectiveTopic = lesson.topic ?? '';
-      let planItemId = mockLessonPlanLinks.get(lesson.id) ?? null;
+      let planItemId = lesson.status === 'held' ? mockLessonPlanLinks.get(lesson.id) ?? null : null;
       if (lesson.planItem === true) {
         const planItems = mockPlanItems[journalId + ':demo-term-1'] ?? [];
         const planItem = planItems.find((item) => item.id === planItemId) ?? planItems[planPosition];
         const planTopic = planItem?.topic ?? '';
-        planItemId = planItem?.id ?? planItemId;
-        if (planItemId) mockLessonPlanLinks.set(lesson.id, planItemId);
+        if (lesson.status === 'held') {
+          planItemId = planItem?.id ?? planItemId;
+          if (planItemId) mockLessonPlanLinks.set(lesson.id, planItemId);
+        }
         planPosition += 1;
         if (lesson.status === 'planned') effectiveTopic = effectiveTopic.trim() || planTopic;
       }
@@ -327,7 +329,9 @@ export class MockJournalRepository {
   async saveLessonPlan(journalId, termId, items) {
     const key = journalId + ':' + termId;
     const current = mockPlanItems[key] ?? [];
-    const used = new Set(this.getNumberedLessons(journalId).map((lesson) => lesson.planItemId).filter(Boolean));
+    const used = new Set(this.getNumberedLessons(journalId)
+      .filter((lesson) => lesson.status === 'held')
+      .map((lesson) => lesson.planItemId).filter(Boolean));
     if (current.some((item) => used.has(item.id) && !items.some((next) => next.id === item.id))) {
       const error = new Error('plan_item_in_use');
       error.code = 'plan_item_in_use';

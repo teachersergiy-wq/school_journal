@@ -34,3 +34,29 @@ test('mock lesson plan save preserves used items, updates order and supports bul
   assert.equal(after.planItems[1].workType, 'control');
   assert.equal(after.planItems.at(-1).topic, 'Додана з буфера');
 });
+
+test('mock planned lesson does not lock its topic, but a held lesson does', async () => {
+  const repository = new MockJournalRepository();
+  const created = await repository.createLesson('algebra-8a', {
+    date: '2026-11-16', number: 1, topic: ''
+  });
+  const before = await repository.getJournalSequence('algebra-8a', 'demo-term-1');
+  const plannedLesson = before.lessons.find((lesson) => lesson.id === created.id);
+  assert.equal(plannedLesson.status, 'planned');
+  assert.equal(plannedLesson.effectiveTopic, 'Тема плану 16');
+  assert.equal(plannedLesson.planItemId, null);
+  assert.equal(before.planItems[15].inUse, false);
+
+  const withoutPlannedTopic = before.planItems
+    .filter((item) => item.id !== before.planItems[15].id)
+    .map(({ id, topic, workType }) => ({ id, topic, workType }));
+  await repository.saveLessonPlan('algebra-8a', 'demo-term-1', withoutPlannedTopic);
+
+  const after = await repository.getJournalSequence('algebra-8a', 'demo-term-1');
+  assert.equal(after.planItems.some((item) => item.topic === 'Тема плану 16'), false);
+  assert.equal(after.planItems[0].inUse, true);
+  await assert.rejects(
+    repository.saveLessonPlan('algebra-8a', 'demo-term-1', after.planItems.slice(1).map(({ id, topic, workType }) => ({ id, topic, workType }))),
+    (error) => error.code === 'plan_item_in_use'
+  );
+});

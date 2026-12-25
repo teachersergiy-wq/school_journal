@@ -78,10 +78,11 @@ test('Supabase planned sequence calls held sync best-effort and maps five-column
       if (path === 'terms') return [{
         id: 'term-1', name: 'I семестр', starts_on: '2026-09-01', ends_on: '2027-01-15'
       }];
-      if (path === 'lesson_plan_items') return [{
-        id: 'plan-1', term_id: 'term-1', position: 3, topic: 'Тема з плану', work_type: 'control'
-      }];
-      if (path === 'lessons') return [{ id: 'lesson-1', other_teacher_name: 'Колега Тестовий' }];
+      if (path === 'lesson_plan_items') return [
+        { id: 'plan-1', term_id: 'term-1', position: 3, topic: 'Тема з RPC', work_type: 'control' },
+        { id: 'plan-2', term_id: 'term-1', position: 4, topic: 'Тема з lessons', work_type: null }
+      ];
+      if (path === 'lessons') return [{ id: 'lesson-1', other_teacher_name: 'Колега Тестовий', plan_item_id: 'plan-2' }];
       if (path === 'bell_slots') return [{
         term_id: 'term-1', slot_number: 2, starts_at: '10:30:00', ends_at: '11:15:00'
       }];
@@ -97,9 +98,12 @@ test('Supabase planned sequence calls held sync best-effort and maps five-column
     otherTeacherName: 'Колега Тестовий'
   });
   assert.equal(result.terms[0].name, 'I семестр');
-  assert.equal(result.planItems.length, 1);
+  assert.equal(result.planItems.length, 2);
   assert.equal(result.planItems[0].workType, 'control');
-  assert.equal(result.planItems[0].inUse, true);
+  assert.equal(result.planItems[0].inUse, false);
+  assert.equal(result.planItems[1].inUse, true);
+  assert.ok(calls.some((call) => call.type === 'get' && call.path === 'lessons' &&
+    call.params.select === 'id,other_teacher_name,plan_item_id'));
   assert.ok(calls.some((call) => call.type === 'rpc' && call.name === 'sync_held_lessons'));
   assert.ok(calls.some((call) => call.type === 'rpc' && call.name === 'get_journal_sequence' &&
     call.params.p_journal_id === 'journal-1' && call.params.p_term_id === null));

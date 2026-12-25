@@ -20,6 +20,11 @@ export function navigateBack(state) {
   };
 }
 
+export function confirmPlanEditorNavigation({ screen, action, dirty, confirm }) {
+  if (screen !== 'plan-editor' || !['back', 'home', 'journals'].includes(action) || !dirty) return true;
+  return typeof confirm === 'function' ? Boolean(confirm()) : false;
+}
+
 export function journalsForClass(journals, classId) {
   return journals.filter((journal) => String(journal.classId) === String(classId));
 }

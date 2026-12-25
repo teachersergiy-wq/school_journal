@@ -340,7 +340,7 @@ export class SupabaseJournalRepository {
       this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null }),
       this.client.get('terms', { select: 'id,name,starts_on,ends_on', order: 'starts_on.asc' }),
       this.client.get('lesson_plan_items', { select: 'id,term_id,position,topic,work_type', journal_id: 'eq.' + journalId, order: 'term_id.asc,position.asc' }),
-      this.client.get('lessons', { select: 'id,other_teacher_name', journal_id: 'eq.' + journalId })
+      this.client.get('lessons', { select: 'id,other_teacher_name,plan_item_id', journal_id: 'eq.' + journalId })
     ]);
     const dates = [...new Set((sequenceRows ?? []).map((row) => row.lesson_date))];
     const slotsByDate = await this.getBellSlotsForDates(dates);
@@ -371,7 +371,7 @@ export class SupabaseJournalRepository {
     const filteredLessons = selected
       ? lessons.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn)
       : lessons;
-    const usedPlanItems = new Set(lessons.map((lesson) => lesson.planItemId).filter(Boolean));
+    const usedPlanItems = new Set((lessonRows ?? []).map((lesson) => lesson.plan_item_id).filter(Boolean));
     const planItems = (planRows ?? []).map((item) => ({
       id: item.id, termId: item.term_id, position: Number(item.position), topic: item.topic ?? '',
       workType: item.work_type ?? null, inUse: usedPlanItems.has(item.id)

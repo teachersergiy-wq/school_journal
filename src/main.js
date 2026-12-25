@@ -7,7 +7,7 @@ import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from '.
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
-import { createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
+import { confirmPlanEditorNavigation, createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 import { isLessonPlanDirty, parseLessonPlanPaste } from './data/lesson-plan.js';
 import { invalidateScheduleCache, renderScheduleCardHtml, renderWeekSlotCellsHtml, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
@@ -1312,6 +1312,12 @@ document.addEventListener('click', (event) => {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-action]');
   if (!b) return;
+  if (!confirmPlanEditorNavigation({
+    screen: s.screen,
+    action: b.dataset.action,
+    dirty: s.screen === 'plan-editor' && planEditorDirty(),
+    confirm: () => window.confirm('Є незбережені зміни в плані уроків. Вийти без збереження?')
+  })) return;
   if (b.dataset.action === 'home-day-shift') {
     s.homeDate = shiftIsoDate(s.homeDate || localIsoDate(), Number(b.dataset.offset));
     s.homeScheduleRows = []; s.homeScheduleDate = null; s.homeScheduleLoadingDate = null; s.homeScheduleError = ''; render();
@@ -1363,7 +1369,6 @@ document.addEventListener('click', (e) => {
   }
   if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null);
   if (b.dataset.action === 'grid') openJournalGrid();
-  if (s.screen === 'plan-editor' && ['back', 'home', 'journals'].includes(b.dataset.action) && planEditorDirty() && !window.confirm('Є незбережені зміни в плані уроків. Вийти без збереження?')) return;
   if (b.dataset.action === 'lesson-plan') openLessonPlanEditor();
   if (b.dataset.action === 'plan-add') { s.planEditorItems.push({ id: null, topic: '', workType: null, inUse: false }); s.planEditorPastePreview = null; render(); app.querySelector('[data-plan-topic="' + (s.planEditorItems.length - 1) + '"]')?.focus(); }
   if (b.dataset.action === 'plan-delete') { const index = Number(b.dataset.index); if (!s.planEditorItems[index]?.inUse) { s.planEditorItems.splice(index, 1); render(); } }
