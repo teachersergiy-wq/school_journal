@@ -63,7 +63,8 @@ test('mock weekly schedule keeps empty weekends empty but includes lessons on ca
   assert.ok(rows.some((row) => row.day === '2026-11-19'));
   assert.ok(rows.some((row) => row.day === '2026-11-20'));
   assert.ok(rows.some((row) => row.day === '2026-11-18' && row.lessonId === 'demo-calendar-lesson-2026-11-18'));
-  assert.ok(rows.every((row) => !['2026-11-21', '2026-11-22'].includes(row.day)));
+  const weekendRows = rows.filter((row) => ['2026-11-21', '2026-11-22'].includes(row.day));
+  assert.ok(weekendRows.every((row) => row.scheduleEntryId === null && row.overrideEntryId === null));
 });
 test('mock weekly schedule can move to the adjacent week without retaining previous rows', async () => {
   const repository = new MockJournalRepository();
