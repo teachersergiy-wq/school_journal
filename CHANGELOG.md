@@ -1,3 +1,9 @@
+## 2026-12-25 — T-077 lesson-plan editor
+- Added a per-journal, per-term lesson-plan editor with topic editing, add/delete, move up/down, and work-type selection.
+- Added numbered multiline paste parsing, preview, and append-to-end without replacing existing topics.
+- Save the complete ordered plan through the existing `save_lesson_plan` RPC; surface the fixed-item rule and preserve mock parity.
+- Added tests for paste parsing, ordered saves, used plan items, and Supabase RPC mapping.
+
 # Changelog — school_journal
 
 ## 2026-12-11 — T-064 REWORK
