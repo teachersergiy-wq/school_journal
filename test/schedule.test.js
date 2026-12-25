@@ -174,6 +174,9 @@ test('T-097 mock data returns every lesson without a matching schedule entry, in
   assert.ok(outside.every((row) => row.overrideEntryId === null));
   assert.equal(outside[0].startsAt, null);
   assert.equal(outside[0].endsAt, null);
+  const opened = await repository.getLessonWindow(outside[0].lessonId, outside[0].journalId);
+  assert.equal(opened.lesson.id, outside[0].lessonId);
+  assert.equal(opened.lesson.topic, 'Додатковий урок алгебри');
 });
 
 test('T-097 card HTML labels out-of-schedule lessons and shows slot number without bell time', () => {
@@ -188,10 +191,14 @@ test('T-097 card HTML labels out-of-schedule lessons and shows slot number witho
   assert.equal(model.statusLabel, 'Поза розкладом');
   assert.equal(model.time, 'Урок 5');
   const html = renderScheduleCardHtml(row, 'home');
-  assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
-  assert.match(html, /Поза розкладом/);
+  const weekHtml = renderScheduleCardHtml(row, 'week');
+  for (const cardHtml of [html, weekHtml]) {
+    assert.match(cardHtml, /<span class="day-schedule-time">Урок 5<\/span>/);
+    assert.match(cardHtml, /Поза розкладом/);
+    assert.doesNotMatch(cardHtml, /day-schedule-time[^<]*—/);
+  }
   assert.match(html, /data-home-lesson="outside-lesson"/);
-  assert.doesNotMatch(html, /day-schedule-time[^<]*—/);
+  assert.match(weekHtml, /data-week-lesson="outside-lesson"/);
 });
 
 test('T-097 weekly grid groups all cards sharing one slot into a single cell', async () => {
