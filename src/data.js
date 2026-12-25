@@ -131,7 +131,7 @@ export class MockJournalRepository {
     return { id: lesson.id, journalId: journal.id };
   }
   async getDaySchedule(day, teacherId = null) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
+    if (!/^\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
     const dateValue = new Date(day + 'T12:00:00');
     if (Number.isNaN(dateValue.getTime())) return [];
     const weekly = {
