@@ -168,7 +168,7 @@ begin
 
     select count(*) into v_n
     from public.get_day_schedule(v_orphan_day, null)
-    where lesson_number = 9
+    where slot_number = 9
       and lesson_id in (v_lid, v_lid3);
     if v_n <> 2 then
       v_fail := v_fail || format('two journals same slot expected 2 rows got %s; ', v_n);
