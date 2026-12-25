@@ -226,13 +226,17 @@ export class MockJournalRepository {
     return ordered.map((lesson) => {
       const numbered = ['planned', 'held'].includes(lesson.status) && lesson.kind === 'regular';
       let effectiveTopic = lesson.topic ?? '';
+      let planItemId = lesson.planItemId ?? null;
       if (lesson.planItem === true) {
-        const planTopic = mockPlanTopics[journalId]?.[planPosition] ?? '';
+        const planItem = mockPlanItems[journalId + ':demo-term-1']?.[planPosition];
+        const planTopic = planItem?.topic ?? '';
+        planItemId = planItem?.id ?? planItemId;
         planPosition += 1;
         if (lesson.status === 'planned') effectiveTopic = effectiveTopic.trim() || planTopic;
       }
       return {
         ...lesson,
+        planItemId,
         continuousNumber: numbered ? ++next : null,
         effectiveTopic
       };
@@ -252,12 +256,11 @@ export class MockJournalRepository {
     });
     const selected = terms.find((term) => term.id === termId);
     const filtered = selected ? all.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn) : all;
-    const planItems = (mockPlanTopics[journalId] ?? []).map((topic, index) => ({
-      id: journalId + '-plan-' + index,
-      termId: terms[0].id,
-      position: index + 1,
-      topic
-    })).filter((item) => !selected || item.termId === selected.id);
+    const usedPlanItems = new Set(all.map((lesson) => lesson.planItemId).filter(Boolean));
+    const planItems = terms.flatMap((term) => (mockPlanItems[journalId + ':' + term.id] ?? []).map((item, index) => ({
+      id: item.id, termId: term.id, position: index + 1, topic: item.topic,
+      workType: item.workType ?? null, inUse: usedPlanItems.has(item.id)
+    }))).filter((item) => !selected || item.termId === selected.id);
     return { lessons: filtered, terms, planItems };
   }
   async previewGenerateLessons(termId) {
