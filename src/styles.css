@@ -185,3 +185,33 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
 /* T-097: stack every lesson sharing a weekly slot instead of overlapping grid items */
 .week-slot-cell{display:grid;align-content:stretch;gap:6px}
 .week-slot-cell .day-schedule-card{height:auto;min-height:72px}
+
+
+/* T-077: lesson plan editor */
+.plan-editor-page{display:grid;gap:14px}
+.plan-term-select,.plan-item-fields label,.plan-paste-panel label{display:grid;gap:6px;color:#415c6e;font-size:13px;font-weight:750}
+.plan-term-select select,.plan-item-fields input,.plan-item-fields select,.plan-paste-panel textarea{width:100%;min-width:0;min-height:44px;padding:9px 11px;border:1px solid #dce4e9;border-radius:9px;background:#fff;color:#19364a;font:inherit}
+.plan-editor-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.plan-editor-toolbar h2,.plan-paste-panel h2{margin:0;color:#24485c;font-size:17px}
+.plan-editor-dirty{color:#718293;font-size:12px;font-weight:700}
+.plan-item-list{display:grid;gap:9px}
+.plan-item-card{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:start;gap:10px;padding:12px;border:1px solid var(--line);border-radius:13px;background:#fff}
+.plan-item-position{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#e8f3f1;color:#1b8178;font-weight:850}
+.plan-item-fields{display:grid;gap:9px;min-width:0}
+.plan-item-actions{display:grid;grid-template-columns:40px 40px;gap:5px}
+.plan-item-actions .secondary-button{min-height:40px;padding:4px}
+.plan-item-actions .danger-button{grid-column:1/-1;min-height:38px;padding:0 8px;font-size:11px}
+.plan-item-actions button:disabled{opacity:.4;cursor:not-allowed}
+.plan-item-fixed{margin:0;color:#8a6824;font-size:11px;line-height:1.4}
+.plan-empty{margin:0;padding:18px;border:1px dashed #d4dfe5;border-radius:12px;background:#fff;color:#718293;font-size:13px;text-align:center}
+.plan-add-button{justify-content:center}
+.plan-paste-panel{display:grid;gap:9px;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.plan-paste-panel .muted{font-size:12px}
+.plan-paste-panel textarea{min-height:120px;resize:vertical;line-height:1.5}
+.plan-paste-preview{display:grid;gap:8px;padding:11px;border-radius:10px;background:#f3f7f8}
+.plan-paste-preview ol{margin:0;padding-left:22px;max-height:220px;overflow:auto;color:#405b6d;font-size:13px}
+.plan-paste-preview li{padding:2px 0;overflow-wrap:anywhere}
+.plan-editor-notice{margin:0;padding:10px 12px;border-radius:9px;background:#e8f3ed;color:#286a4c;font-size:13px}
+.plan-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}
+.plan-editor-footer .primary-button{justify-content:center}
+@media(max-width:420px){.plan-item-card{grid-template-columns:28px minmax(0,1fr);gap:8px;padding:10px}.plan-item-position{width:27px;height:27px}.plan-item-actions{grid-column:2;grid-template-columns:repeat(3,minmax(0,1fr))}.plan-item-actions .danger-button{grid-column:auto}.plan-item-actions button{width:100%}.plan-editor-footer>*{flex:1 1 100%}.plan-editor-footer .primary-button{width:100%}}

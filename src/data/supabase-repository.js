@@ -339,8 +339,8 @@ export class SupabaseJournalRepository {
     const [sequenceRows, terms, planRows, lessonRows] = await Promise.all([
       this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null }),
       this.client.get('terms', { select: 'id,name,starts_on,ends_on', order: 'starts_on.asc' }),
-      this.client.get('lesson_plan_items', { select: 'id,term_id,position,topic', journal_id: 'eq.' + journalId, order: 'term_id.asc,position.asc' }),
-      this.client.get('lessons', { select: 'id,other_teacher_name', journal_id: 'eq.' + journalId })
+      this.client.get('lesson_plan_items', { select: 'id,term_id,position,topic,work_type', journal_id: 'eq.' + journalId, order: 'term_id.asc,position.asc' }),
+      this.client.get('lessons', { select: 'id,other_teacher_name,plan_item_id', journal_id: 'eq.' + journalId })
     ]);
     const dates = [...new Set((sequenceRows ?? []).map((row) => row.lesson_date))];
     const slotsByDate = await this.getBellSlotsForDates(dates);
@@ -371,10 +371,33 @@ export class SupabaseJournalRepository {
     const filteredLessons = selected
       ? lessons.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn)
       : lessons;
+    const usedPlanItems = new Set((lessonRows ?? []).map((lesson) => lesson.plan_item_id).filter(Boolean));
     const planItems = (planRows ?? []).map((item) => ({
-      id: item.id, termId: item.term_id, position: Number(item.position), topic: item.topic ?? ''
+      id: item.id, termId: item.term_id, position: Number(item.position), topic: item.topic ?? '',
+      workType: item.work_type ?? null, inUse: usedPlanItems.has(item.id)
     })).filter((item) => !selected || item.termId === selected.id);
     return { lessons: filteredLessons, terms: allTerms, planItems };
+  }
+
+  async saveLessonPlan(journalId, termId, items) {
+    if (!journalId || !termId || !Array.isArray(items)) throw new Error('Оберіть семестр і перевірте список тем.');
+    const payload = items.map((item) => ({
+      ...(item.id ? { id: item.id } : {}),
+      topic: String(item.topic ?? '').trim(),
+      work_type: item.workType ?? null
+    }));
+    if (payload.some((item) => !item.topic)) throw new Error('Заповніть тему кожного пункту плану.');
+    try {
+      await this.client.rpc('save_lesson_plan', { p_journal_id: journalId, p_term_id: termId, p_items: payload });
+      return { saved: payload.length };
+    } catch (error) {
+      if (String(error?.message ?? '').includes('plan_item_in_use') || error?.code === 'plan_item_in_use') {
+        const friendly = new Error('Цю тему вже використано в уроці. Залиште її в плані; за потреби змініть лише текст або тип роботи.');
+        friendly.code = 'plan_item_in_use';
+        throw friendly;
+      }
+      throw new Error('Не вдалося зберегти план уроків. Перевірте дані й права доступу.');
+    }
   }
 
   async previewGenerateLessons(termId) {
