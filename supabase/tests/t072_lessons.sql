@@ -81,7 +81,6 @@ begin
   join public.lesson_records lr on lr.lesson_id = l.id
   where l.journal_id = v_journal and l.topic like '[ДЕМО]%';
   if v_n < 1 then
-    -- soft: demo seed may lack records on NEW DB
     raise notice 'SKIP demo lesson+records (none found)';
   else
     raise notice 'PASS existing recorded lessons kept count=%', v_n;
@@ -133,15 +132,23 @@ begin
     delete from public.lessons where topic like '[ДЕМО] T-072%';
   end;
 
-  -- 6. get_day_schedule / get_week_schedule callable (columns evolved T-078/T-097)
+  -- 6. Demo dates must yield non-empty day/week schedules (seed: Tue 2026-09-08 slot 3)
   begin
     select count(*) into v_n
     from public.get_day_schedule(date '2026-09-08', null);
-    raise notice 'PASS get_day_schedule rows=%', v_n;
+    if v_n < 1 then
+      v_fail := v_fail || 'get_day_schedule expected rows on 2026-09-08; ';
+    else
+      raise notice 'PASS get_day_schedule rows=%', v_n;
+    end if;
 
     select count(*) into v_n
     from public.get_week_schedule(date '2026-09-07', null);
-    raise notice 'PASS get_week_schedule rows=%', v_n;
+    if v_n < 1 then
+      v_fail := v_fail || 'get_week_schedule expected rows from 2026-09-07; ';
+    else
+      raise notice 'PASS get_week_schedule rows=%', v_n;
+    end if;
   exception when others then
     v_fail := v_fail || format('schedule: %s; ', sqlerrm);
   end;
