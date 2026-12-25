@@ -79,7 +79,7 @@ test('Supabase planned sequence calls held sync best-effort and maps five-column
         id: 'term-1', name: 'I семестр', starts_on: '2026-09-01', ends_on: '2027-01-15'
       }];
       if (path === 'lesson_plan_items') return [{
-        id: 'plan-1', term_id: 'term-1', position: 3, topic: 'Тема з плану'
+        id: 'plan-1', term_id: 'term-1', position: 3, topic: 'Тема з плану', work_type: 'control'
       }];
       if (path === 'lessons') return [{ id: 'lesson-1', other_teacher_name: 'Колега Тестовий' }];
       if (path === 'bell_slots') return [{
@@ -98,6 +98,8 @@ test('Supabase planned sequence calls held sync best-effort and maps five-column
   });
   assert.equal(result.terms[0].name, 'I семестр');
   assert.equal(result.planItems.length, 1);
+  assert.equal(result.planItems[0].workType, 'control');
+  assert.equal(result.planItems[0].inUse, true);
   assert.ok(calls.some((call) => call.type === 'rpc' && call.name === 'sync_held_lessons'));
   assert.ok(calls.some((call) => call.type === 'rpc' && call.name === 'get_journal_sequence' &&
     call.params.p_journal_id === 'journal-1' && call.params.p_term_id === null));
@@ -165,4 +167,38 @@ test('Supabase generation methods call preview and apply RPCs and map their resu
     { name: 'generate_lessons_preview', params: { p_term_id: 'term-1' } },
     { name: 'generate_lessons', params: { p_term_id: 'term-1' } }
   ]);
+});
+
+
+test('Supabase lesson plan save sends the complete ordered array through save_lesson_plan', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc(name, params) { calls.push({ name, params }); return null; }
+  });
+  const result = await repository.saveLessonPlan('journal-1', 'term-1', [
+    { id: 'plan-2', topic: 'Друга тема', workType: 'control' },
+    { topic: 'Нова тема', workType: null }
+  ]);
+  assert.deepEqual(result, { saved: 2 });
+  assert.deepEqual(calls, [{
+    name: 'save_lesson_plan',
+    params: {
+      p_journal_id: 'journal-1',
+      p_term_id: 'term-1',
+      p_items: [
+        { id: 'plan-2', topic: 'Друга тема', work_type: 'control' },
+        { topic: 'Нова тема', work_type: null }
+      ]
+    }
+  }]);
+});
+
+test('Supabase lesson plan save maps plan_item_in_use to a friendly error', async () => {
+  const repository = new SupabaseJournalRepository({}, {
+    async rpc() { throw new Error('plan_item_in_use: item is fixed to a lesson'); }
+  });
+  await assert.rejects(
+    repository.saveLessonPlan('journal-1', 'term-1', [{ id: 'plan-1', topic: 'Тема', workType: null }]),
+    (error) => error.code === 'plan_item_in_use' && /використано в уроці/.test(error.message)
+  );
 });
