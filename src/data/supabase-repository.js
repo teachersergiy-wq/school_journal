@@ -371,8 +371,10 @@ export class SupabaseJournalRepository {
     const filteredLessons = selected
       ? lessons.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn)
       : lessons;
+    const usedPlanItems = new Set(lessons.map((lesson) => lesson.planItemId).filter(Boolean));
     const planItems = (planRows ?? []).map((item) => ({
-      id: item.id, termId: item.term_id, position: Number(item.position), topic: item.topic ?? ''
+      id: item.id, termId: item.term_id, position: Number(item.position), topic: item.topic ?? '',
+      workType: item.work_type ?? null, inUse: usedPlanItems.has(item.id)
     })).filter((item) => !selected || item.termId === selected.id);
     return { lessons: filteredLessons, terms: allTerms, planItems };
   }
