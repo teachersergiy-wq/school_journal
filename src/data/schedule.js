@@ -209,6 +209,12 @@ export function getVisibleWeekDays(days = []) {
   return days.filter((day, index) => index < 5 || (day.rows ?? []).length > 0);
 }
 
+export function renderWeekMobileNavHtml(days = [], mobileDay = 0) {
+  return `<nav class="week-mobile-nav" aria-label="День тижня">${days.map((day, index) =>
+    `<button type="button" data-action="week-day" data-day-index="${index}" aria-pressed="${mobileDay === index}">${escapeHtml(day.weekday)}</button>`
+  ).join('')}</nav>`;
+}
+
 export function renderWeekGridMarkup(days = [], mobileDay = 0) {
   const maxSlot = Math.max(7, ...days.flatMap((day) => (day.rows ?? []).map((row) => Number(row.slotNumber ?? row.slot_number) || 0)));
   const headings = days.map((day, index) =>
