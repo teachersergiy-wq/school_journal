@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { countLessonsPerJournal, validateScheduleRange, validateWeeklyScheduleEntries } from '../src/data/weekly-schedule.js';
+import { buildWeeklyReadiness, countLessonsPerJournal, validateScheduleRange, validateWeeklyScheduleEntries } from '../src/data/weekly-schedule.js';
 
 const journals = [
   { id: 'journal-a', classId: 'class-a', className: '8-А', subject: 'Алгебра' },
@@ -54,4 +54,21 @@ test('mock repository keeps schedule date ranges and preserves weekend entries o
   const after = await repo.getWeeklyScheduleForDate('2026-12-24');
   assert.ok(after.some((row) => row.weekday === 6 && row.journalId === 'geometry-8a' && row.room === '206'));
   assert.equal((await repo.getWeeklyScheduleForDate('2026-12-25')).filter((row) => row.weekday <= 5).length, 8);
+});
+
+
+test('readiness lists missing schedule, bells, calendar days, and topic count mismatches', () => {
+  const result = buildWeeklyReadiness({
+    entries: [],
+    preview: [{ journalId: 'journal-a', classGrade: 8, classLetter: 'А', subjectName: 'Алгебра', toCreate: 4, alreadyExist: 1 }],
+    planCounts: { 'journal-a': 7 },
+    calendarDays: [],
+    bells: []
+  });
+  assert.equal(result.lessonCount, 4);
+  assert.equal(result.warnings.length, 5);
+  assert.ok(result.warnings.some((warning) => warning.includes('тижневий розклад')));
+  assert.ok(result.warnings.some((warning) => warning.includes('дзвінки')));
+  assert.ok(result.warnings.some((warning) => warning.includes('неробочі дні')));
+  assert.ok(result.warnings.some((warning) => warning.includes('тем (7) більше')));
 });
