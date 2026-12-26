@@ -9,7 +9,7 @@ import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { confirmPlanEditorNavigation, createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 import { isLessonPlanDirty, parseLessonPlanPaste } from './data/lesson-plan.js';
-import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlotsHtml, renderWeekGridMarkup, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
+import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -112,28 +112,27 @@ function weekSchedule() {
   const loaded = s.weekLoadedStart === start;
   const loading = s.weekLoadingStart === start;
   const rows = loaded ? s.weekRows : [];
-  const days = Array.from({ length: 7 }, (_, index) => {
+  const calendarDays = Array.from({ length: 7 }, (_, index) => {
     const day = new Date(start + 'T12:00:00'); day.setDate(day.getDate() + index);
     const iso = localIsoDate(day);
-    return { iso, date: day, rows: rows.filter((row) => row.day === iso), weekday: new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(day), dayNumber: day.getDate() };
+    return { iso, date: day, rows: rows.filter((row) => row.day === iso), weekday: new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(day), dayNumber: day.getDate(), emptyLabel: day.getDay() === 0 || day.getDay() === 6 ? 'Вихідний' : 'Канікули або уроків немає' };
   });
+  const days = getVisibleWeekDays(calendarDays);
+  s.weekMobileDay = Math.min(s.weekMobileDay, Math.max(0, days.length - 1));
   const range = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' });
-  const gridMarkup = renderWeekGridMarkup(days.map((day) => ({
-    weekday: new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(day.date),
-    dayNumber: day.date.getDate(),
-    rows: day.rows
-  })), s.weekMobileDay);
+  const gridMarkup = renderWeekGridMarkup(days, s.weekMobileDay);
   app.innerHTML = `${header('Тижневий розклад')}<main class="page-content week-page">
     <section class="home-date-toolbar" aria-label="Навігація тижнями">
       <button type="button" class="secondary-button" data-action="week-shift" data-offset="-1" aria-label="Попередній тиждень">←</button>
-      <div class="home-date-label"><strong>${range.format(days[0].date)} – ${range.format(days[6].date)}</strong><button type="button" class="text-button" data-action="week-current">Поточний тиждень</button></div>
+      <div class="home-date-label"><strong>${range.format(calendarDays[0].date)} – ${range.format(calendarDays[6].date)}</strong><button type="button" class="text-button" data-action="week-current">Поточний тиждень</button></div>
       <button type="button" class="secondary-button" data-action="week-shift" data-offset="1" aria-label="Наступний тиждень">→</button>
     </section>
     ${s.weekError ? `<div class="info-banner" role="alert">${esc(s.weekError)} <button class="secondary-button" data-action="week-reload">Повторити</button></div>` : ''}
     ${loading || (!loaded && !s.weekError) ? '<div class="home-schedule-state" role="status">Завантажуємо тижневий розклад…</div>' : ''}
     ${loaded ? `<nav class="week-mobile-nav" aria-label="День тижня">${days.map((d,i)=>`<button type="button" data-action="week-day" data-day-index="${i}" aria-pressed="${s.weekMobileDay===i}">${new Intl.DateTimeFormat('uk-UA',{weekday:'short'}).format(d.date)}</button>`).join('')}</nav><div class="week-grid">${gridMarkup}</div>` : ''}
   </main>`;
-  app.querySelectorAll('.week-grid [data-grid-column]').forEach((element) => { element.style.gridColumn = element.dataset.gridColumn; element.style.gridRow = element.dataset.gridRow; });
+  app.querySelectorAll('.week-grid [data-grid-column]').forEach((element) => { element.style.gridColumn = element.dataset.gridColumn; element.style.gridRow = element.dataset.gridRow + (element.dataset.gridRowSpan ? ' / span ' + element.dataset.gridRowSpan : ''); });
+  if (window.matchMedia('(min-width: 701px)').matches) app.querySelector('.week-grid')?.style.setProperty('grid-template-columns', '36px repeat(' + days.length + ', minmax(0, 1fr))');
   app.querySelectorAll('[data-week-lesson]').forEach((button) => button.addEventListener('click', () => openScheduleLesson(button.dataset.weekLesson, button.dataset.weekJournal)));
   if (!loaded && !loading && !s.weekError) {
     s.weekLoadingStart = start;
