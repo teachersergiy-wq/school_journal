@@ -100,6 +100,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
           <div class="weekly-controls">
             <label>Семестр<select data-weekly-term>${terms.map((item) => `<option value="${esc(item.id)}" ${item.id === term?.id ? 'selected' : ''}>${esc(item.name)} · ${schoolYear(item.schoolYear)}</option>`).join('')}</select></label>
             <label>Діє з<input type="date" data-effective-from value="${esc(from)}" min="${esc(term?.startsOn)}" max="${esc(term?.endsOn)}" required></label>
+            <button type="button" class="secondary-button" data-weekly-action="load-date" ${busy ? 'disabled' : ''}>Застосувати дату</button>
           </div>
           <div class="weekly-copy-tools">
             <label>Скопіювати день<select data-copy-from>${WEEKDAYS.map((day) => `<option value="${day.value}">${day.label}</option>`).join('')}</select></label>
@@ -133,8 +134,15 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
       readiness = null; previewRows = null;
       await loadDate(term.startsOn);
     });
-    app.querySelector('[data-effective-from]')?.addEventListener('change', (event) => {
-      if (!busy && term) void loadDate(event.currentTarget.value);
+    const effectiveDateInput = app.querySelector('[data-effective-from]');
+    effectiveDateInput?.addEventListener('blur', async (event) => {
+      if (!busy && term && event.currentTarget.value !== from) await loadDate(event.currentTarget.value);
+    });
+    effectiveDateInput?.addEventListener('keydown', async (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        if (!busy && term && event.currentTarget.value !== from) await loadDate(event.currentTarget.value);
+      }
     });
     app.querySelector('[data-weekly-form]')?.addEventListener('change', (event) => {
       const target = event.target;
@@ -163,8 +171,9 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
     app.querySelectorAll('[data-weekly-action]').forEach((button) => button.addEventListener('click', async () => {
       if (busy) return;
       const action = button.dataset.weeklyAction;
-      if (action !== 'back' && !scheduleLoaded) return;
+      if (action !== 'back' && action !== 'load-date' && !scheduleLoaded) return;
       if (action === 'back') { onBack(); return; }
+      if (action === 'load-date') { const input = app.querySelector('[data-effective-from]'); if (input && term && input.value !== from) await loadDate(input.value); return; }
       if (action === 'copy-day') {
         const source = Number(app.querySelector('[data-copy-from]')?.value);
         const target = Number(app.querySelector('[data-copy-to]')?.value);
@@ -229,6 +238,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
         entries = savedEntries.filter((item) => item.weekday <= 5 && item.slotNumber <= Math.max(7, bellData.slots.length)).map((item) => ({ ...item, room: item.room ?? '' }));
         weekendEntries = savedEntries.filter((item) => item.weekday > 5).map((item) => ({ ...item }));
         weekendRangeEntries = rangeEntries.filter((item) => item.weekday > 5).map((item) => ({ ...item }));
+        weekdayRangeEntries = rangeEntries.filter((item) => item.weekday <= 5).map((item) => ({ ...item }));
         overflowEntries = savedEntries.filter((item) => item.weekday <= 5 && item.slotNumber > Math.max(7, bellData.slots.length)).map((item) => ({ ...item }));
         overflowRangeEntries = rangeEntries.filter((item) => item.weekday <= 5 && item.slotNumber > Math.max(7, bellData.slots.length)).map((item) => ({ ...item }));
         previewRows = preview;
