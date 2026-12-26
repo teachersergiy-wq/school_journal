@@ -1,6 +1,7 @@
 -- T-102 part 1: set_weekly_schedule (DATA_CONTRACT §13.2)
 -- Replace the current teacher's weekly schedule on [p_from, p_to] in one transaction.
 -- Does not touch lessons.
+-- REWORK: in-period tails via jsonb (no temp table; no DELETE without WHERE).
 
 create or replace function public.set_weekly_schedule(
   p_from date,
@@ -23,6 +24,7 @@ declare
   v_journal uuid;
   v_room text;
   v_j_teacher uuid;
+  v_tails jsonb := '[]'::jsonb;
 begin
   if v_uid is null then
     raise exception 'set_weekly_schedule: authentication required';
@@ -67,27 +69,29 @@ begin
     end if;
   end loop;
 
-  -- 2b. Entries that start inside the period and last past p_to: keep the tail.
-  -- Collect then delete (exclusion constraint cannot hold original + tail at once).
-  create temporary table if not exists pg_temp.t102_tails (
-    journal_id uuid not null,
-    weekday smallint not null,
-    slot_number smallint not null,
-    room text,
-    valid_to date
-  ) on commit drop;
-
-  delete from pg_temp.t102_tails;
-
-  insert into pg_temp.t102_tails (journal_id, weekday, slot_number, room, valid_to)
-  select se.journal_id, se.weekday, se.slot_number, se.room, se.valid_to
+  -- 2b. Entries that start inside the period and last past p_to: remember tails in jsonb.
+  -- (Cannot hold original + tail at once under the teacher exclusion constraint.)
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'journal_id', se.journal_id,
+        'weekday', se.weekday,
+        'slot_number', se.slot_number,
+        'room', se.room,
+        'valid_to', se.valid_to
+      )
+      order by se.id
+    ),
+    '[]'::jsonb
+  )
+  into v_tails
   from public.schedule_entries se
   where se.teacher_id = v_uid
     and se.valid_from >= p_from
     and se.valid_from <= p_to
     and (se.valid_to is null or se.valid_to > p_to);
 
-  -- 3. Delete the rest that start inside the period (including those that had tails).
+  -- 3. Delete rows that start inside the period (including those that had tails).
   delete from public.schedule_entries se
   where se.teacher_id = v_uid
     and se.valid_from >= p_from
@@ -97,9 +101,20 @@ begin
     teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
   )
   select
-    v_uid, t.journal_id, t.weekday, t.slot_number, t.room,
-    p_to + 1, t.valid_to
-  from pg_temp.t102_tails t;
+    v_uid,
+    x.journal_id,
+    x.weekday,
+    x.slot_number,
+    x.room,
+    p_to + 1,
+    x.valid_to
+  from jsonb_to_recordset(v_tails) as x(
+    journal_id uuid,
+    weekday smallint,
+    slot_number smallint,
+    room text,
+    valid_to date
+  );
 
   -- 4. Insert the new grid for [p_from, p_to].
   for e in select * from jsonb_array_elements(p_entries)

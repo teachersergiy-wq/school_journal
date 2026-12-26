@@ -1,5 +1,7 @@
 -- T-102 tests for set_weekly_schedule. Entire block rolled back.
--- Covers: close prior rows, keep tail after p_to, overlap rollback, second semester untouched.
+-- Covers: close prior rows, tail after p_to (pre-period and in-period start),
+-- overlap rollback, second semester untouched, lessons untouched, anon deny.
+-- Status: NOT RUN on live until NOTICE lines are recorded in docs/T-102_HANDOFF.md.
 
 begin;
 
@@ -48,8 +50,6 @@ begin
   );
 
   -- Synthetic ranges that will not clash with demo semester I (2026-09-01..2026-12-24).
-  -- Prior block: 2090-01-01 .. open-ended (closed + tail).
-  -- Second-semester marker: 2090-09-01 .. 2090-12-31 (must stay intact).
   delete from public.schedule_entries
   where teacher_id = v_teacher
     and (
@@ -57,6 +57,7 @@ begin
       or room like '[ДЕМО] T-102%'
     );
 
+  -- Prior: starts before p_from, open-ended → close + open-ended tail.
   insert into public.schedule_entries (
     teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
   ) values (
@@ -64,6 +65,15 @@ begin
     date '2090-01-01', null
   ) returning id into v_id;
 
+  -- In-period start, ends after p_to → tail with valid_from = p_to + 1.
+  insert into public.schedule_entries (
+    teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
+  ) values (
+    v_teacher, v_journal, 4, 6, '[ДЕМО] T-102 mid',
+    date '2090-04-01', date '2090-08-15'
+  );
+
+  -- Second-semester marker (must stay intact).
   insert into public.schedule_entries (
     teacher_id, journal_id, weekday, slot_number, room, valid_from, valid_to
   ) values (
@@ -71,7 +81,6 @@ begin
     date '2090-09-01', date '2090-12-31'
   );
 
-  -- Replace only mid-year window [2090-03-01, 2090-06-30].
   v_from := date '2090-03-01';
   v_to := date '2090-06-30';
 
@@ -104,7 +113,7 @@ begin
     raise notice 'PASS prior closed at p_from-1';
   end if;
 
-  -- Tail after p_to kept (open-ended).
+  -- Tail after p_to for pre-period open-ended row.
   select count(*) into v_n
   from public.schedule_entries
   where teacher_id = v_teacher
@@ -114,9 +123,35 @@ begin
     and valid_to is null
     and room = '[ДЕМО] T-102 prior';
   if v_n <> 1 then
-    v_fail := v_fail || format('tail after p_to missing (count=%s); ', v_n);
+    v_fail := v_fail || format('pre-period tail missing (count=%s); ', v_n);
   else
-    raise notice 'PASS tail after p_to kept';
+    raise notice 'PASS pre-period tail after p_to kept';
+  end if;
+
+  -- In-period start (2090-04-01..2090-08-15): original gone, tail from p_to+1.
+  select count(*) into v_n
+  from public.schedule_entries
+  where teacher_id = v_teacher
+    and room = '[ДЕМО] T-102 mid'
+    and valid_from = date '2090-04-01';
+  if v_n <> 0 then
+    v_fail := v_fail || format('in-period original should be gone (count=%s); ', v_n);
+  else
+    raise notice 'PASS in-period original removed';
+  end if;
+
+  select count(*) into v_n
+  from public.schedule_entries
+  where teacher_id = v_teacher
+    and journal_id = v_journal
+    and weekday = 4 and slot_number = 6
+    and valid_from = date '2090-07-01'
+    and valid_to = date '2090-08-15'
+    and room = '[ДЕМО] T-102 mid';
+  if v_n <> 1 then
+    v_fail := v_fail || format('in-period tail missing (count=%s); ', v_n);
+  else
+    raise notice 'PASS in-period tail valid_from=p_to+1 kept';
   end if;
 
   -- New grid row for the period.
@@ -146,7 +181,6 @@ begin
     raise notice 'PASS second semester untouched';
   end if;
 
-  -- Demo semester I (if present) must still exist after synthetic-range work.
   select count(*) into v_n
   from public.schedule_entries
   where teacher_id = v_teacher
@@ -158,7 +192,6 @@ begin
     raise notice 'PASS demo semester I still present (count=%s)', v_n;
   end if;
 
-  -- Lessons must not change.
   select count(*) into v_lessons_after from public.lessons;
   if v_lessons_after <> v_lessons_before then
     v_fail := v_fail || format(
@@ -168,7 +201,7 @@ begin
     raise notice 'PASS lessons untouched';
   end if;
 
-  -- Overlap rollback (teacher exclusion 23P01): two journals, same weekday+slot.
+  -- Overlap rollback (teacher exclusion 23P01 or class O-1 23505).
   select s.id into v_subj2
   from public.subjects s
   where s.id is distinct from v_subject
@@ -190,7 +223,6 @@ begin
   limit 1;
 
   if v_journal2 is null then
-    -- same class may already have this subject; create a second class journal instead
     insert into public.classes (grade, letter, school_year)
     values (9, 'Z', 2090)
     returning id into v_class;
@@ -233,7 +265,6 @@ begin
     v_fail := v_fail || 'overlap did not raise; ';
   end if;
 
-  -- After failed call, no partial weekday=3 slot=7 rows for the synthetic window.
   select count(*) into v_n
   from public.schedule_entries
   where teacher_id = v_teacher
@@ -246,7 +277,6 @@ begin
     raise notice 'PASS no partial rows after overlap failure';
   end if;
 
-  -- anon cannot execute
   begin
     set local role anon;
     begin
