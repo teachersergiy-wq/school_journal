@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, renderWeekMobileNavHtml, renderWeekSlotCellsHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, renderWeekMobileNavHtml, resolveWeekMobileDay, renderWeekSlotCellsHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
