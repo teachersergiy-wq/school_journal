@@ -2,6 +2,7 @@ import { SupabaseJournalRepository } from './data/supabase-repository.js';
 import { buildJournalGrid } from './data/journal-grid-model.js';
 import { deriveReplacementPeriods } from './data/replacements.js';
 import { localIsoDate, mapDayScheduleRows } from './data/schedule.js';
+import { expandCalendarRange, validateBellSlots, validateTerm } from './data/academic-settings.js';
 
 import { normalizeStudentName, validateClass, validateSubjectName } from './data/setup.js';
 
@@ -62,7 +63,17 @@ function mockGenerationSlots(term, existingLessons) {
 }
 
 export class MockJournalRepository {
-  constructor() { this.mode = 'mock'; }
+  constructor() {
+    this.mode = 'mock';
+    this.settingsTerms = [
+      { id: 'demo-term-2026-1', schoolYear: 2026, number: 1, name: 'І семестр', startsOn: '2026-09-01', endsOn: '2026-12-24' },
+      { id: 'demo-term-2026-2', schoolYear: 2026, number: 2, name: 'ІІ семестр', startsOn: '2027-01-11', endsOn: '2027-05-28' }
+    ];
+    this.settingsCalendarDays = [];
+    this.settingsBellSlots = new Map();
+    this.settingsBellExceptions = [];
+    this.settingsId = 0;
+  }
   async signIn(email, password) {
     if (!email || !password) throw Error('Введіть електронну пошту та пароль.');
     return { id: 'demo-owner', email, displayName: 'Учитель', role: 'owner' };
@@ -608,6 +619,71 @@ export class MockJournalRepository {
         record: records[lessonId]?.[student.id] ? structuredClone(records[lessonId][student.id]) : null
       }))
     };
+  }
+  async getTerms() { return this.settingsTerms.map((term) => ({ ...term })); }
+  async saveTerm(values) {
+    const term = validateTerm(values, this.settingsTerms);
+    if (term.id) {
+      const index = this.settingsTerms.findIndex((item) => item.id === term.id);
+      if (index < 0) throw new Error('Семестр не знайдено.');
+      this.settingsTerms[index] = term;
+      return { ...term };
+    }
+    const saved = { ...term, id: 'demo-term-' + (++this.settingsId) };
+    this.settingsTerms.push(saved);
+    this.settingsTerms.sort((a, b) => a.schoolYear - b.schoolYear || a.number - b.number);
+    return { ...saved };
+  }
+  async getCalendarDays(from = null, to = null) {
+    return this.settingsCalendarDays.filter((row) => (!from || row.day >= from) && (!to || row.day <= to)).map((row) => ({ ...row }));
+  }
+  async saveCalendarDaysRange(values) {
+    const rows = expandCalendarRange(values);
+    for (const row of rows) {
+      const index = this.settingsCalendarDays.findIndex((item) => item.day === row.day);
+      if (index < 0) this.settingsCalendarDays.push({ ...row });
+      else this.settingsCalendarDays[index] = { ...row };
+    }
+    this.settingsCalendarDays.sort((a, b) => a.day.localeCompare(b.day));
+    return rows.map((row) => ({ ...row }));
+  }
+  async deleteCalendarDay(day) {
+    this.settingsCalendarDays = this.settingsCalendarDays.filter((row) => row.day !== day);
+  }
+  async getBellScheduleForYear(schoolYear) {
+    const terms = this.settingsTerms.filter((term) => term.schoolYear === Number(schoolYear)).sort((a, b) => a.number - b.number);
+    return { terms: terms.map((term) => ({ ...term })), slots: (this.settingsBellSlots.get(Number(schoolYear)) ?? []).map((slot) => ({ ...slot })) };
+  }
+  async saveBellScheduleForYear(schoolYear, values) {
+    const terms = this.settingsTerms.filter((term) => term.schoolYear === Number(schoolYear));
+    if (terms.length !== 2) throw new Error('Спершу створіть обидва семестри навчального року.');
+    const slots = validateBellSlots(values);
+    this.settingsBellSlots.set(Number(schoolYear), slots.map((slot) => ({ ...slot })));
+    return slots.map((slot) => ({ ...slot }));
+  }
+  async getBellExceptions(from = null, to = null) {
+    return this.settingsBellExceptions.filter((item) => (!from || item.day >= from) && (!to || item.day <= to)).map((item) => ({ ...item, slots: item.slots.map((slot) => ({ ...slot })) }));
+  }
+  async saveBellException(values) {
+    const day = String(values.day ?? ''), name = String(values.name ?? '').trim();
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)) throw new Error('Вкажіть дату скороченого дня.');
+    if (name.length > 100) throw new Error('Назва має містити до 100 символів.');
+    const slots = validateBellSlots(values.slots);
+    const item = { day, name, slots };
+    const index = this.settingsBellExceptions.findIndex((row) => row.day === day);
+    if (index < 0) this.settingsBellExceptions.push(item);
+    else this.settingsBellExceptions[index] = item;
+    this.settingsBellExceptions.sort((a, b) => a.day.localeCompare(b.day));
+    return { ...item, slots: slots.map((slot) => ({ ...slot })) };
+  }
+  async deleteBellException(day) { this.settingsBellExceptions = this.settingsBellExceptions.filter((item) => item.day !== day); }
+  async generateLessonsPreview(termId) {
+    if (!this.settingsTerms.some((term) => term.id === termId)) throw new Error('Семестр не знайдено.');
+    return this.journals.slice(0, 1).map((journal) => ({
+      journalId: journal.id, classGrade: Number(journal.classGrade ?? String(journal.className ?? '').match(/\\d+/)?.[0] ?? 0),
+      classLetter: journal.classLetter ?? 'А', subjectName: journal.subject, toCreate: 0,
+      alreadyExist: 0, skippedCalendar: 0, toRemove: 0, keptWithData: 0
+    }));
   }
 }
 
