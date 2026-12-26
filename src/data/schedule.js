@@ -168,7 +168,7 @@ export function getScheduleDisplayModel(row) {
 }
 
 
-export function renderWeekSlotCellsHtml(rows = [], dayIndex = 0, mobileDay = 0) {
+export function renderDayScheduleSlotsHtml(rows = [], source = 'home') {
   const groups = new Map();
   for (const row of rows) {
     const slot = Number(row.slotNumber ?? row.slot_number);
@@ -176,7 +176,43 @@ export function renderWeekSlotCellsHtml(rows = [], dayIndex = 0, mobileDay = 0) 
     if (!groups.has(slot)) groups.set(slot, []);
     groups.get(slot).push(row);
   }
-  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([slot, items]) =>
-    `<div class="week-slot-cell ${dayIndex === mobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${dayIndex}" style="grid-column:${dayIndex + 1};grid-row:${Math.min(11, slot + 1)}">${items.map((row) => renderScheduleCardHtml(row, 'week')).join('')}</div>`
+  const lastSlot = Math.max(0, ...groups.keys());
+  return Array.from({ length: lastSlot }, (_, index) => {
+    const slot = index + 1;
+    const items = groups.get(slot) ?? [];
+    return items.length
+      ? items.map((row) => renderScheduleCardHtml(row, source)).join('')
+      : `<article class="day-schedule-window" aria-label="Урок ${slot}: вікно"><span>Урок ${slot}</span><strong>вікно</strong></article>`;
+  }).join('');
+}
+
+export function renderWeekSlotCellsHtml(rows = [], dayIndex = 0, mobileDay = 0, maxSlot = 7) {
+  const groups = new Map();
+  for (const row of rows) {
+    const slot = Number(row.slotNumber ?? row.slot_number);
+    if (!Number.isInteger(slot) || slot < 1) continue;
+    if (!groups.has(slot)) groups.set(slot, []);
+    groups.get(slot).push(row);
+  }
+  const lastSlot = Math.max(7, Number(maxSlot) || 7, ...groups.keys());
+  return Array.from({ length: lastSlot }, (_, index) => {
+    const slot = index + 1;
+    const items = groups.get(slot) ?? [];
+    const body = items.length
+      ? items.map((row) => renderScheduleCardHtml(row, 'week')).join('')
+      : '<div class="week-window" aria-label="вікно">вікно</div>';
+    return `<div class="week-slot-cell ${dayIndex === mobileDay ? '' : 'is-mobile-hidden'}" data-week-day-index="${dayIndex}" data-grid-column="${dayIndex + 2}" data-grid-row="${slot + 1}">${body}</div>`;
+  }).join('');
+}
+
+export function renderWeekGridMarkup(days = [], mobileDay = 0) {
+  const maxSlot = Math.max(7, ...days.flatMap((day) => (day.rows ?? []).map((row) => Number(row.slotNumber ?? row.slot_number) || 0)));
+  const headings = days.map((day, index) =>
+    `<div class="week-day-heading ${index === mobileDay ? '' : 'is-mobile-hidden'}" data-week-day-index="${index}" data-grid-column="${index + 2}" data-grid-row="1"><strong>${escapeHtml(day.weekday)}</strong><span>${escapeHtml(day.dayNumber)}</span></div>`
   ).join('');
+  const labels = Array.from({ length: maxSlot }, (_, index) =>
+    `<div class="week-slot-label" data-grid-column="1" data-grid-row="${index + 2}" aria-label="Урок ${index + 1}">${index + 1}</div>`
+  ).join('');
+  const cells = days.map((day, index) => renderWeekSlotCellsHtml(day.rows ?? [], index, mobileDay, maxSlot)).join('');
+  return headings + labels + cells;
 }
