@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, renderWeekSlotCellsHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, renderDayScheduleSlotsHtml, renderWeekGridMarkup, renderWeekSlotCellsHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
@@ -216,4 +216,28 @@ test('T-097 weekly grid groups all cards sharing one slot into a single cell', a
   assert.equal((html.match(/class="day-schedule-card/g) ?? []).length, 2);
   assert.match(html, /data-week-lesson="demo-outside-algebra-2026-12-23"/);
   assert.match(html, /data-week-lesson="demo-outside-geometry-2026-12-23"/);
+});
+
+test('week grid markup is CSP-safe and aligns slot labels and cells through the highest lesson', () => {
+  const days = Array.from({ length: 7 }, (_, index) => ({ weekday: 'день', dayNumber: index + 1, rows: index === 0 ? [{ slotNumber: 9, subjectName: 'Алгебра' }] : [] }));
+  const markup = renderWeekGridMarkup(days, 0);
+  assert.doesNotMatch(markup, /\\sstyle=/i);
+  assert.equal((markup.match(/class="week-slot-label"/g) ?? []).length, 9);
+  assert.match(markup, /class="week-slot-label"[^>]*data-grid-row="10"[^>]*>9</);
+  assert.match(markup, /data-week-day-index="0" data-grid-column="2" data-grid-row="10"/);
+  assert.match(markup, /data-week-day-index="6" data-grid-column="8" data-grid-row="10"/);
+  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 62);
+});
+
+test('day schedule fills free slots with noninteractive windows only through the last lesson', () => {
+  const markup = renderDayScheduleSlotsHtml([
+    { slotNumber: 1, lessonId: 'lesson-1', journalId: 'journal-1' },
+    { slotNumber: 3, lessonId: 'lesson-3', journalId: 'journal-1' }
+  ], 'home');
+  assert.match(markup, /data-home-lesson="lesson-1"/);
+  assert.match(markup, /aria-label="Урок 2: вікно"/);
+  assert.match(markup, /data-home-lesson="lesson-3"/);
+  assert.equal((markup.match(/class="day-schedule-window"/g) ?? []).length, 1);
+  assert.doesNotMatch(markup.match(/<article class="day-schedule-window"[\\s\\S]*?<\\/article>/)?.[0] ?? '', /data-home-lesson|<button/);
+  assert.doesNotMatch(renderDayScheduleSlotsHtml([], 'home'), /вікно/);
 });
