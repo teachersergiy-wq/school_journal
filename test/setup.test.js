@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
-import { getSchoolYearOptions, normalizeStudentName, parseStudentImport, validateClass, validateSubjectName } from '../src/data/setup.js';
+import { decodeStudentCsv, getSchoolYearOptions, normalizeStudentName, parseStudentImport, validateClass, validateSubjectName } from '../src/data/setup.js';
 
 test('student import preview reports duplicates, empty rows, and malformed CSV without saving', () => {
   const rows = parseStudentImport('full_name\nОлена Прикладова\nОлена Прикладова\n\nІван Зразковий', ['Іван Зразковий']);
@@ -76,4 +76,37 @@ test('Supabase school years map a January semester to the prior school-year star
     { year: 2026, label: '2026–2027' },
     { year: 2027, label: '2027–2028' }
   ]);
+});
+
+test('student CSV decodes UTF-8 and falls back to Windows-1251', () => {
+  assert.equal(decodeStudentCsv(new TextEncoder().encode('Іваненко Тест')), 'Іваненко Тест');
+  assert.equal(decodeStudentCsv(new Uint8Array([0xd2, 0xe5, 0xf1, 0xf2])), 'Тест');
+});
+
+test('setup saves guard duplicate submits, preserve import text, and report journal setup outcomes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const classScreen = main.slice(main.indexOf('function classSetup()'), main.indexOf('function journalsSetup()'));
+  const journalScreen = main.slice(main.indexOf('async function journalsSetup()'), main.indexOf('function journals()'));
+  assert.match(classScreen, /if \(s\.setupBusy\) return/);
+  assert.match(main, /id="student-import"[^>]*>\$\{esc\(s\.setupImportText\)\}/);
+  assert.match(main, /s\.setupImportText = decodeStudentCsv/);
+  assert.match(main, /if \(s\.setupBusy \|\| !names\.length\) return/);
+  assert.match(journalScreen, /Предмет додано\./);
+  assert.match(journalScreen, /catch \(error\).*Не вдалося завантажити журнали й предмети/);
+});
+
+test('class, student, subject, journal, and import save controls guard repeat submits', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  for (const formId of ['class-form', 'student-add-form', 'subject-create-form', 'journal-create-form']) {
+    const at = main.indexOf(`querySelector('#${formId}')`);
+    assert.notEqual(at, -1, formId + ' handler missing');
+    const handler = main.slice(at, at + 700);
+    assert.match(handler, /if \(s\.setupBusy\) return/);
+    assert.match(handler, /submit\.disabled = true/);
+  }
+  const importSave = main.slice(main.indexOf("if (b.dataset.action === 'student-import-save')"), main.indexOf("if (b.dataset.action === 'journals')"));
+  assert.match(importSave, /if \(s\.setupBusy \|\| !names\.length\) return/);
+  assert.match(importSave, /b\.disabled = true/);
 });
