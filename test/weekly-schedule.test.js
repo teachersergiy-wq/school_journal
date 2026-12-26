@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MockJournalRepository } from '../src/data.js';
+import { countLessonsPerJournal, validateScheduleRange, validateWeeklyScheduleEntries } from '../src/data/weekly-schedule.js';
+
+const journals = [
+  { id: 'journal-a', classId: 'class-a', className: '8-А', subject: 'Алгебра' },
+  { id: 'journal-b', classId: 'class-b', className: '9-Б', subject: 'Геометрія' }
+];
+
+test('validates weekly schedule range and normalizes optional room', () => {
+  assert.deepEqual(validateScheduleRange('2027-01-11', '2027-05-28'), { from: '2027-01-11', to: '2027-05-28' });
+  assert.throws(() => validateScheduleRange('2027-02-30', '2027-05-28'), /дати дії розкладу/);
+  assert.deepEqual(validateWeeklyScheduleEntries([
+    { weekday: 5, slot_number: 2, journal_id: 'journal-b' },
+    { weekday: 1, slotNumber: 1, journalId: 'journal-a', room: '  204  ' }
+  ], journals), [
+    { weekday: 1, slotNumber: 1, journalId: 'journal-a', room: '204' },
+    { weekday: 5, slotNumber: 2, journalId: 'journal-b', room: null }
+  ]);
+});
+
+test('validation catches a teacher slot clash and a same-class clash before saving', () => {
+  assert.throws(() => validateWeeklyScheduleEntries([
+    { weekday: 1, slotNumber: 2, journalId: 'journal-a' },
+    { weekday: 1, slotNumber: 2, journalId: 'journal-b' }
+  ], journals), /дні й номер уроку/);
+  assert.throws(() => validateWeeklyScheduleEntries([
+    { weekday: 3, slotNumber: 4, journalId: 'journal-a' },
+    { weekday: 3, slotNumber: 5, journalId: 'journal-b' }
+  ], [{ ...journals[0], id: 'journal-a' }, { ...journals[1], id: 'journal-b', classId: 'class-a' }]), /класі вже заплановано/);
+  assert.throws(() => validateWeeklyScheduleEntries([{ weekday: 8, slotNumber: 1, journalId: 'journal-a' }], journals), /День тижня/);
+});
+
+test('counts lessons per journal, including journals with no assigned cells', () => {
+  assert.deepEqual(countLessonsPerJournal([
+    { weekday: 1, slotNumber: 1, journalId: 'journal-a' },
+    { weekday: 3, slotNumber: 2, journalId: 'journal-a' }
+  ], journals), [
+    { journalId: 'journal-a', className: '8-А', subject: 'Алгебра', lessonsPerWeek: 2 },
+    { journalId: 'journal-b', className: '9-Б', subject: 'Геометрія', lessonsPerWeek: 0 }
+  ]);
+});
+
+test('mock repository keeps schedule date ranges and preserves weekend entries on semester save', async () => {
+  const repo = new MockJournalRepository();
+  const existing = await repo.getWeeklyScheduleForDate('2026-09-07');
+  assert.equal(existing.filter((row) => row.weekday <= 5).length, 2);
+  const weekend = { weekday: 6, slotNumber: 1, journalId: 'geometry-8a', room: '206', validFrom: '2026-09-01', validTo: '2027-05-31' };
+  repo.weeklyScheduleEntries.push(weekend);
+  const weekdays = existing.filter((row) => row.weekday <= 5).map((row) => ({
+    weekday: row.weekday, slotNumber: row.slotNumber, journalId: row.journalId, room: row.room
+  }));
+  await repo.setWeeklySchedule('2026-09-01', '2026-12-24', [...weekdays, {
+    weekday: 6, slotNumber: 1, journalId: 'geometry-8a', room: '206'
+  }]);
+  const after = await repo.getWeeklyScheduleForDate('2026-12-24');
+  assert.ok(after.some((row) => row.weekday === 6 && row.journalId === 'geometry-8a' && row.room === '206'));
+  assert.equal((await repo.getWeeklyScheduleForDate('2026-12-25')).filter((row) => row.weekday <= 5).length, 2);
+});
