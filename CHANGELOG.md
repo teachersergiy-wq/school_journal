@@ -1,7 +1,9 @@
-## 2026-12-26 — T-098 desktop interface (in progress)
+## 2026-12-26 — T-098 desktop interface (rework)
 - Added a keyboard-accessible desktop top navigation for today, week, journals, lesson plans and replacements.
 - Added desktop width and card-layout styles for today's schedule and the seven-day week grid; mobile breakpoints are unchanged.
-- GitHub Actions CI passed; owner browser checks at phone and desktop widths remain pending.
+- Fixed CSP-safe week-grid positioning without changing CSP; added aligned slot rows, row numbers, and noninteractive gap placeholders in week/day views.
+- Added a hint when «План уроків» is opened before choosing a journal.
+- Added tests for grid markup without inline styles, aligned rows, and day windows. Latest GitHub Actions CI passed; owner browser check and Claude re-review remain pending.
 
 ## 2026-12-25 — T-077 lesson-plan editor
 - Added a per-journal, per-term lesson-plan editor with topic editing, add/delete, move up/down, and work-type selection.
