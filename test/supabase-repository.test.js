@@ -268,6 +268,11 @@ test('loads weekly schedule for an effective date, saves through the RPC, and co
     { weekday: 1, slotNumber: 2, journalId: 'journal-1', room: '204' },
     { weekday: 6, slotNumber: 1, journalId: 'journal-1', room: '' }
   ]);
+  const ranged = await repository.getWeeklyScheduleInRange('2026-09-01', '2026-12-24');
+  assert.equal(ranged.length, 2);
+  const rangeCall = calls.filter((call) => call.path === 'schedule_entries')[1];
+  assert.equal(rangeCall.query.valid_from, 'lte.2026-12-24');
+  assert.equal(rangeCall.query.or, '(valid_to.is.null,valid_to.gte.2026-09-01)');
   const scheduleCall = calls.find((call) => call.path === 'schedule_entries');
   assert.equal(scheduleCall.query.valid_from, 'lte.2026-09-01');
   assert.equal(scheduleCall.query.or, '(valid_to.is.null,valid_to.gte.2026-09-01)');
