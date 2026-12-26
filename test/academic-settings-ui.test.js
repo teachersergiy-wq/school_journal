@@ -98,7 +98,7 @@ class App {
   }
 }
 
-const formDataFactory = (form) => Object.entries(form.elements).filter(([, control]) => control.name).map(([key, control]) => [key, control.value]);
+const formDataFactory = (form) => Object.entries(form.elements).filter(([, control]) => control.name && !control.disabled).map(([key, control]) => [key, control.value]);
 const termRows = [
   { id: 'term-one', schoolYear: 2026, number: 1, name: 'Тестовий семестр 1', startsOn: '2026-09-01', endsOn: '2026-12-24' },
   { id: 'term-two', schoolYear: 2026, number: 2, name: 'Тестовий семестр 2', startsOn: '2027-01-11', endsOn: '2027-05-28' },
