@@ -129,7 +129,13 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
       const target = event.target;
       if (target?.matches?.('[data-cell-journal]')) setCell(Number(target.dataset.weekday), Number(target.dataset.slot), { ...getCell(Number(target.dataset.weekday), Number(target.dataset.slot)), journalId: target.value });
       if (target?.matches?.('[data-cell-room]')) setCell(Number(target.dataset.weekday), Number(target.dataset.slot), { ...getCell(Number(target.dataset.weekday), Number(target.dataset.slot)), room: target.value });
-      readiness = null; previewRows = null; draw(target?.matches?.('[data-cell-room]') ? `[data-cell-room][data-weekday="${target.dataset.weekday}"][data-slot="${target.dataset.slot}"]` : null);
+      readiness = null; previewRows = null;
+      const focus = target?.matches?.('[data-cell-room]')
+        ? `[data-cell-room][data-weekday="${target.dataset.weekday}"][data-slot="${target.dataset.slot}"]`
+        : target?.matches?.('[data-cell-journal]')
+          ? `[data-cell-journal][data-weekday="${target.dataset.weekday}"][data-slot="${target.dataset.slot}"]`
+          : null;
+      draw(focus);
     });
     app.querySelector('[data-weekly-form]')?.addEventListener('input', (event) => {
       const target = event.target;
