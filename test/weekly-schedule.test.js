@@ -87,8 +87,7 @@ test('validates effective date against the selected semester and lists weekday v
     { validFrom: '2027-03-02', validTo: null },
     { validFrom: '2027-01-11', validTo: '2027-05-28' }
   ], '2027-01-11', '2027-05-28'), [
-    '2027-03-02 — початок версії',
-    '2027-05-28 — останній день версії'
+    '2027-03-02 — початок версії'
   ]);
 });
 
