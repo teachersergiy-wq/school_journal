@@ -311,6 +311,12 @@ export class MockJournalRepository {
       .filter((entry) => entry.validFrom <= day && (!entry.validTo || entry.validTo >= day))
       .map((entry) => ({ ...entry }));
   }
+  async getWeeklyScheduleInRange(from, to) {
+    const range = validateScheduleRange(from, to);
+    return this.weeklyScheduleEntries.filter((entry) =>
+      entry.validFrom <= range.to && (!entry.validTo || entry.validTo >= range.from)
+    ).map((entry) => ({ ...entry }));
+  }
   async setWeeklySchedule(from, to, input) {
     const range = validateScheduleRange(from, to);
     const entries = validateWeeklyScheduleEntries(input, journals);
