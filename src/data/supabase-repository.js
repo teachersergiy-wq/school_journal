@@ -793,7 +793,7 @@ export class SupabaseJournalRepository {
     return rows.map(mapCalendarDayRow);
   }
   async deleteCalendarDay(day) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата.');
     return this.client.delete('calendar_days', { day: 'eq.' + day });
   }
   async getBellScheduleForYear(schoolYear) {
@@ -835,7 +835,7 @@ export class SupabaseJournalRepository {
     return { day, name, slots };
   }
   async deleteBellException(day) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата.');
     return this.client.delete('bell_day_exceptions', { day: 'eq.' + day });
   }
   async generateLessonsPreview(termId) {
