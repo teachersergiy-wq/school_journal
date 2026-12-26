@@ -304,3 +304,46 @@ test('a late response for an older year selection is ignored', async () => {
   assert.match(app.innerHTML, /value="10:00"/);
   assert.doesNotMatch(app.innerHTML, /value="09:00"/);
 });
+
+
+test('adding school year 2027 opens two blank term forms and leaves 2026 terms unchanged', async () => {
+  const app = new App();
+  let saves = 0;
+  const originalTerms = termRows.filter((term) => term.schoolYear === 2026).map((term) => ({ ...term }));
+  const repo = makeRepo({
+    async getTerms() { return originalTerms.map((term) => ({ ...term })); },
+    async saveTerm() { saves += 1; }
+  });
+  await render(app, repo);
+  const addYear = app.buttons.find((button) => button.dataset.settingsAction === 'add-school-year');
+  assert.match(app.innerHTML, /Додати 2027-28/);
+  await addYear.listeners.get('click')[0]({ currentTarget: addYear, target: addYear });
+  const newForms = app.querySelectorAll('[data-term-form]');
+  assert.equal(newForms.length, 2);
+  assert.deepEqual(newForms.map((form) => form.elements.schoolYear.value), ['2027', '2027']);
+  assert.deepEqual(newForms.map((form) => form.elements.number.value), ['1', '2']);
+  assert.deepEqual(newForms.map((form) => form.elements.id.value), ['', '']);
+  for (const form of newForms) {
+    assert.equal(form.elements.name.value, '');
+    assert.equal(form.elements.startsOn.value, '');
+    assert.equal(form.elements.endsOn.value, '');
+  }
+  assert.equal(saves, 0);
+  assert.deepEqual(originalTerms, termRows.filter((term) => term.schoolYear === 2026));
+});
+
+test('adding year 2027 loads its bell schedule and switching back restores 2026 slots', async () => {
+  const app = new App();
+  const repo = makeRepo({ async getTerms() { return termRows.filter((term) => term.schoolYear === 2026); } });
+  await render(app, repo);
+  const addYear = app.buttons.find((button) => button.dataset.settingsAction === 'add-school-year');
+  await addYear.listeners.get('click')[0]({ currentTarget: addYear, target: addYear });
+  assert.equal(app.querySelector('[data-settings-year]').value, '2027');
+  assert.match(app.innerHTML, /value="09:00"/);
+  const year = app.querySelector('[data-settings-year]');
+  year.value = '2026';
+  const pending = year.dispatch('change');
+  app.onchange({ target: year });
+  await pending;
+  assert.match(app.innerHTML, /value="08:30"/);
+});
