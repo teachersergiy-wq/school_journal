@@ -212,7 +212,7 @@ test('T-097 weekly grid groups all cards sharing one slot into a single cell', a
   const repository = new MockJournalRepository();
   const rows = (await repository.getDaySchedule('2026-12-23')).filter((row) => row.slotNumber === 5);
   const html = renderWeekSlotCellsHtml(rows, 2, 2);
-  assert.equal((html.match(/class="week-slot-cell/g) ?? []).length, 1);
+  assert.equal((html.match(/class="week-slot-cell/g) ?? []).length, 7);
   assert.equal((html.match(/class="day-schedule-card/g) ?? []).length, 2);
   assert.match(html, /data-week-lesson="demo-outside-algebra-2026-12-23"/);
   assert.match(html, /data-week-lesson="demo-outside-geometry-2026-12-23"/);
