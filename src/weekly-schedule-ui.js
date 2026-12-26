@@ -209,7 +209,9 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
       }
       if (weekdayChangeDates.length && !confirmReplace('У періоді є інші версії розкладу:\n' + weekdayChangeDates.join('\n') + '\nЗамінити їх усі?')) return;
       try {
-        validateEffectiveDate(term, from);
+        const submittedFrom = app.querySelector('[data-effective-from]')?.value ?? from;
+        validateEffectiveDate(term, submittedFrom);
+        if (submittedFrom !== from) throw new Error('Спершу дочекайтеся завантаження розкладу для вибраної дати.');
         validateWeeklyScheduleEntries(selectedEntries, journals);
       } catch (error) { message = error.message; messageRole = 'alert'; draw('[data-weekly-save]'); return; }
       busy = true; message = 'Зберігаємо розклад…'; messageRole = 'status'; draw('[data-weekly-save]');
