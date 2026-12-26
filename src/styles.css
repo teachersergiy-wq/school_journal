@@ -166,14 +166,14 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
 .week-mobile-nav button{min-height:40px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#526b7b;font-weight:750;text-transform:capitalize}
 .week-mobile-nav button[aria-pressed=true]{border-color:#1b8178;background:#e8f3f1;color:#176e67}
 @media(max-width:700px){
-  .week-mobile-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:0 0 10px}
+  .week-mobile-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;margin:0 0 10px}
   .week-mobile-nav button{min-width:0;padding:6px 1px;font-size:11px}
   .week-grid{grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto;grid-auto-rows:minmax(58px,auto);gap:7px}
   .week-grid [data-week-day-index].is-mobile-hidden{display:none}
   .week-grid [data-week-day-index]:not(.is-mobile-hidden){grid-column:2!important}.week-grid [data-grid-column="1"]{grid-column:1!important}
   .week-day-heading{padding:8px 10px}.week-slot-label{min-height:58px}.week-window{min-height:58px}
-  .week-slot-cell .day-schedule-card{grid-template-columns:58px minmax(0,1fr) 18px;gap:12px;min-height:0;padding:12px}
-  .week-slot-cell .day-schedule-time{font-size:12px}
+  .week-slot-cell .day-schedule-card{grid-template-columns:70px minmax(0,1fr) 18px;gap:12px;min-height:0;padding:12px}
+  .week-slot-cell .day-schedule-time{font-size:12px;white-space:normal;overflow-wrap:anywhere}
   .week-slot-cell .day-schedule-title{font-size:14px}
   .week-slot-cell .day-schedule-room,.week-slot-cell .day-schedule-other{font-size:12px}
   .week-slot-cell .day-schedule-topic{font-size:13px}
@@ -232,10 +232,10 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
   .topbar>.home-button{flex:0 0 44px}
   .page-content{padding:30px clamp(28px,3vw,48px) 48px}
   .home-schedule-page,.week-page{max-width:none}
-  .home-schedule-page .day-schedule-list{grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+  .home-schedule-page .day-schedule-list{grid-template-columns:minmax(0,1fr);gap:12px}
   .home-schedule-page .home-quick-links{grid-template-columns:repeat(3,minmax(0,1fr))}
   .home-schedule-page .home-quick-links .journal-card{min-height:104px}
-  .week-grid{grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+  .week-grid{grid-template-columns:36px repeat(7,minmax(0,1fr));gap:10px}
   .week-day-heading{padding:10px 8px;font-size:13px}
   .week-slot-cell .day-schedule-card{padding:10px;border-radius:12px}
   .week-slot-cell .day-schedule-title{font-size:13px;line-height:1.35;overflow-wrap:anywhere}
