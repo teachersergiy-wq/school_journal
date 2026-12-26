@@ -10,7 +10,7 @@ const timeInputs = (slots, prefix) => slots.map((slot, index) => `
     <button type="button" class="secondary-button compact" data-settings-action="remove-slot" data-slot-index="${index}" data-slot-group="${prefix}" aria-label="Видалити урок ${index + 1}">Видалити</button>
   </div>`).join('');
 
-export async function renderAcademicSettings({ app, repo, onBack, confirmDelete = (message) => globalThis.confirm(message) }) {
+export async function renderAcademicSettings({ app, repo, onBack, confirmDelete = (message) => globalThis.confirm(message), formDataFactory = (form) => new FormData(form) }) {
   let terms = [], calendarDays = [], exceptions = [], year = 2026, schedule = [], editingException = null;
   let message = '', messageRole = 'status', previewRows = null, busy = false, previewTermId = null;
   const drafts = { terms: [], calendar: null, bell: null, exception: null };
@@ -74,12 +74,12 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
   const slotsFrom = (form) => [...form.querySelectorAll('.academic-slot-row')].map((row, index) => ({
     number: index + 1, startsAt: row.querySelector('[name="startsAt"]').value, endsAt: row.querySelector('[name="endsAt"]').value
   }));
-  const captureDrafts = () => {
-    app.querySelectorAll('[data-term-form]').forEach((form) => { drafts.terms[form.dataset.termKey] = Object.fromEntries(new FormData(form)); });
+  const captureDrafts = ({ skipBell = false } = {}) => {
+    app.querySelectorAll('[data-term-form]').forEach((form) => { drafts.terms[form.dataset.termKey] = Object.fromEntries(formDataFactory(form)); });
     const calendar = app.querySelector('[data-calendar-form]');
-    if (calendar) drafts.calendar = Object.fromEntries(new FormData(calendar));
+    if (calendar) drafts.calendar = Object.fromEntries(formDataFactory(calendar));
     const bell = app.querySelector('[data-bell-form]');
-    if (bell) drafts.bell = slotsFrom(bell);
+    if (bell && !skipBell) drafts.bell = slotsFrom(bell);
     const exception = app.querySelector('[data-exception-form]');
     if (exception) drafts.exception = { day: exception.elements.day.value, name: exception.elements.name.value, slots: slotsFrom(exception) };
     const preview = app.querySelector('[data-preview-term]');
@@ -117,7 +117,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
   };
   const bind = () => {
     app.oninput = captureDrafts;
-    app.onchange = captureDrafts;
+    app.onchange = (event) => captureDrafts({ skipBell: Boolean(event.target?.matches?.('[data-settings-year]')) });
     app.querySelectorAll('[data-term-form]').forEach((form) => form.addEventListener('submit', async (event) => {
       event.preventDefault(); if (busy) return; captureDrafts(); busy = true; setBusyControls(true);
       const values = Object.fromEntries(new FormData(form));
@@ -190,7 +190,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       }
     }));
     app.querySelector('[data-settings-year]')?.addEventListener('change', async (event) => {
-      if (busy) return; captureDrafts(); year = Number(event.currentTarget.value); drafts.bell = null;
+      if (busy) return; captureDrafts({ skipBell: true }); year = Number(event.currentTarget.value); drafts.bell = null;
       try { schedule = (await repo.getBellScheduleForYear(year)).slots; } catch (error) { message = error.message; messageRole = 'alert'; }
       draw();
     });
