@@ -444,6 +444,21 @@ export class SupabaseJournalRepository {
     }
   }
 
+  async getWeeklyScheduleInRange(from, to) {
+    const range = validateScheduleRange(from, to);
+    try {
+      const rows = await this.client.get('schedule_entries', {
+        select: 'id,weekday,slot_number,journal_id,room,valid_from,valid_to',
+        valid_from: 'lte.' + range.to,
+        or: '(valid_to.is.null,valid_to.gte.' + range.from + ')',
+        order: 'valid_from.asc,weekday.asc,slot_number.asc'
+      });
+      return (rows ?? []).map(mapWeeklyScheduleRow);
+    } catch {
+      throw new Error('Не вдалося перевірити записи розкладу в межах семестру.');
+    }
+  }
+
   async setWeeklySchedule(from, to, input) {
     const range = validateScheduleRange(from, to);
     const entries = validateWeeklyScheduleEntries(input);
