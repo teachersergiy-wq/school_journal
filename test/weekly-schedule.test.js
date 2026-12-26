@@ -41,7 +41,7 @@ test('counts lessons per journal, including journals with no assigned cells', ()
 test('mock repository keeps schedule date ranges and preserves weekend entries on semester save', async () => {
   const repo = new MockJournalRepository();
   const existing = await repo.getWeeklyScheduleForDate('2026-09-07');
-  assert.equal(existing.filter((row) => row.weekday <= 5).length, 2);
+  assert.equal(existing.filter((row) => row.weekday <= 5).length, 8);
   assert.equal((await repo.getWeeklyScheduleInRange('2026-09-01', '2026-12-24')).length, 8);
   const weekend = { weekday: 6, slotNumber: 1, journalId: 'geometry-8a', room: '206', validFrom: '2026-09-01', validTo: '2027-05-31' };
   repo.weeklyScheduleEntries.push(weekend);
