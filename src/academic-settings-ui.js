@@ -39,7 +39,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       <button class="primary-button" type="submit">Зберегти семестр</button>
     </form>`;
     const selectedSchedule = schedule.length ? schedule : [{ number: 1, startsAt: '08:30', endsAt: '09:15' }, { number: 2, startsAt: '09:25', endsAt: '10:10' }, { number: 3, startsAt: '10:20', endsAt: '11:05' }, { number: 4, startsAt: '11:15', endsAt: '12:00' }, { number: 5, startsAt: '12:10', endsAt: '12:55' }, { number: 6, startsAt: '13:05', endsAt: '13:50' }, { number: 7, startsAt: '14:00', endsAt: '14:45' }];
-    const exceptionSlots = editingException?.slots ?? selectedSchedule;
+    const exceptionSlots = drafts.exception?.slots ?? editingException?.slots ?? selectedSchedule;
     app.innerHTML = `
       <header class="topbar"><button class="icon-button" type="button" data-settings-action="back" aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАВЧАЛЬНИЙ РІК</span><strong>Календар і дзвінки</strong></div></header>
       <main class="page-content academic-settings">
@@ -60,7 +60,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
           <form data-bell-form><div class="academic-slot-list">${timeInputs(selectedSchedule, 'bell')}</div><div class="academic-form-actions"><button type="button" class="secondary-button" data-settings-action="add-slot" data-slot-group="bell" ${selectedSchedule.length >= 10 ? 'disabled' : ''}>Додати урок</button><button type="submit" class="primary-button">Зберегти для обох семестрів</button></div></form>
         </section>
         <section class="academic-card" aria-labelledby="exception-heading"><h2 id="exception-heading">Скорочені дні</h2><p class="muted">Для дати можна задати повний список слотів, відмінний від стандартного.</p>
-          <form data-exception-form><label>Дата<input name="day" type="date" value="${esc(editingException?.day ?? '')}" ${editingException ? 'readonly' : ''} required></label><label>Назва<input name="name" maxlength="100" value="${esc(editingException?.name ?? '')}" placeholder="Наприклад, передсвятковий день"></label>
+          <form data-exception-form><label>Дата<input name="day" type="date" value="${esc(drafts.exception?.day ?? editingException?.day ?? '')}" ${editingException ? 'readonly' : ''} required></label><label>Назва<input name="name" maxlength="100" value="${esc(drafts.exception?.name ?? editingException?.name ?? '')}" placeholder="Наприклад, передсвятковий день"></label>
           <div class="academic-slot-list">${timeInputs(exceptionSlots, 'exception')}</div><div class="academic-form-actions"><button type="button" class="secondary-button" data-settings-action="add-slot" data-slot-group="exception" ${exceptionSlots.length >= 10 ? 'disabled' : ''}>Додати урок</button><button type="submit" class="primary-button">${editingException ? 'Зберегти зміни' : 'Створити скорочений день'}</button>${editingException ? '<button type="button" class="secondary-button" data-settings-action="cancel-exception-edit">Скасувати редагування</button>' : ''}</div></form>
           <ul class="academic-list">${exceptions.map((item) => `<li><span><strong>${esc(item.day)}</strong> · ${esc(item.name || 'Скорочений день')} · ${item.slots.length} уроків</span><span class="academic-row-actions"><button type="button" class="secondary-button compact" data-settings-action="edit-exception" data-day="${esc(item.day)}">Змінити</button><button type="button" class="secondary-button compact" data-settings-action="delete-exception" data-day="${esc(item.day)}">Видалити</button></span></li>`).join('') || '<li class="muted">Винятків поки немає.</li>'}</ul>
         </section>
@@ -169,7 +169,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
         const values = slotsFrom(form);
         if (values.length < 10) values.push({ number: values.length + 1, startsAt: '', endsAt: '' });
         if (group === 'bell') { schedule = values; drafts.bell = values; }
-        else { editingException = { day: form.elements.day.value, name: form.elements.name.value, slots: values }; drafts.exception = editingException; }
+        else { drafts.exception = { day: form.elements.day.value, name: form.elements.name.value, slots: values }; }
         draw();
         app.querySelector(group === 'bell' ? '[data-bell-form] .academic-slot-row:last-child input' : '[data-exception-form] .academic-slot-row:last-child input')?.focus();
       }
