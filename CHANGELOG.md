@@ -3,7 +3,9 @@
 - Added desktop width and card-layout styles for today's schedule and the seven-day week grid; mobile breakpoints are unchanged.
 - Fixed CSP-safe week-grid positioning without changing CSP; added aligned slot rows, row numbers, and noninteractive gap placeholders in week/day views.
 - Added a hint when «План уроків» is opened before choosing a journal.
-- Added tests for grid markup without inline styles, aligned rows, and day windows. Latest GitHub Actions CI passed; owner browser check and Claude re-review remain pending.
+- Fixed desktop week columns and single-column «Сьогодні» order; widened phone lesson-time column.
+- Empty weekdays keep «Канікули або уроків немає»; Saturday and Sunday render only when they have a lesson, with mobile tabs following visible days.
+- Added tests for CSP-safe markup, aligned rows, empty-day states, weekend visibility, and day windows. CI and build are pending for this round.
 
 ## 2026-12-25 — T-077 lesson-plan editor
 - Added a per-journal, per-term lesson-plan editor with topic editing, add/delete, move up/down, and work-type selection.
