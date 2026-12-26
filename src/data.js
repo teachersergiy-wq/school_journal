@@ -679,7 +679,7 @@ export class MockJournalRepository {
   async deleteBellException(day) { this.settingsBellExceptions = this.settingsBellExceptions.filter((item) => item.day !== day); }
   async generateLessonsPreview(termId) {
     if (!this.settingsTerms.some((term) => term.id === termId)) throw new Error('Семестр не знайдено.');
-    return this.journals.slice(0, 1).map((journal) => ({
+    return (await this.getJournals()).slice(0, 1).map((journal) => ({
       journalId: journal.id, classGrade: Number(journal.classGrade ?? String(journal.className ?? '').match(/\\d+/)?.[0] ?? 0),
       classLetter: journal.classLetter ?? 'А', subjectName: journal.subject, toCreate: 0,
       alreadyExist: 0, skippedCalendar: 0, toRemove: 0, keptWithData: 0
