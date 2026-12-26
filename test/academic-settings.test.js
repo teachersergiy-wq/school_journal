@@ -6,7 +6,7 @@ import { expandCalendarRange, validateBellSlots, validateTerm } from '../src/dat
 
 test('term and bell validators reject invalid dates, overlap, and malformed slots', () => {
   const first = { id: 'term-one', schoolYear: 2026, number: 1, name: 'Тестовий семестр', startsOn: '2026-09-01', endsOn: '2026-12-24' };
-  assert.throws(() => validateTerm({ ...first, number: 2, startsOn: '2026-12-01' }, [first]), /перетинаються/);
+  assert.throws(() => validateTerm({ ...first, id: null, number: 2, startsOn: '2026-12-01' }, [first]), /перетинаються/);
   assert.throws(() => validateTerm({ ...first, endsOn: '2026-08-31' }, []), /дати семестру/);
   assert.throws(() => validateBellSlots([{ number: 1, startsAt: '09:30', endsAt: '10:00' }, { number: 2, startsAt: '09:50', endsAt: '10:30' }]), /перетинатися/);
   assert.throws(() => validateBellSlots([]), /від 1 до 10/);
