@@ -74,3 +74,25 @@ export function buildWeeklyReadiness({ entries = [], preview = [], planCounts = 
   }
   return { warnings, lessonCount: preview.reduce((total, row) => total + Number(row.toCreate ?? 0), 0) };
 }
+
+export function validateEffectiveDate(term, from) {
+  const value = String(from ?? '');
+  validateScheduleRange(value, value);
+  const start = String(term?.startsOn ?? '');
+  const end = String(term?.endsOn ?? '');
+  if (!start || !end || value < start || value > end) {
+    throw new Error('Дата «Діє з» має бути в межах обраного семестру.');
+  }
+  return value;
+}
+
+export function getScheduleChangeDates(entries = [], from, to) {
+  const changes = new Set();
+  for (const entry of entries) {
+    const starts = String(entry.validFrom ?? entry.valid_from ?? '');
+    const ends = String(entry.validTo ?? entry.valid_to ?? '');
+    if (starts > from && starts <= to) changes.add(starts + ' — початок версії');
+    if (ends && ends >= from && ends < to) changes.add(ends + ' — останній день версії');
+  }
+  return [...changes].sort((a, b) => a.localeCompare(b, 'uk'));
+}
