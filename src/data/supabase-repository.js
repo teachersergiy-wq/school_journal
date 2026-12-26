@@ -241,7 +241,7 @@ export class SupabaseJournalRepository {
   async getJournals() {
     const [rows, studentRows] = await Promise.all([
       this.client.get('journals', {
-        select: 'id,class_id,subject_id,classes(grade,letter),subjects(name)'
+        select: 'id,class_id,subject_id,classes(grade,letter,school_year),subjects(name)'
       }),
       this.client.get('students', {
         select: 'class_id',
@@ -264,6 +264,7 @@ export class SupabaseJournalRepository {
         subjectId: row.subject_id,
         subject: subject?.name ?? '',
         className,
+        schoolYear: klass?.school_year ?? null,
         studentsCount: counts.get(row.class_id) ?? 0
       };
     });
