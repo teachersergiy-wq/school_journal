@@ -48,7 +48,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
         <div class="crumb">НАЛАШТУВАННЯ <span>/</span> КАЛЕНДАР</div>
         <div class="section-heading"><div><h1>Налаштування семестру</h1><p class="muted">Дати, неробочі дні та час уроків.</p></div></div>
         ${message ? `<p class="academic-notice" role="${messageRole}">${esc(message)}</p>` : ''}
-        ${previewRows ? `<section class="academic-preview" aria-live="polite"><h2>Прев’ю генерації уроків</h2>${previewRows.length ? `<div class="table-wrap"><table><thead><tr><th>Клас</th><th>Предмет</th><th>Нові</th><th>Є</th><th>Неробочі дні</th><th>Прибрати</th><th>Залишити з даними</th></tr></thead><tbody>${previewRows.map((row) => `<tr><td>${esc(row.classGrade)}-${esc(row.classLetter)}</td><td>${esc(row.subjectName)}</td><td>${esc(row.toCreate)}</td><td>${esc(row.alreadyExist)}</td><td>${esc(row.skippedCalendar)}</td><td>${esc(row.toRemove)}</td><td>${esc(row.keptWithData)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Для цього семестру поки немає журналів для генерації.</p>'}</section>` : ''}
+        ${previewRows ? `<section class="academic-preview" aria-live="polite"><h2 data-preview-heading tabindex="-1">Прев’ю генерації уроків</h2>${previewRows.length ? `<div class="table-wrap"><table><thead><tr><th>Клас</th><th>Предмет</th><th>Нові</th><th>Є</th><th>Неробочі дні</th><th>Прибрати</th><th>Залишити з даними</th></tr></thead><tbody>${previewRows.map((row) => `<tr><td>${esc(row.classGrade)}-${esc(row.classLetter)}</td><td>${esc(row.subjectName)}</td><td>${esc(row.toCreate)}</td><td>${esc(row.alreadyExist)}</td><td>${esc(row.skippedCalendar)}</td><td>${esc(row.toRemove)}</td><td>${esc(row.keptWithData)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Для цього семестру поки немає журналів для генерації.</p>'}</section>` : ''}
         <section class="academic-card" aria-labelledby="terms-heading"><h2 id="terms-heading">Семестри</h2><p class="muted">Задайте межі двох семестрів навчального року.</p><div class="academic-term-list">${yearTerms.map((term) => termForm(term)).join("")}${missingTerms.map((number) => termForm({ schoolYear: year, number })).join("")}</div></section>
         <section class="academic-card" aria-labelledby="calendar-heading"><h2 id="calendar-heading">Неробочі дні</h2><form class="academic-calendar-form" data-calendar-form>
           <label>Від<input name="from" type="date" required></label><label>До (необов’язково)<input name="to" type="date"></label>
@@ -71,7 +71,8 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
     restoreDrafts();
     bind();
     if (busy) setBusyControls(true);
-    if (focusSelector) app.querySelector(focusSelector)?.focus();
+    if (typeof focusSelector === 'function') focusSelector();
+    else if (focusSelector) app.querySelector(focusSelector)?.focus();
   };
 
   const slotsFrom = (form) => [...form.querySelectorAll('.academic-slot-row')].map((row, index) => ({
@@ -118,6 +119,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
   const setBusyControls = (value) => {
     app.querySelectorAll('button, input, select').forEach((control) => { control.disabled = value; });
   };
+  const focusField = (formSelector, name) => () => app.querySelector(formSelector)?.elements[name]?.focus();
   const bind = () => {
     app.oninput = captureDrafts;
     app.onchange = (event) => captureDrafts({ skipBell: Boolean(event.target?.matches?.('[data-settings-year]')) });
@@ -127,25 +129,27 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       captureDrafts(); busy = true; setBusyControls(true);
       try { await repo.saveTerm({ ...values, schoolYear: Number(values.schoolYear), number: Number(values.number) }); terms = await repo.getTerms(); delete drafts.terms[form.dataset.termKey]; year = Number(values.schoolYear); message = 'Семестр збережено.'; messageRole = 'status'; previewRows = null; }
       catch (error) { message = error.message; messageRole = 'alert'; }
-      busy = false; draw();
+      busy = false;
+      const termKey = form.dataset.termKey;
+      draw(() => [...app.querySelectorAll('[data-term-form]')].find((item) => item.dataset.termKey === termKey)?.elements.name.focus());
     }));
     app.querySelector('[data-calendar-form]')?.addEventListener('submit', async (event) => {
       event.preventDefault(); if (busy) return; const values = Object.fromEntries(formDataFactory(event.currentTarget)); captureDrafts(); busy = true; setBusyControls(true);
       try { await repo.saveCalendarDaysRange(values); calendarDays = await repo.getCalendarDays(); drafts.calendar = null; message = 'Неробочі дні збережено.'; messageRole = 'status'; previewRows = null; }
       catch (error) { message = error.message; messageRole = 'alert'; }
-      busy = false; draw();
+      busy = false; draw(focusField('[data-calendar-form]', 'from'));
     });
     app.querySelector('[data-bell-form]')?.addEventListener('submit', async (event) => {
       event.preventDefault(); if (busy || loadingBellSchedule) return; captureDrafts(); busy = true; setBusyControls(true);
       try { schedule = validateBellSlots(slotsFrom(event.currentTarget)); await repo.saveBellScheduleForYear(year, schedule); drafts.bell = null; message = 'Розклад дзвінків збережено для обох семестрів.'; messageRole = 'status'; previewRows = null; }
       catch (error) { message = error.message; messageRole = 'alert'; }
-      busy = false; draw();
+      busy = false; draw(focusField('[data-bell-form]', 'startsAt'));
     });
     app.querySelector('[data-exception-form]')?.addEventListener('submit', async (event) => {
       event.preventDefault(); if (busy) return; captureDrafts(); const form = event.currentTarget; busy = true; setBusyControls(true);
       try { await repo.saveBellException({ day: editingException?.day ?? form.elements.day.value, name: form.elements.name.value, slots: slotsFrom(form) }); exceptions = await repo.getBellExceptions(); editingException = null; drafts.exception = null; message = 'Скорочений день збережено.'; messageRole = 'status'; previewRows = null; }
       catch (error) { message = error.message; messageRole = 'alert'; }
-      busy = false; draw();
+      busy = false; draw(focusField('[data-exception-form]', 'day'));
     });
     app.querySelectorAll('[data-settings-action]').forEach((button) => button.addEventListener('click', async () => {
       if (busy) return;
@@ -155,18 +159,18 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       if (action === 'delete-day') {
         if (!confirmDelete('Видалити цей неробочий день?')) return;
         busy = true; setBusyControls(true);
-        try { await repo.deleteCalendarDay(day); calendarDays = await repo.getCalendarDays(); message = 'День видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw();
+        try { await repo.deleteCalendarDay(day); calendarDays = await repo.getCalendarDays(); message = 'День видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw(() => (app.querySelectorAll('[data-settings-action]').find((item) => item.dataset.settingsAction === 'delete-day') ?? app.querySelector('[data-calendar-form]')?.elements.from)?.focus());
       }
       if (action === 'delete-exception') {
         if (!confirmDelete('Видалити скорочений день ' + day + '?')) return;
         busy = true; setBusyControls(true);
-        try { await repo.deleteBellException(day); exceptions = await repo.getBellExceptions(); message = 'Виняток видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw();
+        try { await repo.deleteBellException(day); exceptions = await repo.getBellExceptions(); message = 'Виняток видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw(() => (app.querySelectorAll('[data-settings-action]').find((item) => item.dataset.settingsAction === 'edit-exception') ?? app.querySelector('[data-exception-form]')?.elements.day)?.focus());
       }
       if (action === 'edit-exception') {
         drafts.exception = null;
-        editingException = exceptions.find((item) => item.day === day) ?? null; message = ''; previewRows = null; draw();
+        editingException = exceptions.find((item) => item.day === day) ?? null; message = ''; previewRows = null; draw(focusField('[data-exception-form]', 'day'));
       }
-      if (action === 'cancel-exception-edit') { editingException = null; drafts.exception = null; draw(); }
+      if (action === 'cancel-exception-edit') { editingException = null; drafts.exception = null; draw(() => app.querySelectorAll('[data-settings-action]').find((item) => item.dataset.settingsAction === 'edit-exception')?.focus()); }
       if (action === 'add-slot') {
         const group = button.dataset.slotGroup;
         const form = button.closest('form');
@@ -174,23 +178,22 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
         if (values.length < 10) values.push({ number: values.length + 1, startsAt: '', endsAt: '' });
         if (group === 'bell') { schedule = values; drafts.bell = values; }
         else { drafts.exception = { day: form.elements.day.value, name: form.elements.name.value, slots: values }; }
-        draw();
-        app.querySelector(group === 'bell' ? '[data-bell-form] .academic-slot-row:last-child input' : '[data-exception-form] .academic-slot-row:last-child input')?.focus();
+        draw(() => { const targetForm = app.querySelector(group === 'bell' ? '[data-bell-form]' : '[data-exception-form]'); const rows = targetForm?.querySelectorAll('.academic-slot-row') ?? []; rows.at(-1)?.querySelector('[name="startsAt"]')?.focus(); });
       }
       if (action === 'remove-slot') {
         const group = button.dataset.slotGroup, form = button.closest('form'), values = slotsFrom(form);
         if (values.length > 1) values.splice(Number(button.dataset.slotIndex), 1);
         if (group === 'bell') { schedule = values; drafts.bell = values; }
         else { drafts.exception = { day: form.elements.day.value, name: form.elements.name.value, slots: values }; }
-        draw();
+        draw(() => { const targetForm = app.querySelector(group === 'bell' ? '[data-bell-form]' : '[data-exception-form]'); const rows = targetForm?.querySelectorAll('.academic-slot-row') ?? []; rows[Math.min(Number(button.dataset.slotIndex), rows.length - 1)]?.querySelector('[name="startsAt"]')?.focus(); });
       }
       if (action === 'preview') {
         const selectedTermId = app.querySelector('[data-preview-term]')?.value || previewTermId;
         previewTermId = selectedTermId;
-        busy = true; setBusyControls(true); message = 'Завантажую прев’ю…'; messageRole = 'status'; draw();
+        busy = true; setBusyControls(true); message = 'Завантажую прев’ю…'; messageRole = 'status'; draw('[data-settings-action="preview"]');
         try { previewRows = await repo.generateLessonsPreview(selectedTermId); message = ''; }
         catch (error) { message = error.message; messageRole = 'alert'; }
-        busy = false; draw();
+        busy = false; draw('[data-preview-heading]');
       }
     }));
     app.querySelector('[data-settings-year]')?.addEventListener('change', async (event) => {
