@@ -117,7 +117,7 @@
 .home-date-label{display:grid;justify-items:center;gap:3px;min-width:0;text-align:center}
 .home-date-label strong{font-size:14px;color:#19364a;text-transform:capitalize}
 .text-button{padding:3px 8px;border:0;background:transparent;color:#1b8178;font-size:12px;font-weight:800}
-.day-schedule-list{display:grid;gap:10px}
+.day-schedule-list{display:grid;gap:10px}.day-schedule-window{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:10px 14px;border:1px dashed #b9cbd0;border-radius:12px;background:#f6f9fa;color:#627882}.day-schedule-window strong{color:#56717b;text-transform:lowercase}
 .home-schedule-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px}
 .home-schedule-heading h2{margin:0;color:#1b3548;font-size:18px}
 .day-schedule-card{display:grid;grid-template-columns:58px minmax(0,1fr) 18px;gap:12px;align-items:start;width:100%;min-width:0;padding:14px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;color:inherit;text-align:left;box-shadow:0 2px 7px #102a4308}
@@ -150,10 +150,10 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
 
 /* T-075: weekly schedule */
 .week-page{padding-top:20px}
-.week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(10,minmax(72px,auto));gap:8px;align-items:stretch}
+.week-grid{display:grid;grid-template-columns:36px repeat(7,minmax(0,1fr));grid-template-rows:auto;grid-auto-rows:minmax(72px,auto);gap:8px;align-items:stretch}
 .week-day-heading{grid-row:1!important;display:flex;justify-content:space-between;align-items:center;gap:5px;min-width:0;margin:0;padding:8px 5px;color:#315c52;font-size:12px;text-transform:capitalize}
 .week-day-heading span{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#e7f1ef;font-weight:850}
-.week-slot-cell{display:flex;align-items:stretch;min-width:0;min-height:0}
+.week-slot-label{display:grid;place-items:center;min-height:72px;border-radius:10px;background:#edf3f4;color:#456170;font-weight:800}.week-slot-cell{display:flex;align-items:stretch;min-width:0;min-height:0}.week-window{display:grid;place-items:center;width:100%;min-height:72px;border:1px dashed #c4d3d8;border-radius:10px;background:#f7fafb;color:#71858c;font-size:12px;font-weight:700}
 .week-slot-cell .day-schedule-card{grid-template-columns:minmax(0,1fr);gap:5px;width:100%;height:100%;min-height:72px;padding:8px;border-radius:10px}
 .week-slot-cell .day-schedule-time{font-size:10px}
 .week-slot-cell .day-schedule-title{font-size:11px}
@@ -166,14 +166,14 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
 .week-mobile-nav button{min-height:40px;padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#526b7b;font-weight:750;text-transform:capitalize}
 .week-mobile-nav button[aria-pressed=true]{border-color:#1b8178;background:#e8f3f1;color:#176e67}
 @media(max-width:700px){
-  .week-mobile-nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:0 0 10px}
+  .week-mobile-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;margin:0 0 10px}
   .week-mobile-nav button{min-width:0;padding:6px 1px;font-size:11px}
-  .week-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:7px}
+  .week-grid{grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto;grid-auto-rows:minmax(58px,auto);gap:7px}
   .week-grid [data-week-day-index].is-mobile-hidden{display:none}
-  .week-grid [data-week-day-index]:not(.is-mobile-hidden){grid-column:1!important;grid-row:auto!important}
-  .week-day-heading{padding:8px 10px}
-  .week-slot-cell .day-schedule-card{grid-template-columns:58px minmax(0,1fr) 18px;gap:12px;min-height:0;padding:12px}
-  .week-slot-cell .day-schedule-time{font-size:12px}
+  .week-grid [data-week-day-index]:not(.is-mobile-hidden){grid-column:2!important}.week-grid [data-grid-column="1"]{grid-column:1!important}
+  .week-day-heading{padding:8px 10px}.week-slot-label{min-height:58px}.week-window{min-height:58px}
+  .week-slot-cell .day-schedule-card{grid-template-columns:70px minmax(0,1fr) 18px;gap:12px;min-height:0;padding:12px}
+  .week-slot-cell .day-schedule-time{font-size:12px;white-space:normal;overflow-wrap:anywhere}
   .week-slot-cell .day-schedule-title{font-size:14px}
   .week-slot-cell .day-schedule-room,.week-slot-cell .day-schedule-other{font-size:12px}
   .week-slot-cell .day-schedule-topic{font-size:13px}
@@ -215,6 +215,41 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
 .plan-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)}
 .plan-editor-footer .primary-button{justify-content:center}
 @media(max-width:420px){.plan-item-card{grid-template-columns:28px minmax(0,1fr);gap:8px;padding:10px}.plan-item-position{width:27px;height:27px}.plan-item-actions{grid-column:2;grid-template-columns:repeat(3,minmax(0,1fr))}.plan-item-actions .danger-button{grid-column:auto}.plan-item-actions button{width:100%}.plan-editor-footer>*{flex:1 1 100%}.plan-editor-footer .primary-button{width:100%}}
+
+
+/* T-098: desktop navigation and schedule layouts */
+.desktop-nav{display:none}
+@media (min-width:1024px){
+  #app{max-width:1320px;padding-bottom:0}
+  .bottom-nav{display:none}
+  .topbar{height:72px;padding:0 26px;gap:16px}
+  .topbar-title{flex:0 0 190px}
+  .desktop-nav{display:flex;flex:1;align-items:center;justify-content:center;gap:4px;min-width:0}
+  .desktop-nav .nav-item{flex-direction:row;gap:8px;min-width:0;min-height:44px;padding:0 10px;border-radius:10px;color:#d6e4eb;white-space:nowrap}
+  .desktop-nav .nav-item span{font-size:17px}
+  .desktop-nav .nav-item small{font-size:13px}
+  .desktop-nav .nav-item.active{background:#ffffff17;color:#b9eee5}
+  .topbar>.home-button{flex:0 0 44px}
+  .page-content{padding:30px clamp(28px,3vw,48px) 48px}
+  .home-schedule-page,.week-page{max-width:none}
+  .home-schedule-page .day-schedule-list{grid-template-columns:minmax(0,1fr);gap:12px}
+  .home-schedule-page .home-quick-links{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .home-schedule-page .home-quick-links .journal-card{min-height:104px}
+  .week-grid{grid-template-columns:36px repeat(7,minmax(0,1fr));gap:10px}
+  .week-day-heading{padding:10px 8px;font-size:13px}
+  .week-slot-cell .day-schedule-card{padding:10px;border-radius:12px}
+  .week-slot-cell .day-schedule-title{font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+  .week-slot-cell .day-schedule-room,.week-slot-cell .day-schedule-other{font-size:11px;overflow-wrap:anywhere}
+  .week-slot-cell .day-schedule-topic{font-size:11px;line-height:1.35}
+  .week-slot-cell .day-schedule-badge{font-size:10px;padding:3px 7px;white-space:normal}
+}
+
+/* The rendered visible-day count drives desktop columns; media queries remain free to adapt on rotation. */
+@media (min-width:701px) {
+  .week-grid[data-visible-days="5"]{grid-template-columns:36px repeat(5,minmax(0,1fr))}
+  .week-grid[data-visible-days="6"]{grid-template-columns:36px repeat(6,minmax(0,1fr))}
+  .week-grid[data-visible-days="7"]{grid-template-columns:36px repeat(7,minmax(0,1fr))}
+}
 
 .setup-panel{background:var(--surface,#fff);border:1px solid var(--line,#e3e7ef);border-radius:18px;padding:20px;margin:18px 0}
 .setup-panel h2{margin:0 0 14px;font-size:1.1rem}.setup-panel h3{margin:20px 0 8px}

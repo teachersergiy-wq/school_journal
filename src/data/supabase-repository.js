@@ -141,7 +141,7 @@ export class SupabaseJournalRepository {
 
   async getSchoolYears() {
     const terms = await this.client.get('terms', { select: 'starts_on,ends_on', order: 'starts_on.asc' });
-    const years = [...new Set((terms ?? []).map((term) => Number(String(term.starts_on).slice(0, 4))).filter(Number.isFinite))];
+    const years = [...new Set((terms ?? []).map((term) => { const date = String(term.starts_on ?? ''); const year = Number(date.slice(0, 4)); const month = Number(date.slice(5, 7)); return Number.isFinite(year) && month < 8 ? year - 1 : year; }).filter(Number.isFinite))];
     return years.map((year) => ({ year, label: year + '–' + (year + 1) }));
   }
   async getClasses() {

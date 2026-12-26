@@ -42,3 +42,7 @@ export function parseStudentImport(input, existingNames = []) {
     return { line: index + 1, name, status: 'valid', message: 'Готово до додавання' };
   });
 }
+
+export function getSchoolYearOptions(years = [], selectedYear = null) {
+  return years.map((row) => ({ ...row, selected: Number(row.year) === Number(selectedYear) }));
+}

@@ -1,5 +1,5 @@
 import { createRepository } from './data.js';
-import { parseStudentImport, validateSubjectName } from './data/setup.js';
+import { getSchoolYearOptions, parseStudentImport, validateSubjectName } from './data/setup.js';
 import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
 import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCsvFilename } from './data/replacements.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
@@ -10,7 +10,7 @@ import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { confirmPlanEditorNavigation, createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 import { isLessonPlanDirty, parseLessonPlanPaste } from './data/lesson-plan.js';
-import { invalidateScheduleCache, renderScheduleCardHtml, renderWeekSlotCellsHtml, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
+import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, renderWeekMobileNavHtml, resolveWeekMobileDay, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -27,8 +27,25 @@ const assessmentKindLabels = {
   board: 'біля дошки'
 };
 
+function desktopNav() {
+  const active = s.screen === 'home' ? 'home'
+    : s.screen === 'week' ? 'week'
+    : s.screen === 'plan-editor' ? 'plan-editor'
+    : s.screen === 'replacements' ? 'replacements'
+    : 'journals';
+  const item = (screen, action, icon, label) =>
+    `<button type="button" class="nav-item ${active === screen ? 'active' : ''}" data-action="${action}" ${active === screen ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span><small>${label}</small></button>`;
+  return '<nav class="desktop-nav" aria-label="Головна навігація">'
+    + item('home', 'home', '⌂', 'Сьогодні')
+    + item('week', 'week', '▦', 'Тиждень')
+    + item('journals', 'journals', '▤', 'Журнали')
+    + item('plan-editor', 'lesson-plan', '▧', 'План уроків')
+    + item('replacements', 'replacements', '↔', 'Заміни')
+    + '</nav>';
+}
+
 function header(title, back = true) {
-  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? '<button class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}</header>`;
+  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? desktopNav() : ''}${s.user ? '<button class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}</header>`;
 }
 
 function nav() {
@@ -57,7 +74,7 @@ function home() {
   const loaded = s.homeScheduleDate === day, loading = s.homeScheduleLoadingDate === day;
   const rows = loaded ? s.homeScheduleRows : [];
   const dateLabel = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day + 'T12:00:00'));
-  const cards = rows.map((row) => renderScheduleCardHtml(row, 'home')).join('');
+  const cards = renderDayScheduleSlotsHtml(rows, 'home');
   app.innerHTML = `${header('Сьогодні', false)}<main class="page-content home-schedule-page">
     <section class="welcome-row"><div><p class="eyebrow">РОБОЧИЙ ДЕНЬ</p><h1>Мій розклад</h1><p class="muted">Уроки, класи та теми на обраний день.</p></div><div class="welcome-icon" aria-hidden="true">✦</div></section>
     <section class="home-date-toolbar" aria-label="Навігація датами">
@@ -70,7 +87,7 @@ function home() {
     ${loading || (!loaded && !s.homeScheduleError) ? '<div class="home-schedule-state" role="status">Завантажуємо розклад…</div>' : ''}
     ${loaded && rows.length ? `<section class="day-schedule-list" aria-label="Уроки за слотами">${cards}</section>` : ''}
     ${loaded && !rows.length && !s.homeScheduleError ? `<div class="home-schedule-empty"><span aria-hidden="true">☀</span><strong>${day === localIsoDate() ? 'Сьогодні уроків немає' : 'На цей день уроків немає'}</strong><p>Вихідний, канікули або на цей день не заплановано занять.</p></div>` : ''}
-    <section class="home-quick-links"><button class="journal-card" data-action="week"><span class="subject-icon violet">▦</span><span class="journal-main"><strong>Тижневий розклад</strong><span>Усі сім днів тижня</span></span><span class="card-chevron">›</span></button><button class="journal-card" data-action="journals"><span class="subject-icon">▤</span><span class="journal-main"><strong>Журнали</strong><span>Класи та предмети</span></span><span class="card-chevron">›</span></button><button class="journal-card" data-action="replacements"><span class="subject-icon violet">↔</span><span class="journal-main"><strong>Заміни</strong><span>Кого замінював і хто замінював мене</span></span><span class="card-chevron">›</span></button></section>
+    <section class="home-quick-links"><button class="journal-card" data-action="week"><span class="subject-icon violet">▦</span><span class="journal-main"><strong>Тижневий розклад</strong><span>Уроки на тиждень</span></span><span class="card-chevron">›</span></button><button class="journal-card" data-action="journals"><span class="subject-icon">▤</span><span class="journal-main"><strong>Журнали</strong><span>Класи та предмети</span></span><span class="card-chevron">›</span></button><button class="journal-card" data-action="replacements"><span class="subject-icon violet">↔</span><span class="journal-main"><strong>Заміни</strong><span>Кого замінював і хто замінював мене</span></span><span class="card-chevron">›</span></button></section>
   </main>${nav()}`;
   app.querySelectorAll('[data-home-lesson]').forEach((button) => button.addEventListener('click', () => openScheduleLesson(button.dataset.homeLesson, button.dataset.homeJournal)));
   if (!loaded && !loading && !s.homeScheduleError) {
@@ -96,30 +113,26 @@ function weekSchedule() {
   const loaded = s.weekLoadedStart === start;
   const loading = s.weekLoadingStart === start;
   const rows = loaded ? s.weekRows : [];
-  const days = Array.from({ length: 7 }, (_, index) => {
+  const calendarDays = Array.from({ length: 7 }, (_, index) => {
     const day = new Date(start + 'T12:00:00'); day.setDate(day.getDate() + index);
     const iso = localIsoDate(day);
-    return { iso, date: day, rows: rows.filter((row) => row.day === iso) };
+    return { iso, date: day, rows: rows.filter((row) => row.day === iso), weekday: new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(day), dayNumber: day.getDate(), emptyLabel: day.getDay() === 0 || day.getDay() === 6 ? 'Вихідний' : 'Канікули або уроків немає' };
   });
+  const days = getVisibleWeekDays(calendarDays);
+  s.weekMobileDay = resolveWeekMobileDay(s.weekMobileDay, days, loaded);
   const range = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'long' });
-  const gridItems = days.map((item, index) => {
-    const heading = `<div class="week-day-heading ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:1"><strong>${new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(item.date)}</strong><span>${item.date.getDate()}</span></div>`;
-    if (!item.rows.length) {
-      const empty = item.date.getDay() === 0 || item.date.getDay() === 6 ? 'Вихідний' : 'Канікули або уроків немає';
-      return heading + `<div class="week-day-empty ${index === s.weekMobileDay ? "" : "is-mobile-hidden"}" data-week-day-index="${index}" style="grid-column:${index + 1};grid-row:2">${empty}</div>`;
-    }
-    return heading + renderWeekSlotCellsHtml(item.rows, index, s.weekMobileDay);
-  }).join('');
+  const gridMarkup = renderWeekGridMarkup(days, s.weekMobileDay);
   app.innerHTML = `${header('Тижневий розклад')}<main class="page-content week-page">
     <section class="home-date-toolbar" aria-label="Навігація тижнями">
       <button type="button" class="secondary-button" data-action="week-shift" data-offset="-1" aria-label="Попередній тиждень">←</button>
-      <div class="home-date-label"><strong>${range.format(days[0].date)} – ${range.format(days[6].date)}</strong><button type="button" class="text-button" data-action="week-current">Поточний тиждень</button></div>
+      <div class="home-date-label"><strong>${range.format(calendarDays[0].date)} – ${range.format(calendarDays[6].date)}</strong><button type="button" class="text-button" data-action="week-current">Поточний тиждень</button></div>
       <button type="button" class="secondary-button" data-action="week-shift" data-offset="1" aria-label="Наступний тиждень">→</button>
     </section>
     ${s.weekError ? `<div class="info-banner" role="alert">${esc(s.weekError)} <button class="secondary-button" data-action="week-reload">Повторити</button></div>` : ''}
     ${loading || (!loaded && !s.weekError) ? '<div class="home-schedule-state" role="status">Завантажуємо тижневий розклад…</div>' : ''}
-    ${loaded ? `<nav class="week-mobile-nav" aria-label="День тижня">${days.map((d,i)=>`<button type="button" data-action="week-day" data-day-index="${i}" aria-pressed="${s.weekMobileDay===i}">${new Intl.DateTimeFormat('uk-UA',{weekday:'short'}).format(d.date)}</button>`).join('')}</nav><div class="week-grid">${gridItems}</div>` : ''}
+    ${loaded ? `${renderWeekMobileNavHtml(days.map((day) => ({ weekday: new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(day.date) })), s.weekMobileDay)}<div class="week-grid" data-visible-days="${days.length}">${gridMarkup}</div>` : ''}
   </main>`;
+  app.querySelectorAll('.week-grid [data-grid-column]').forEach((element) => { element.style.gridColumn = element.dataset.gridColumn; element.style.gridRow = element.dataset.gridRow + (element.dataset.gridRowSpan ? ' / span ' + element.dataset.gridRowSpan : ''); });
   app.querySelectorAll('[data-week-lesson]').forEach((button) => button.addEventListener('click', () => openScheduleLesson(button.dataset.weekLesson, button.dataset.weekJournal)));
   if (!loaded && !loading && !s.weekError) {
     s.weekLoadingStart = start;
@@ -175,8 +188,8 @@ async function loadSetupClasses() {
   s.setupStudents = s.setupClassId ? await repo.getStudents(s.setupClassId) : [];
 }
 function classSetup() {
-  const years = s.setupYears.map((row) => `<option value="${row.year}" ${selected?.schoolYear === row.year ? 'selected' : ''}>${esc(row.label)}</option>`).join('');
   const selected = s.setupCreatingClass ? null : s.setupClasses.find((row) => row.id === s.setupClassId);
+  const years = getSchoolYearOptions(s.setupYears, selected?.schoolYear).map((row) => `<option value="${row.year}" ${row.selected ? 'selected' : ''}>${esc(row.label)}</option>`).join('');
   app.innerHTML = `${header('Класи')}<main class="page-content"><div class="crumb">НАЛАШТУВАННЯ <span>/</span> КЛАСИ</div><div class="section-heading"><div><h1>Класи й учні</h1><p class="muted">Додавайте класи та підтримуйте актуальний список учнів.</p></div></div>${s.setupNotice ? `<p class="form-error" role="status">${esc(s.setupNotice)}</p>` : ''}<section class="setup-panel"><h2>${selected ? 'Додати або змінити клас' : 'Створити клас'}</h2><form id="class-form" class="setup-form"><label>Клас<input name="grade" type="number" min="1" max="11" required value="${selected?.grade ?? ''}"></label><label>Літера<input name="letter" maxlength="1" value="${esc(selected?.letter ?? '')}"></label><label>Навчальний рік<select name="schoolYear" required>${years}</select></label><button class="primary-button">${selected ? 'Зберегти клас' : 'Створити клас'}</button>${selected ? '<button type="button" class="secondary-button" data-action="class-new">Новий клас</button>' : ''}</form></section><section class="setup-panel"><h2>Список класів</h2><div class="setup-class-list">${s.setupClasses.map((row) => `<button class="secondary-button ${row.id === s.setupClassId ? 'is-selected' : ''}" data-setup-class="${esc(row.id)}">${row.grade}-${esc(row.letter || '—')} · ${esc(row.schoolYear)}–${esc(row.schoolYear + 1)}</button>`).join('') || '<p class="muted">Класів поки немає.</p>'}</div></section>${selected ? `<section class="setup-panel"><h2>Учні класу ${selected.grade}-${esc(selected.letter || '')}</h2><form id="student-add-form" class="setup-form"><label>ПІП учня<input name="fullName" maxlength="160" required></label><button class="primary-button">Додати учня</button></form><h3>Імпорт списку</h3><label class="field-label" for="student-import">Вставте ПІП по одному на рядок або завантажте CSV</label><textarea id="student-import" rows="5" placeholder="Наприклад: Олена Прикладова"></textarea><input id="student-csv" type="file" accept=".csv,text/csv"><button class="secondary-button" data-action="student-import-preview">Перевірити список</button>${s.setupImportRows.length ? `<div class="setup-preview" aria-live="polite">${s.setupImportRows.map((row) => `<p><span>${esc(row.name || '—')}</span><small class="import-${esc(row.status)}">${esc(row.message)}</small></p>`).join('')}</div><button class="primary-button" data-action="student-import-save">Додати ${s.setupImportRows.filter((row) => row.status === 'valid').length} учнів</button>` : ''}<ul class="setup-student-list">${s.setupStudents.map((row) => `<li class="${row.isActive ? '' : 'is-inactive'}"><span>${esc(row.fullName)}${row.isActive ? '' : ' · неактивний'}</span><span><button class="secondary-button" data-student-rename="${esc(row.id)}">Змінити ПІП</button>${row.isActive ? `<button class="secondary-button" data-student-deactivate="${esc(row.id)}">Деактивувати</button>` : ''}</span></li>`).join('') || '<li class="muted">Учнів ще не додано.</li>'}</ul></section>` : ''}<button class="secondary-button" data-action="journals-setup">Перейти до журналів</button></main>${nav()}`;
   app.querySelectorAll('[data-setup-class]').forEach((button) => button.addEventListener('click', async () => { s.setupClassId = button.dataset.setupClass; await loadSetupClasses(); s.setupImportRows = []; classSetup(); }));
   app.querySelector('#class-form')?.addEventListener('submit', async (event) => {
@@ -1403,7 +1416,10 @@ document.addEventListener('click', (e) => {
   }
   if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null);
   if (b.dataset.action === 'grid') openJournalGrid();
-  if (b.dataset.action === 'lesson-plan') openLessonPlanEditor();
+  if (b.dataset.action === 'lesson-plan') {
+    if (s.journal) openLessonPlanEditor();
+    else { window.alert('Спершу оберіть журнал у розділі «Журнали».'); s.nav = navigateTo(s.nav, 'journals'); s.screen = 'journals'; render(); }
+  }
   if (b.dataset.action === 'plan-add') { s.planEditorItems.push({ id: null, topic: '', workType: null, inUse: false }); s.planEditorPastePreview = null; render(); app.querySelector('[data-plan-topic="' + (s.planEditorItems.length - 1) + '"]')?.focus(); }
   if (b.dataset.action === 'plan-delete') { const index = Number(b.dataset.index); if (!s.planEditorItems[index]?.inUse) { s.planEditorItems.splice(index, 1); render(); } }
   if (b.dataset.action === 'plan-move') { const index = Number(b.dataset.index), next = index + Number(b.dataset.offset); if (next >= 0 && next < s.planEditorItems.length) { [s.planEditorItems[index], s.planEditorItems[next]] = [s.planEditorItems[next], s.planEditorItems[index]]; render(); app.querySelector('[data-plan-topic="' + next + '"]')?.focus(); } }

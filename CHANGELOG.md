@@ -3,6 +3,15 @@
 - Added subject and journal creation with duplicate-friendly validation in the mock and Supabase repositories.
 - Added responsive setup forms and validation/import tests; no database schema changes.
 
+## 2026-12-26 — T-098 desktop interface (rework)
+- Added a keyboard-accessible desktop top navigation for today, week, journals, lesson plans and replacements.
+- Added desktop width and card-layout styles for today's schedule and the seven-day week grid; mobile breakpoints are unchanged.
+- Fixed CSP-safe week-grid positioning without changing CSP; added aligned slot rows, row numbers, and noninteractive gap placeholders in week/day views.
+- Added a hint when «План уроків» is opened before choosing a journal.
+- Fixed desktop week columns and single-column «Сьогодні» order; widened phone lesson-time column.
+- Empty weekdays keep «Канікули або уроків немає»; Saturday and Sunday render only when they have a lesson, with mobile tabs following visible days.
+- Added tests for CSP-safe markup, aligned rows, empty-day states, weekend visibility, and day windows. CI and build are pending for this round.
+
 ## 2026-12-25 — T-077 lesson-plan editor
 - Added a per-journal, per-term lesson-plan editor with topic editing, add/delete, move up/down, and work-type selection.
 - Added numbered multiline paste parsing, preview, and append-to-end without replacing existing topics.

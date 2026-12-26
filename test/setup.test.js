@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
-import { normalizeStudentName, parseStudentImport, validateClass, validateSubjectName } from '../src/data/setup.js';
+import { getSchoolYearOptions, normalizeStudentName, parseStudentImport, validateClass, validateSubjectName } from '../src/data/setup.js';
 
 test('student import preview reports duplicates, empty rows, and malformed CSV without saving', () => {
   const rows = parseStudentImport('full_name\nОлена Прикладова\nОлена Прикладова\n\nІван Зразковий', ['Іван Зразковий']);
@@ -48,4 +48,32 @@ test('Supabase setup repository sends one student batch and uses the current use
   assert.equal(calls.find((call) => call.path === 'students' && call.method === 'insert').body.length, 2);
   await repository.createJournal('class-test', 'subject-test');
   assert.equal(calls.find((call) => call.path === 'journals' && call.method === 'insert').body.teacher_id, 'owner-test');
+});
+
+test('class setup renders the existing school year without a temporal dead zone', async () => {
+  const options = getSchoolYearOptions([{ year: 2026, label: '2026–2027' }], 2026);
+  assert.deepEqual(options, [{ year: 2026, label: '2026–2027', selected: true }]);
+  const { readFile } = await import('node:fs/promises');
+  const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const classScreen = main.slice(main.indexOf('function classSetup()'), main.indexOf('async function journalsSetup()'));
+  assert.ok(classScreen.indexOf('const selected =') < classScreen.indexOf('getSchoolYearOptions('));
+  assert.match(classScreen, /getSchoolYearOptions\(s\.setupYears, selected\?\.schoolYear\)/);
+});
+
+test('Supabase school years map a January semester to the prior school-year start', async () => {
+  const client = {
+    async get(path) {
+      assert.equal(path, 'terms');
+      return [
+        { starts_on: '2026-09-01', ends_on: '2026-12-24' },
+        { starts_on: '2027-01-11', ends_on: '2027-05-28' },
+        { starts_on: '2027-09-01', ends_on: '2027-12-24' }
+      ];
+    }
+  };
+  const repository = new SupabaseJournalRepository({}, client);
+  assert.deepEqual(await repository.getSchoolYears(), [
+    { year: 2026, label: '2026–2027' },
+    { year: 2027, label: '2027–2028' }
+  ]);
 });
