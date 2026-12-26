@@ -34,7 +34,8 @@ test('mock settings support term, calendar, shared bells, exception CRUD, and ge
   assert.equal((await repository.getBellExceptions())[0].slots.length, 2);
   await repository.deleteBellException('2027-01-12');
   assert.equal((await repository.getBellExceptions()).length, 0);
-  assert.ok(Array.isArray(await repository.generateLessonsPreview(terms[0].id)));
+  const preview = await repository.generateLessonsPreview(terms[0].id);
+  assert.equal(preview[0].classGrade, 8);
 });
 
 test('Supabase repository batches date ranges and copies one bell payload to both semesters', async () => {
@@ -69,4 +70,44 @@ test('Supabase repository batches date ranges and copies one bell payload to bot
   const preview = await repository.generateLessonsPreview('term-b');
   assert.equal(preview[0].toCreate, 4);
   assert.deepEqual(calls.find((call) => call.method === 'rpc').params, { p_term_id: 'term-b' });
+});
+
+test('academic settings UI keeps the chosen preview term before redraw and reuses it for the request', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../src/academic-settings-ui.js', import.meta.url), 'utf8');
+  const previewHandler = ui.slice(ui.indexOf("if (action === 'preview')"), ui.indexOf("app.querySelector('[data-settings-year]')"));
+  assert.ok(previewHandler.indexOf('const selectedTermId =') < previewHandler.indexOf('draw();'));
+  assert.match(previewHandler, /generateLessonsPreview\(selectedTermId\)/);
+  assert.match(ui, /preview\.value = previewTermId/);
+});
+
+test('academic settings UI captures and restores all form drafts after a failed operation', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../src/academic-settings-ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /app\.oninput = captureDrafts/);
+  assert.match(ui, /app\.onchange = captureDrafts/);
+  assert.match(ui, /restoreDrafts\(\)/);
+  assert.match(ui, /drafts\.terms\[form\.dataset\.termKey\]/);
+  assert.match(ui, /drafts\.calendar = Object\.fromEntries/);
+  assert.match(ui, /drafts\.bell = slotsFrom/);
+  assert.match(ui, /drafts\.exception = \{ day:/);
+  assert.match(ui, /catch \(error\) \{ message = error\.message; messageRole = 'alert'; \}/);
+});
+
+test('academic settings UI guards repeated writes and asks before deleting', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../src/academic-settings-ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /if \(busy\) return; captureDrafts\(\); busy = true/);
+  assert.match(ui, /if \(busy\) return;\n      captureDrafts\(\);/);
+  assert.match(ui, /confirmDelete\('Видалити цей неробочий день\?'\)/);
+  assert.match(ui, /confirmDelete\('Видалити скорочений день ' \+ day/);
+  assert.match(ui, /setBusyControls\(true\)/);
+});
+
+test('editing a shortened day locks its date and saves against the original date key', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ui = await readFile(new URL('../src/academic-settings-ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /editingException \? 'readonly' : ''/);
+  assert.match(ui, /day: editingException\?\.day \?\? form\.elements\.day\.value/);
+  assert.match(ui, /if \(editingException\) exception\.elements\.day\.value = editingException\.day/);
 });
