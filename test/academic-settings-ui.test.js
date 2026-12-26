@@ -378,6 +378,7 @@ test('adding a school year cannot be repeated while its bell schedule is loading
     }
   });
   await render(app, repo);
+  requests.length = 0;
   const addYear = app.buttons.find((button) => button.dataset.settingsAction === 'add-school-year');
   const click = addYear.listeners.get('click')[0];
   const pending = click({ currentTarget: addYear, target: addYear });
