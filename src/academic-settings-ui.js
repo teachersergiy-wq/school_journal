@@ -1,0 +1,136 @@
+import { validateBellSlots } from './data/academic-settings.js';
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const labelFor = (kind) => ({ holiday: 'Свято', break: 'Канікули', other: 'Інше' }[kind] ?? kind);
+const timeInputs = (slots, prefix) => slots.map((slot, index) => `
+  <div class="academic-slot-row">
+    <span class="academic-slot-number">${index + 1}. урок</span>
+    <label>Початок<input type="time" name="startsAt" value="${esc(slot.startsAt ?? '')}" required aria-label="Початок уроку ${index + 1}"></label>
+    <label>Кінець<input type="time" name="endsAt" value="${esc(slot.endsAt ?? '')}" required aria-label="Кінець уроку ${index + 1}"></label>
+    <button type="button" class="secondary-button compact" data-settings-action="remove-slot" data-slot-index="${index}" data-slot-group="${prefix}" aria-label="Видалити урок ${index + 1}">Видалити</button>
+  </div>`).join('');
+
+export async function renderAcademicSettings({ app, repo, onBack }) {
+  let terms = [], calendarDays = [], exceptions = [], year = 2026, schedule = [], editingException = null;
+  let message = '', messageRole = 'status', previewRows = null, busy = false;
+  try {
+    terms = await repo.getTerms();
+    year = terms[0]?.schoolYear ?? 2026;
+    const [days, daysOff] = await Promise.all([repo.getCalendarDays(), repo.getBellExceptions()]);
+    calendarDays = days;
+    exceptions = daysOff;
+    const yearSchedule = await repo.getBellScheduleForYear(year);
+    schedule = yearSchedule.slots;
+  } catch (error) { message = error.message || 'Не вдалося завантажити налаштування.'; messageRole = 'alert'; }
+
+  const draw = () => {
+    const years = [...new Set([...terms.map((term) => term.schoolYear), year])].sort((a, b) => a - b);
+    const termForm = (term = {}) => `<form class="academic-term-form" data-term-form>
+      <input type="hidden" name="id" value="${esc(term.id ?? '')}">
+      <label>Навчальний рік<input name="schoolYear" type="number" min="2000" max="2200" value="${esc(term.schoolYear ?? year)}" required></label>
+      <label>Семестр<select name="number"><option value="1" ${Number(term.number ?? 1) === 1 ? 'selected' : ''}>І семестр</option><option value="2" ${Number(term.number ?? 1) === 2 ? 'selected' : ''}>ІІ семестр</option></select></label>
+      <label>Назва<input name="name" maxlength="80" value="${esc(term.name ?? '')}" required></label>
+      <label>Початок<input name="startsOn" type="date" value="${esc(term.startsOn ?? '')}" required></label>
+      <label>Кінець<input name="endsOn" type="date" value="${esc(term.endsOn ?? '')}" required></label>
+      <button class="primary-button" type="submit">Зберегти семестр</button>
+    </form>`;
+    const selectedSchedule = schedule.length ? schedule : [{ number: 1, startsAt: '08:30', endsAt: '09:15' }, { number: 2, startsAt: '09:25', endsAt: '10:10' }, { number: 3, startsAt: '10:20', endsAt: '11:05' }, { number: 4, startsAt: '11:15', endsAt: '12:00' }, { number: 5, startsAt: '12:10', endsAt: '12:55' }, { number: 6, startsAt: '13:05', endsAt: '13:50' }, { number: 7, startsAt: '14:00', endsAt: '14:45' }];
+    const exceptionSlots = editingException?.slots ?? selectedSchedule;
+    app.innerHTML = `
+      <header class="topbar"><button class="icon-button" type="button" data-settings-action="back" aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАВЧАЛЬНИЙ РІК</span><strong>Календар і дзвінки</strong></div></header>
+      <main class="page-content academic-settings">
+        <div class="crumb">НАЛАШТУВАННЯ <span>/</span> КАЛЕНДАР</div>
+        <div class="section-heading"><div><h1>Налаштування семестру</h1><p class="muted">Дати, неробочі дні та час уроків.</p></div></div>
+        ${message ? `<p class="academic-notice" role="${messageRole}">${esc(message)}</p>` : ''}
+        ${previewRows ? `<section class="academic-preview" aria-live="polite"><h2>Прев’ю генерації уроків</h2>${previewRows.length ? `<div class="table-wrap"><table><thead><tr><th>Клас</th><th>Предмет</th><th>Нові</th><th>Є</th><th>Вихідні</th></tr></thead><tbody>${previewRows.map((row) => `<tr><td>${esc(row.classGrade)}-${esc(row.classLetter)}</td><td>${esc(row.subjectName)}</td><td>${esc(row.toCreate)}</td><td>${esc(row.alreadyExist)}</td><td>${esc(row.skippedCalendar)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Для цього семестру поки немає журналів для генерації.</p>'}</section>` : ''}
+        <section class="academic-card" aria-labelledby="terms-heading"><h2 id="terms-heading">Семестри</h2><p class="muted">Задайте межі двох семестрів навчального року.</p><div class="academic-term-list">${terms.map((term) => termForm(term)).join('')}${terms.length < 2 ? termForm({ schoolYear: year, number: terms.some((term) => term.schoolYear === year && term.number === 1) ? 2 : 1 }) : ''}</div></section>
+        <section class="academic-card" aria-labelledby="calendar-heading"><h2 id="calendar-heading">Неробочі дні</h2><form class="academic-calendar-form" data-calendar-form>
+          <label>Від<input name="from" type="date" required></label><label>До (необов’язково)<input name="to" type="date"></label>
+          <label>Тип<select name="kind"><option value="holiday">Свято</option><option value="break">Канікули</option><option value="other">Інше</option></select></label>
+          <label>Назва<input name="name" maxlength="100" placeholder="Наприклад, зимові канікули" required></label>
+          <button type="submit" class="primary-button">Додати дні</button>
+        </form>
+        <ul class="academic-list">${calendarDays.map((item) => `<li><span><strong>${esc(item.day)}</strong> · ${esc(labelFor(item.kind))} · ${esc(item.name)}</span><button type="button" class="secondary-button compact" data-settings-action="delete-day" data-day="${esc(item.day)}">Видалити</button></li>`).join('') || '<li class="muted">Неробочих днів ще не додано.</li>'}</ul></section>
+        <section class="academic-card" aria-labelledby="bells-heading"><h2 id="bells-heading">Розклад дзвінків</h2><p class="muted">Один стандартний розклад копіюється в обидва семестри.</p>
+          <label class="academic-year-select">Навчальний рік<select data-settings-year>${years.map((item) => `<option value="${item}" ${Number(item) === Number(year) ? 'selected' : ''}>${item}–${item + 1}</option>`).join('')}</select></label>
+          <form data-bell-form><div class="academic-slot-list">${timeInputs(selectedSchedule, 'bell')}</div><div class="academic-form-actions"><button type="button" class="secondary-button" data-settings-action="add-slot" data-slot-group="bell" ${selectedSchedule.length >= 10 ? 'disabled' : ''}>Додати урок</button><button type="submit" class="primary-button">Зберегти для обох семестрів</button></div></form>
+        </section>
+        <section class="academic-card" aria-labelledby="exception-heading"><h2 id="exception-heading">Скорочені дні</h2><p class="muted">Для дати можна задати повний список слотів, відмінний від стандартного.</p>
+          <form data-exception-form><label>Дата<input name="day" type="date" value="${esc(editingException?.day ?? '')}" required></label><label>Назва<input name="name" maxlength="100" value="${esc(editingException?.name ?? '')}" placeholder="Наприклад, передсвятковий день"></label>
+          <div class="academic-slot-list">${timeInputs(exceptionSlots, 'exception')}</div><div class="academic-form-actions"><button type="button" class="secondary-button" data-settings-action="add-slot" data-slot-group="exception" ${exceptionSlots.length >= 10 ? 'disabled' : ''}>Додати урок</button><button type="submit" class="primary-button">${editingException ? 'Зберегти зміни' : 'Створити скорочений день'}</button>${editingException ? '<button type="button" class="secondary-button" data-settings-action="cancel-exception-edit">Скасувати редагування</button>' : ''}</div></form>
+          <ul class="academic-list">${exceptions.map((item) => `<li><span><strong>${esc(item.day)}</strong> · ${esc(item.name || 'Скорочений день')} · ${item.slots.length} уроків</span><span class="academic-row-actions"><button type="button" class="secondary-button compact" data-settings-action="edit-exception" data-day="${esc(item.day)}">Змінити</button><button type="button" class="secondary-button compact" data-settings-action="delete-exception" data-day="${esc(item.day)}">Видалити</button></span></li>`).join('') || '<li class="muted">Винятків поки немає.</li>'}</ul>
+        </section>
+        ${messageRole === 'status' && message ? `<section class="academic-preview-offer"><p>Зміни збережено. Перегляньте заплановані зміни перед генерацією уроків.</p><label>Семестр<select data-preview-term>${terms.map((term) => `<option value="${esc(term.id)}">${esc(term.name)} · ${esc(term.schoolYear)}</option>`).join('')}</select></label><button type="button" class="primary-button" data-settings-action="preview" ${terms.length ? '' : 'disabled'}>Переглянути генерацію уроків</button></section>` : ''}
+      </main>`;
+    bind();
+  };
+
+  const slotsFrom = (form) => [...form.querySelectorAll('.academic-slot-row')].map((row, index) => ({
+    number: index + 1, startsAt: row.querySelector('[name="startsAt"]').value, endsAt: row.querySelector('[name="endsAt"]').value
+  }));
+  const bind = () => {
+    app.querySelectorAll('[data-term-form]').forEach((form) => form.addEventListener('submit', async (event) => {
+      event.preventDefault(); busy = true;
+      const values = Object.fromEntries(new FormData(form));
+      try { await repo.saveTerm({ ...values, schoolYear: Number(values.schoolYear), number: Number(values.number) }); terms = await repo.getTerms(); year = Number(values.schoolYear); message = 'Семестр збережено.'; messageRole = 'status'; previewRows = null; }
+      catch (error) { message = error.message; messageRole = 'alert'; }
+      busy = false; draw();
+    }));
+    app.querySelector('[data-calendar-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault(); const values = Object.fromEntries(new FormData(event.currentTarget)); busy = true;
+      try { await repo.saveCalendarDaysRange(values); calendarDays = await repo.getCalendarDays(); message = 'Неробочі дні збережено.'; messageRole = 'status'; previewRows = null; }
+      catch (error) { message = error.message; messageRole = 'alert'; }
+      busy = false; draw();
+    });
+    app.querySelector('[data-bell-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault(); busy = true;
+      try { schedule = validateBellSlots(slotsFrom(event.currentTarget)); await repo.saveBellScheduleForYear(year, schedule); message = 'Розклад дзвінків збережено для обох семестрів.'; messageRole = 'status'; previewRows = null; }
+      catch (error) { message = error.message; messageRole = 'alert'; }
+      busy = false; draw();
+    });
+    app.querySelector('[data-exception-form]')?.addEventListener('submit', async (event) => {
+      event.preventDefault(); const form = event.currentTarget; busy = true;
+      try { await repo.saveBellException({ day: form.elements.day.value, name: form.elements.name.value, slots: slotsFrom(form) }); exceptions = await repo.getBellExceptions(); editingException = null; message = 'Скорочений день збережено.'; messageRole = 'status'; previewRows = null; }
+      catch (error) { message = error.message; messageRole = 'alert'; }
+      busy = false; draw();
+    });
+    app.querySelectorAll('[data-settings-action]').forEach((button) => button.addEventListener('click', async () => {
+      const action = button.dataset.settingsAction, day = button.dataset.day;
+      if (action === 'back') { onBack(); return; }
+      if (action === 'delete-day') {
+        try { await repo.deleteCalendarDay(day); calendarDays = await repo.getCalendarDays(); message = 'День видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } draw();
+      }
+      if (action === 'delete-exception') {
+        try { await repo.deleteBellException(day); exceptions = await repo.getBellExceptions(); message = 'Виняток видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } draw();
+      }
+      if (action === 'edit-exception') {
+        editingException = exceptions.find((item) => item.day === day) ?? null; message = ''; previewRows = null; draw();
+      }
+      if (action === 'cancel-exception-edit') { editingException = null; draw(); }
+      if (action === 'add-slot') {
+        const group = button.dataset.slotGroup;
+        const list = app.querySelector(group === 'bell' ? '[data-bell-form] .academic-slot-list' : '[data-exception-form] .academic-slot-list');
+        const values = slotsFrom(list.closest('form'));
+        if (values.length < 10) values.push({ number: values.length + 1, startsAt: '', endsAt: '' });
+        list.innerHTML = timeInputs(values, group); bind(); list.querySelector('input:last-of-type')?.focus();
+      }
+      if (action === 'remove-slot') {
+        const group = button.dataset.slotGroup, form = button.closest('form'), values = slotsFrom(form);
+        if (values.length > 1) values.splice(Number(button.dataset.slotIndex), 1);
+        form.querySelector('.academic-slot-list').innerHTML = timeInputs(values, group); bind();
+      }
+      if (action === 'preview') {
+        busy = true; message = 'Завантажую прев’ю…'; messageRole = 'status'; draw();
+        try { previewRows = await repo.generateLessonsPreview(app.querySelector('[data-preview-term]')?.value); message = ''; }
+        catch (error) { message = error.message; messageRole = 'alert'; }
+        busy = false; draw();
+      }
+    }));
+    app.querySelector('[data-settings-year]')?.addEventListener('change', async (event) => {
+      year = Number(event.currentTarget.value);
+      try { schedule = (await repo.getBellScheduleForYear(year)).slots; } catch (error) { message = error.message; messageRole = 'alert'; }
+      draw();
+    });
+  };
+  draw();
+}
