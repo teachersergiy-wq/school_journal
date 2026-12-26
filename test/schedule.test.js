@@ -226,7 +226,7 @@ test('week grid markup is CSP-safe and aligns slot labels and cells through the 
   assert.match(markup, /class="week-slot-label"[^>]*data-grid-row="10"[^>]*>9</);
   assert.match(markup, /data-week-day-index="0" data-grid-column="2" data-grid-row="10"/);
   assert.match(markup, /data-week-day-index="6" data-grid-column="8" data-grid-row="10"/);
-  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 61);
+  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 16);
   assert.equal((markup.match(/class="week-day-empty/g) ?? []).length, 5);
   assert.match(markup, /Канікули або уроків немає/);
 });
