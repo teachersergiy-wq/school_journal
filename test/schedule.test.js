@@ -219,15 +219,15 @@ test('T-097 weekly grid groups all cards sharing one slot into a single cell', a
 });
 
 test('week grid markup is CSP-safe and aligns slot labels and cells through the highest lesson', () => {
-  const days = Array.from({ length: 7 }, (_, index) => ({ weekday: 'день', dayNumber: index + 1, rows: index === 0 ? [{ slotNumber: 9, subjectName: 'Алгебра' }] : [] }));
+  const days = Array.from({ length: 7 }, (_, index) => ({ weekday: 'день', dayNumber: index + 1, rows: index === 0 || index === 6 ? [{ slotNumber: 9, subjectName: 'Алгебра' }] : [] }));
   const markup = renderWeekGridMarkup(days, 0);
   assert.doesNotMatch(markup, /\sstyle=/i);
   assert.equal((markup.match(/class="week-slot-label"/g) ?? []).length, 9);
   assert.match(markup, /class="week-slot-label"[^>]*data-grid-row="10"[^>]*>9</);
   assert.match(markup, /data-week-day-index="0" data-grid-column="2" data-grid-row="10"/);
   assert.match(markup, /data-week-day-index="6" data-grid-column="8" data-grid-row="10"/);
-  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 8);
-  assert.equal((markup.match(/class="week-day-empty/g) ?? []).length, 6);
+  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 16);
+  assert.equal((markup.match(/class="week-day-empty/g) ?? []).length, 5);
   assert.match(markup, /Канікули або уроків немає/);
 });
 
