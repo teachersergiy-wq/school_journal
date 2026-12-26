@@ -9,7 +9,7 @@ import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { confirmPlanEditorNavigation, createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 import { isLessonPlanDirty, parseLessonPlanPaste } from './data/lesson-plan.js';
-import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
+import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, renderWeekMobileNavHtml, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
@@ -129,7 +129,7 @@ function weekSchedule() {
     </section>
     ${s.weekError ? `<div class="info-banner" role="alert">${esc(s.weekError)} <button class="secondary-button" data-action="week-reload">Повторити</button></div>` : ''}
     ${loading || (!loaded && !s.weekError) ? '<div class="home-schedule-state" role="status">Завантажуємо тижневий розклад…</div>' : ''}
-    ${loaded ? `<nav class="week-mobile-nav" aria-label="День тижня">${days.map((d,i)=>`<button type="button" data-action="week-day" data-day-index="${i}" aria-pressed="${s.weekMobileDay===i}">${new Intl.DateTimeFormat('uk-UA',{weekday:'short'}).format(d.date)}</button>`).join('')}</nav><div class="week-grid">${gridMarkup}</div>` : ''}
+    ${loaded ? `${renderWeekMobileNavHtml(days.map((day) => ({ weekday: new Intl.DateTimeFormat('uk-UA', { weekday: 'short' }).format(day.date) })), s.weekMobileDay)}<div class="week-grid">${gridMarkup}</div>` : ''}
   </main>`;
   app.querySelectorAll('.week-grid [data-grid-column]').forEach((element) => { element.style.gridColumn = element.dataset.gridColumn; element.style.gridRow = element.dataset.gridRow + (element.dataset.gridRowSpan ? ' / span ' + element.dataset.gridRowSpan : ''); });
   if (window.matchMedia('(min-width: 701px)').matches) app.querySelector('.week-grid')?.style.setProperty('grid-template-columns', '36px repeat(' + days.length + ', minmax(0, 1fr))');
