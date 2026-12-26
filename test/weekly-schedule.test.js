@@ -20,7 +20,7 @@ test('validates weekly schedule range and normalizes optional room', () => {
   ]);
 });
 
-test('validation catches a teacher slot clash and a same-class clash before saving', () => {
+test('validation catches a teacher slot clash and invalid weekdays before saving', () => {
   assert.throws(() => validateWeeklyScheduleEntries([
     { weekday: 1, slotNumber: 2, journalId: 'journal-a' },
     { weekday: 1, slotNumber: 2, journalId: 'journal-b' }
@@ -42,6 +42,7 @@ test('mock repository keeps schedule date ranges and preserves weekend entries o
   const repo = new MockJournalRepository();
   const existing = await repo.getWeeklyScheduleForDate('2026-09-07');
   assert.equal(existing.filter((row) => row.weekday <= 5).length, 2);
+  assert.equal((await repo.getWeeklyScheduleInRange('2026-09-01', '2026-12-24')).length, 8);
   const weekend = { weekday: 6, slotNumber: 1, journalId: 'geometry-8a', room: '206', validFrom: '2026-09-01', validTo: '2027-05-31' };
   repo.weeklyScheduleEntries.push(weekend);
   const weekdays = existing.filter((row) => row.weekday <= 5).map((row) => ({
