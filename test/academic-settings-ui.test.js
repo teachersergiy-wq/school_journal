@@ -14,6 +14,7 @@ class Control {
     Object.assign(this, { name: '', value: '', disabled: false, readOnly: false, listeners: new Map() }, values);
     this.dataset = dataset(values);
   }
+  focus() { this.focused = true; }
   addEventListener(type, handler) {
     const handlers = this.listeners.get(type) ?? [];
     handlers.push(handler);
@@ -234,4 +235,71 @@ test('deletion asks for confirmation and cancellation does not call repository',
   await button.listeners.get('click')[0]({ currentTarget: button, target: button });
   assert.equal(confirmations, 1);
   assert.equal(deletions, 0);
+});
+
+test('bell load failure restores the committed year and slots and shows an error', async () => {
+  const app = new App();
+  const repo = makeRepo({ async getBellScheduleForYear(year) {
+    if (year === 2027) throw new Error('Тестова помилка завантаження');
+    return { terms: [], slots: slot('08:30', '09:15') };
+  } });
+  await render(app, repo);
+  const year = app.querySelector('[data-settings-year]');
+  year.value = '2027';
+  const pending = year.dispatch('change');
+  app.onchange({ target: year });
+  await pending;
+  assert.equal(app.querySelector('[data-settings-year]').value, '2026');
+  assert.match(app.innerHTML, /value="08:30"/);
+  assert.match(app.innerHTML, /Тестова помилка завантаження/);
+});
+
+test('bell form submit during year loading does not save the schedule and focus returns to year selector', async () => {
+  const app = new App();
+  let resolveSchedule, saves = 0;
+  const repo = makeRepo({
+    getBellScheduleForYear(year) {
+      if (year === 2027) return new Promise((resolve) => { resolveSchedule = resolve; });
+      return Promise.resolve({ terms: [], slots: slot('08:30', '09:15') });
+    },
+    async saveBellScheduleForYear() { saves += 1; }
+  });
+  await render(app, repo);
+  const year = app.querySelector('[data-settings-year]');
+  year.value = '2027';
+  const pending = year.dispatch('change');
+  app.onchange({ target: year });
+  assert.equal(app.querySelector('[data-bell-form]').elements.startsAt.disabled, true);
+  await submit(app.querySelector('[data-bell-form]'));
+  assert.equal(saves, 0);
+  resolveSchedule({ terms: [], slots: slot('09:00', '09:45') });
+  await pending;
+  assert.equal(app.querySelector('[data-settings-year]').value, '2027');
+  assert.equal(app.querySelector('[data-settings-year]').focused, true);
+});
+
+test('a late response for an older year selection is ignored', async () => {
+  const app = new App();
+  let resolve2027, resolve2028;
+  const repo = makeRepo({ getBellScheduleForYear(year) {
+    if (year === 2027) return new Promise((resolve) => { resolve2027 = resolve; });
+    if (year === 2028) return new Promise((resolve) => { resolve2028 = resolve; });
+    return Promise.resolve({ terms: [], slots: slot('08:30', '09:15') });
+  } });
+  await render(app, repo);
+  let year = app.querySelector('[data-settings-year]');
+  year.value = '2027';
+  const pending2027 = year.dispatch('change');
+  app.onchange({ target: year });
+  year = app.querySelector('[data-settings-year]');
+  year.value = '2028';
+  const pending2028 = year.dispatch('change');
+  app.onchange({ target: year });
+  resolve2028({ terms: [], slots: slot('10:00', '10:45') });
+  await pending2028;
+  resolve2027({ terms: [], slots: slot('09:00', '09:45') });
+  await pending2027;
+  assert.equal(app.querySelector('[data-settings-year]').value, '2028');
+  assert.match(app.innerHTML, /value="10:00"/);
+  assert.doesNotMatch(app.innerHTML, /value="09:00"/);
 });
