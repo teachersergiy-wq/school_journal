@@ -2,17 +2,18 @@ import { validateBellSlots } from './data/academic-settings.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const labelFor = (kind) => ({ holiday: 'Свято', break: 'Канікули', other: 'Інше' }[kind] ?? kind);
-const timeInputs = (slots, prefix) => slots.map((slot, index) => `
+const timeInputs = (slots, prefix, disabled = false) => slots.map((slot, index) => `
   <div class="academic-slot-row">
     <span class="academic-slot-number">${index + 1}. урок</span>
-    <label>Початок<input type="time" name="startsAt" value="${esc(slot.startsAt ?? '')}" required aria-label="Початок уроку ${index + 1}"></label>
-    <label>Кінець<input type="time" name="endsAt" value="${esc(slot.endsAt ?? '')}" required aria-label="Кінець уроку ${index + 1}"></label>
-    <button type="button" class="secondary-button compact" data-settings-action="remove-slot" data-slot-index="${index}" data-slot-group="${prefix}" aria-label="Видалити урок ${index + 1}">Видалити</button>
+    <label>Початок<input type="time" name="startsAt" value="${esc(slot.startsAt ?? '')}" ${disabled ? 'disabled' : ''} required aria-label="Початок уроку ${index + 1}"></label>
+    <label>Кінець<input type="time" name="endsAt" value="${esc(slot.endsAt ?? '')}" ${disabled ? 'disabled' : ''} required aria-label="Кінець уроку ${index + 1}"></label>
+    <button type="button" class="secondary-button compact" data-settings-action="remove-slot" data-slot-index="${index}" data-slot-group="${prefix}" ${disabled ? 'disabled' : ''} aria-label="Видалити урок ${index + 1}">Видалити</button>
   </div>`).join('');
 
 export async function renderAcademicSettings({ app, repo, onBack, confirmDelete = (message) => globalThis.confirm(message), formDataFactory = (form) => new FormData(form) }) {
   let terms = [], calendarDays = [], exceptions = [], year = 2026, schedule = [], editingException = null;
   let message = '', messageRole = 'status', previewRows = null, busy = false, previewTermId = null;
+  let loadingBellSchedule = false, bellScheduleRequest = 0, committedYear = year, committedSchedule = [];
   const drafts = { terms: [], calendar: null, bell: null, exception: null };
   try {
     terms = await repo.getTerms();
@@ -23,9 +24,10 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
     exceptions = daysOff;
     const yearSchedule = await repo.getBellScheduleForYear(year);
     schedule = yearSchedule.slots;
-  } catch (error) { message = error.message || 'Не вдалося завантажити налаштування.'; messageRole = 'alert'; }
+    committedYear = year; committedSchedule = schedule.map((slot) => ({ ...slot }));
+  } catch (error) { message = error.message || 'Не вдалося завантажити налаштування.'; messageRole = 'alert'; committedYear = year; committedSchedule = schedule.map((slot) => ({ ...slot })); }
 
-  const draw = () => {
+  const draw = (focusSelector = null) => {
     const years = [...new Set([...terms.map((term) => term.schoolYear), year])].sort((a, b) => a - b);
     const yearTerms = terms.filter((term) => Number(term.schoolYear) === Number(year));
     const missingTerms = [1, 2].filter((number) => !yearTerms.some((term) => Number(term.number) === number));
@@ -57,7 +59,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
         <ul class="academic-list">${calendarDays.map((item) => `<li><span><strong>${esc(item.day)}</strong> · ${esc(labelFor(item.kind))} · ${esc(item.name)}</span><button type="button" class="secondary-button compact" data-settings-action="delete-day" data-day="${esc(item.day)}">Видалити</button></li>`).join('') || '<li class="muted">Неробочих днів ще не додано.</li>'}</ul></section>
         <section class="academic-card" aria-labelledby="bells-heading"><h2 id="bells-heading">Розклад дзвінків</h2><p class="muted">Один стандартний розклад копіюється в обидва семестри.</p>
           <label class="academic-year-select">Навчальний рік<select data-settings-year>${years.map((item) => `<option value="${item}" ${Number(item) === Number(year) ? 'selected' : ''}>${item}–${item + 1}</option>`).join('')}</select></label>
-          <form data-bell-form><div class="academic-slot-list">${timeInputs(selectedSchedule, 'bell')}</div><div class="academic-form-actions"><button type="button" class="secondary-button" data-settings-action="add-slot" data-slot-group="bell" ${selectedSchedule.length >= 10 ? 'disabled' : ''}>Додати урок</button><button type="submit" class="primary-button">Зберегти для обох семестрів</button></div></form>
+          <form data-bell-form><div class="academic-slot-list">${timeInputs(selectedSchedule, 'bell', loadingBellSchedule)}</div><div class="academic-form-actions"><button type="button" class="secondary-button" data-settings-action="add-slot" data-slot-group="bell" ${selectedSchedule.length >= 10 || loadingBellSchedule ? 'disabled' : ''}>Додати урок</button><button type="submit" class="primary-button" ${loadingBellSchedule ? 'disabled' : ''}>Зберегти для обох семестрів</button></div></form>
         </section>
         <section class="academic-card" aria-labelledby="exception-heading"><h2 id="exception-heading">Скорочені дні</h2><p class="muted">Для дати можна задати повний список слотів, відмінний від стандартного.</p>
           <form data-exception-form><label>Дата<input name="day" type="date" value="${esc(drafts.exception?.day ?? editingException?.day ?? '')}" ${editingException ? 'readonly' : ''} required></label><label>Назва<input name="name" maxlength="100" value="${esc(drafts.exception?.name ?? editingException?.name ?? '')}" placeholder="Наприклад, передсвятковий день"></label>
@@ -69,6 +71,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
     restoreDrafts();
     bind();
     if (busy) setBusyControls(true);
+    if (focusSelector) app.querySelector(focusSelector)?.focus();
   };
 
   const slotsFrom = (form) => [...form.querySelectorAll('.academic-slot-row')].map((row, index) => ({
@@ -133,7 +136,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       busy = false; draw();
     });
     app.querySelector('[data-bell-form]')?.addEventListener('submit', async (event) => {
-      event.preventDefault(); if (busy) return; captureDrafts(); busy = true; setBusyControls(true);
+      event.preventDefault(); if (busy || loadingBellSchedule) return; captureDrafts(); busy = true; setBusyControls(true);
       try { schedule = validateBellSlots(slotsFrom(event.currentTarget)); await repo.saveBellScheduleForYear(year, schedule); drafts.bell = null; message = 'Розклад дзвінків збережено для обох семестрів.'; messageRole = 'status'; previewRows = null; }
       catch (error) { message = error.message; messageRole = 'alert'; }
       busy = false; draw();
@@ -191,9 +194,34 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       }
     }));
     app.querySelector('[data-settings-year]')?.addEventListener('change', async (event) => {
-      if (busy) return; captureDrafts({ skipBell: true }); year = Number(event.currentTarget.value); drafts.bell = null;
-      try { schedule = (await repo.getBellScheduleForYear(year)).slots; } catch (error) { message = error.message; messageRole = 'alert'; }
-      draw();
+      if (busy) return;
+      captureDrafts({ skipBell: true });
+      const requestedYear = Number(event.currentTarget.value);
+      const requestId = ++bellScheduleRequest;
+      year = requestedYear;
+      drafts.bell = null;
+      loadingBellSchedule = true;
+      message = 'Завантажую розклад дзвінків…';
+      messageRole = 'status';
+      draw('[data-settings-year]');
+      try {
+        const result = await repo.getBellScheduleForYear(requestedYear);
+        if (requestId !== bellScheduleRequest) return;
+        schedule = (result?.slots ?? []).map((slot) => ({ ...slot }));
+        committedYear = requestedYear;
+        committedSchedule = schedule.map((slot) => ({ ...slot }));
+        loadingBellSchedule = false;
+        message = '';
+        messageRole = 'status';
+      } catch (error) {
+        if (requestId !== bellScheduleRequest) return;
+        year = committedYear;
+        schedule = committedSchedule.map((slot) => ({ ...slot }));
+        loadingBellSchedule = false;
+        message = error.message || 'Не вдалося завантажити розклад дзвінків.';
+        messageRole = 'alert';
+      }
+      draw('[data-settings-year]');
     });
   };
   draw();
