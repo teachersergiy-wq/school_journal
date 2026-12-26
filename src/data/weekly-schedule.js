@@ -92,7 +92,7 @@ export function getScheduleChangeDates(entries = [], from, to) {
     const starts = String(entry.validFrom ?? entry.valid_from ?? '');
     const ends = String(entry.validTo ?? entry.valid_to ?? '');
     if (starts > from && starts <= to) changes.add(starts + ' — початок версії');
-    if (ends && ends >= from && ends <= to) changes.add(ends + ' — останній день версії');
+    if (ends && ends >= from && ends < to) changes.add(ends + ' — останній день версії');
   }
   return [...changes].sort((a, b) => a.localeCompare(b, 'uk'));
 }
