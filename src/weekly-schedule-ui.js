@@ -213,8 +213,10 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
         validateWeeklyScheduleEntries(selectedEntries, journals);
       } catch (error) { message = error.message; messageRole = 'alert'; draw('[data-weekly-save]'); return; }
       busy = true; message = 'Зберігаємо розклад…'; messageRole = 'status'; draw('[data-weekly-save]');
+      let saved = false;
       try {
         await repo.setWeeklySchedule(from, term.endsOn, selectedEntries);
+        saved = true;
         message = 'Розклад збережено. Перевірте готовність перед генерацією уроків.';
         messageRole = 'status';
         const [savedEntries, rangeEntries, preview, planCounts, calendarDays, bellData] = await Promise.all([
@@ -230,7 +232,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
         previewRows = preview;
         readiness = buildWeeklyReadiness({ entries, preview, planCounts, calendarDays, bells: bellData.slots ?? [] });
       } catch (error) {
-        message = 'Розклад збережено, але перевірка не вдалася: ' + (error.message || 'помилка завантаження прев’ю.');
+        message = saved ? 'Розклад збережено, але перевірка не вдалася: ' + (error.message || 'помилка завантаження прев’ю.') : (error.message || 'Не вдалося зберегти розклад.');
         messageRole = 'alert';
       }
       busy = false; draw('[data-weekly-save]');
