@@ -1,3 +1,8 @@
+## 2026-12-27 — T-103 setup wizard
+- Added a semester setup checklist and a reminder on Today, with links to the existing settings, journal, plan, and generation screens.
+- Read readiness from the selected school year and semester, including shared bells, active students, weekly schedules, topics, and generation preview.
+- Added mock support for configured semesters and tests for readiness and wizard navigation.
+
 ## 2026-12-26 — T-100 class and journal setup
 - Added class creation and editing, student add/rename/deactivation, and a duplicate-aware student import preview with confirmation and one batch request.
 - Added subject and journal creation with duplicate-friendly validation in the mock and Supabase repositories.

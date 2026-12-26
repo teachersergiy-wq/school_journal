@@ -858,11 +858,11 @@ export class SupabaseJournalRepository {
   }
   async getBellScheduleForYear(schoolYear) {
     const terms = (await this.getTerms()).filter((term) => term.schoolYear === Number(schoolYear)).sort((a, b) => a.number - b.number);
-    if (!terms.length) return { terms, slots: [] };
+    if (!terms.length) return { terms, slots: [], slotsByTerm: {} };
     const rows = await this.client.get('bell_slots', { select: 'term_id,slot_number,starts_at,ends_at', term_id: 'in.(' + terms.map((term) => term.id).join(',') + ')', order: 'slot_number.asc' });
     const byTerm = new Map();
     for (const row of rows ?? []) { if (!byTerm.has(row.term_id)) byTerm.set(row.term_id, []); byTerm.get(row.term_id).push(mapBellSlotRow(row)); }
-    return { terms, slots: byTerm.get(terms[0].id) ?? [] };
+    return { terms, slots: byTerm.get(terms[0].id) ?? [], slotsByTerm: Object.fromEntries(byTerm) };
   }
   async saveBellScheduleForYear(schoolYear, values) {
     const slots = validateBellSlots(values);

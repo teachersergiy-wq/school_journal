@@ -1,10 +1,12 @@
 /* App-shell service worker. Paths relative to registration scope (GitHub Pages subpath safe). */
-const CACHE = 'school-journal-shell-v20261117-supabase-client';
+const CACHE = 'school-journal-shell-v20261227-setup-wizard';
 const SHELL_FILES = [
   './',
   './index.html',
   './src/styles.css',
   './src/main.js',
+  './src/setup-wizard-ui.js',
+  './src/data/setup-readiness.js',
   './src/navigation.js',
   './src/data.js',
   './src/data/supabase-client.js',
