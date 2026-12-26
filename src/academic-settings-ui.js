@@ -119,14 +119,15 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
     app.oninput = captureDrafts;
     app.onchange = (event) => captureDrafts({ skipBell: Boolean(event.target?.matches?.('[data-settings-year]')) });
     app.querySelectorAll('[data-term-form]').forEach((form) => form.addEventListener('submit', async (event) => {
-      event.preventDefault(); if (busy) return; captureDrafts(); busy = true; setBusyControls(true);
-      const values = Object.fromEntries(new FormData(form));
+      event.preventDefault(); if (busy) return;
+      const values = Object.fromEntries(formDataFactory(form));
+      captureDrafts(); busy = true; setBusyControls(true);
       try { await repo.saveTerm({ ...values, schoolYear: Number(values.schoolYear), number: Number(values.number) }); terms = await repo.getTerms(); delete drafts.terms[form.dataset.termKey]; year = Number(values.schoolYear); message = 'Семестр збережено.'; messageRole = 'status'; previewRows = null; }
       catch (error) { message = error.message; messageRole = 'alert'; }
       busy = false; draw();
     }));
     app.querySelector('[data-calendar-form]')?.addEventListener('submit', async (event) => {
-      event.preventDefault(); if (busy) return; captureDrafts(); const values = Object.fromEntries(new FormData(event.currentTarget)); busy = true; setBusyControls(true);
+      event.preventDefault(); if (busy) return; const values = Object.fromEntries(formDataFactory(event.currentTarget)); captureDrafts(); busy = true; setBusyControls(true);
       try { await repo.saveCalendarDaysRange(values); calendarDays = await repo.getCalendarDays(); drafts.calendar = null; message = 'Неробочі дні збережено.'; messageRole = 'status'; previewRows = null; }
       catch (error) { message = error.message; messageRole = 'alert'; }
       busy = false; draw();
