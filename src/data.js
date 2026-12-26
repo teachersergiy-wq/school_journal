@@ -3,6 +3,7 @@ import { buildJournalGrid } from './data/journal-grid-model.js';
 import { deriveReplacementPeriods } from './data/replacements.js';
 import { localIsoDate, mapDayScheduleRows } from './data/schedule.js';
 import { expandCalendarRange, validateBellSlots, validateTerm } from './data/academic-settings.js';
+import { countLessonsPerJournal, validateScheduleRange, validateWeeklyScheduleEntries } from './data/weekly-schedule.js';
 
 import { normalizeStudentName, validateClass, validateSubjectName } from './data/setup.js';
 
@@ -72,6 +73,16 @@ export class MockJournalRepository {
     this.settingsCalendarDays = [];
     this.settingsBellSlots = new Map();
     this.settingsBellExceptions = [];
+    this.weeklyScheduleEntries = [
+      { weekday: 1, slotNumber: 1, journalId: 'algebra-8a', room: '204', validFrom: '2026-09-01', validTo: '2027-05-31' },
+      { weekday: 1, slotNumber: 3, journalId: 'geometry-8a', room: '206', validFrom: '2026-09-01', validTo: '2027-05-31' },
+      { weekday: 2, slotNumber: 2, journalId: 'algebra-8a', room: '204', validFrom: '2026-09-01', validTo: '2027-05-31' },
+      { weekday: 3, slotNumber: 1, journalId: 'geometry-8a', room: '206', validFrom: '2026-09-01', validTo: '2027-05-31' },
+      { weekday: 3, slotNumber: 3, journalId: 'algebra-8a', room: '204', validFrom: '2026-09-01', validTo: '2027-05-31' },
+      { weekday: 4, slotNumber: 2, journalId: 'algebra-8a', room: '204', validFrom: '2026-09-01', validTo: '2027-05-31' },
+      { weekday: 4, slotNumber: 4, journalId: 'geometry-8a', room: '206', validFrom: '2026-09-01', validTo: '2027-05-31' },
+      { weekday: 5, slotNumber: 1, journalId: 'algebra-8a', room: '204', validFrom: '2026-09-01', validTo: '2027-05-31' }
+    ];
     this.settingsId = 0;
   }
   async signIn(email, password) {
@@ -236,7 +247,10 @@ export class MockJournalRepository {
     const bells = [null, ['08:30:00', '09:15:00'], ['09:25:00', '10:10:00'], ['10:20:00', '11:05:00'], ['11:15:00', '12:00:00']];
     const hasRegularSchedule = day >= '2026-09-01' && day <= '2027-05-31' &&
       dateValue.getDay() !== 0 && dateValue.getDay() !== 6 && !mockCalendarDays.has(day);
-    const entries = hasRegularSchedule ? (weekly[dateValue.getDay()] ?? []) : [];
+    const weekday = ((dateValue.getDay() + 6) % 7) + 1;
+    const entries = hasRegularSchedule ? this.weeklyScheduleEntries
+      .filter((entry) => entry.weekday === weekday && entry.validFrom <= day && (!entry.validTo || entry.validTo >= day))
+      .map((entry) => ({ slot: entry.slotNumber, journalId: entry.journalId, room: entry.room })) : [];
     const rows = entries.map((entry) => {
       const journal = journals.find((item) => item.id === entry.journalId);
       if (!journal) return null;
@@ -297,6 +311,32 @@ export class MockJournalRepository {
       result.push(...rows.map((row) => ({ ...row, day: iso })));
     }
     return result;
+  }
+  async getWeeklyScheduleForDate(day) {
+    validateScheduleRange(day, day);
+    return this.weeklyScheduleEntries
+      .filter((entry) => entry.validFrom <= day && (!entry.validTo || entry.validTo >= day))
+      .map((entry) => ({ ...entry }));
+  }
+  async setWeeklySchedule(from, to, input) {
+    const range = validateScheduleRange(from, to);
+    const entries = validateWeeklyScheduleEntries(input, journals);
+    const dayBefore = (value) => { const date = new Date(value + 'T12:00:00'); date.setDate(date.getDate() - 1); return localIsoDate(date); };
+    const dayAfter = (value) => { const date = new Date(value + 'T12:00:00'); date.setDate(date.getDate() + 1); return localIsoDate(date); };
+    const next = [];
+    for (const entry of this.weeklyScheduleEntries) {
+      if ((entry.validTo && entry.validTo < range.from) || entry.validFrom > range.to) { next.push(entry); continue; }
+      if (entry.validFrom < range.from) next.push({ ...entry, validTo: dayBefore(range.from) });
+      if (entry.validFrom <= range.to && (!entry.validTo || entry.validTo > range.to)) next.push({ ...entry, validFrom: dayAfter(range.to) });
+    }
+    this.weeklyScheduleEntries = [...next, ...entries.map((entry) => ({ ...entry, validFrom: range.from, validTo: range.to }))];
+    return entries.length;
+  }
+  async getLessonPlanCounts(termId) {
+    if (!this.settingsTerms.some((term) => term.id === termId)) throw new Error('Семестр не знайдено.');
+    const counts = {};
+    for (const journal of journals) counts[journal.id] = (mockPlanItems[journal.id + ':' + termId] ?? []).length;
+    return counts;
   }
   async getBellSlots() {
     return Array.from({ length: 10 }, (_, index) => ({ number: index + 1, startsAt: null, endsAt: null }));
