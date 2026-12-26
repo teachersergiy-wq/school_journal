@@ -38,6 +38,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
     validateScheduleRange(day, term.endsOn);
     const token = ++loadingToken;
     from = day;
+    entries = []; weekendEntries = []; overflowEntries = [];
     busy = true;
     message = 'Завантажуємо розклад…';
     messageRole = 'status';
@@ -109,7 +110,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
             <section class="weekly-counts" aria-labelledby="weekly-counts-heading"><h2 id="weekly-counts-heading">Уроків на тиждень</h2><ul>${counts.map((row) => `<li>${esc(row.className)} · ${esc(row.subject)}: <strong>${row.lessonsPerWeek}</strong></li>`).join('')}</ul></section>
             <button type="submit" class="primary-button" data-weekly-save ${busy ? 'disabled' : ''}>Зберегти й перевірити готовність</button>
           </form>
-          ${readiness ? renderReadiness(readiness, previewRows, term) : ''}
+          ${readiness ? renderReadiness(readiness, previewRows) : ''}
         </section>` : '<p class="weekly-notice" role="alert">Спочатку створіть семестри в налаштуваннях.</p>'}
       </main>`;
     const termSelect = app.querySelector('[data-weekly-term]');
@@ -226,7 +227,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
     return { warnings, lessonCount: preview.reduce((total, row) => total + Number(row.toCreate ?? 0), 0) };
   }
 
-  function renderReadiness(result, preview, selectedTerm) {
+  function renderReadiness(result, preview) {
     const warnings = result.warnings.length
       ? `<ul class="weekly-readiness-warnings">${result.warnings.map((warning) => `<li>${esc(warning)}</li>`).join('')}</ul>`
       : '<p>За перевірками зауважень немає.</p>';
