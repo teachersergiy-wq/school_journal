@@ -243,3 +243,10 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
   .week-slot-cell .day-schedule-topic{font-size:11px;line-height:1.35}
   .week-slot-cell .day-schedule-badge{font-size:10px;padding:3px 7px;white-space:normal}
 }
+
+/* The rendered visible-day count drives desktop columns; media queries remain free to adapt on rotation. */
+@media (min-width:701px) {
+  .week-grid[data-visible-days="5"]{grid-template-columns:36px repeat(5,minmax(0,1fr))}
+  .week-grid[data-visible-days="6"]{grid-template-columns:36px repeat(6,minmax(0,1fr))}
+  .week-grid[data-visible-days="7"]{grid-template-columns:36px repeat(7,minmax(0,1fr))}
+}
