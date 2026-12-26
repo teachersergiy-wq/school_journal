@@ -1,0 +1,233 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderAcademicSettings } from '../src/academic-settings-ui.js';
+
+const attrs = (html) => Object.fromEntries([...html.matchAll(/([a-zA-Z][\w-]*)="([^"]*)"/g)].map((match) => [match[1], match[2]]));
+const dataset = (values) => Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith('data-')).map(([key, value]) => [key.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
+
+class Control {
+  constructor(values = {}) {
+    Object.assign(this, { name: '', value: '', disabled: false, readOnly: false, listeners: new Map() }, values);
+    this.dataset = dataset(values);
+  }
+  addEventListener(type, handler) {
+    const handlers = this.listeners.get(type) ?? [];
+    handlers.push(handler);
+    this.listeners.set(type, handlers);
+  }
+  dispatch(type, extra = {}) {
+    const event = { currentTarget: this, target: this, preventDefault() {}, ...extra };
+    return Promise.all((this.listeners.get(type) ?? []).map((handler) => handler(event)));
+  }
+  matches(selector) {
+    return selector === '[data-settings-year]' && this.dataset.settingsYear !== undefined;
+  }
+}
+
+class SlotRow {
+  constructor(html) {
+    const inputs = [...html.matchAll(/<input\b([^>]*)>/g)].map((match) => new Control({ ...attrs(match[1]), ...attrs(match[1]), name: attrs(match[1]).name, value: attrs(match[1]).value }));
+    this.inputs = inputs;
+  }
+  querySelector(selector) { return this.inputs.find((input) => selector.includes(input.name)) ?? null; }
+}
+
+class Form extends Control {
+  constructor(markup, body) {
+    const values = attrs(markup);
+    super({ ...values, dataset: dataset(values) });
+    this.dataset = dataset(values);
+    this.body = body;
+    this.elements = {};
+    for (const match of body.matchAll(/<input\b([^>]*)>/g)) {
+      const parsed = attrs(match[1]);
+      const control = new Control({ ...parsed, name: parsed.name ?? '', value: parsed.value ?? '', disabled: /(?:^|\s)disabled(?:\s|$)/.test(match[1]), readOnly: /readonly/.test(match[1]) });
+      if (control.name) this.elements[control.name] = control;
+    }
+    for (const match of body.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
+      const parsed = attrs(match[1]);
+      const options = [...match[2].matchAll(/<option\b([^>]*)>/g)].map((item) => attrs(item[1]));
+      const selected = options.find((option) => Object.hasOwn(option, 'selected')) ?? options[0] ?? {};
+      const control = new Control({ ...parsed, name: parsed.name ?? '', value: selected.value ?? '' });
+      if (control.name) this.elements[control.name] = control;
+    }
+    this.rows = [...body.matchAll(/<div class="academic-slot-row">([\s\S]*?)<\/div>/g)].map((match) => new SlotRow(match[1]));
+  }
+  querySelectorAll(selector) { return selector === '.academic-slot-row' ? this.rows : []; }
+  querySelector(selector) {
+    for (const row of this.rows) { const found = row.querySelector(selector); if (found) return found; }
+    return null;
+  }
+}
+
+class App {
+  constructor() { this.forms = []; this.controls = []; this.buttons = []; this.markup = ''; }
+  set innerHTML(markup) {
+    this.markup = markup;
+    this.forms = [...markup.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)].map((match) => new Form(match[1], match[2]));
+    this.outsideSelects = [...markup.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)].map((match) => {
+      const values = attrs(match[1]);
+      const options = [...match[2].matchAll(/<option\b([^>]*)>/g)].map((item) => attrs(item[1]));
+      const selected = options.find((option) => Object.hasOwn(option, 'selected')) ?? options[0] ?? {};
+      return new Control({ ...values, value: selected.value ?? '' });
+    }).filter((control) => !control.name);
+    this.buttons = [...markup.matchAll(/<button\b([^>]*)>/g)].map((match) => new Control(attrs(match[1])));
+  }
+  get innerHTML() { return this.markup; }
+  querySelectorAll(selector) {
+    if (selector === '[data-term-form]') return this.forms.filter((form) => form.dataset.termForm !== undefined);
+    if (selector === '[data-calendar-form]') return this.forms.filter((form) => form.dataset.calendarForm !== undefined);
+    if (selector === '[data-bell-form]') return this.forms.filter((form) => form.dataset.bellForm !== undefined);
+    if (selector === '[data-exception-form]') return this.forms.filter((form) => form.dataset.exceptionForm !== undefined);
+    if (selector === '[data-settings-action]') return this.buttons.filter((button) => button.dataset.settingsAction !== undefined);
+    if (selector === 'button, input, select') return [...this.buttons, ...this.outsideSelects, ...this.forms.flatMap((form) => Object.values(form.elements))];
+    return [];
+  }
+  querySelector(selector) {
+    if (selector === '[data-term-form]') return this.forms.find((form) => form.dataset.termForm !== undefined) ?? null;
+    if (selector === '[data-calendar-form]') return this.forms.find((form) => form.dataset.calendarForm !== undefined) ?? null;
+    if (selector === '[data-bell-form]') return this.forms.find((form) => form.dataset.bellForm !== undefined) ?? null;
+    if (selector === '[data-exception-form]') return this.forms.find((form) => form.dataset.exceptionForm !== undefined) ?? null;
+    if (selector === '[data-settings-year]') return this.outsideSelects.find((control) => control.dataset.settingsYear !== undefined) ?? null;
+    if (selector === '[data-preview-term]') return this.outsideSelects.find((control) => control.dataset.previewTerm !== undefined) ?? null;
+    return null;
+  }
+}
+
+const formDataFactory = (form) => Object.entries(form.elements).filter(([, control]) => control.name).map(([key, control]) => [key, control.value]);
+const termRows = [
+  { id: 'term-one', schoolYear: 2026, number: 1, name: 'Тестовий семестр 1', startsOn: '2026-09-01', endsOn: '2026-12-24' },
+  { id: 'term-two', schoolYear: 2026, number: 2, name: 'Тестовий семестр 2', startsOn: '2027-01-11', endsOn: '2027-05-28' },
+  { id: 'term-three', schoolYear: 2027, number: 1, name: 'Тестовий семестр 3', startsOn: '2027-09-01', endsOn: '2027-12-24' },
+  { id: 'term-four', schoolYear: 2027, number: 2, name: 'Тестовий семестр 4', startsOn: '2028-01-10', endsOn: '2028-05-26' }
+];
+const slot = (startsAt, endsAt) => [{ number: 1, startsAt, endsAt }];
+
+const makeRepo = (overrides = {}) => ({
+  async getTerms() { return termRows; },
+  async getCalendarDays() { return []; },
+  async getBellExceptions() { return []; },
+  async getBellScheduleForYear(year) { return { terms: termRows.filter((term) => term.schoolYear === year), slots: year === 2027 ? slot('09:00', '09:45') : slot('08:30', '09:15') }; },
+  async saveTerm() {},
+  async saveCalendarDaysRange() {},
+  async saveBellScheduleForYear() {},
+  async saveBellException() {},
+  async deleteCalendarDay() {},
+  async deleteBellException() {},
+  async generateLessonsPreview() { return []; },
+  ...overrides
+});
+const render = (app, repo, extra = {}) => renderAcademicSettings({ app, repo, onBack() {}, confirmDelete: () => true, formDataFactory, ...extra });
+const submit = (form) => form.dispatch('submit');
+
+test('semester submit reads populated FormData before controls become disabled', async () => {
+  const app = new App();
+  let saved;
+  const repo = makeRepo({ async saveTerm(values) { saved = values; } });
+  await render(app, repo);
+  const form = app.querySelector('[data-term-form]');
+  Object.assign(form.elements.name, { value: 'Заповнений тестовий семестр' });
+  Object.assign(form.elements.startsOn, { value: '2026-09-01' });
+  Object.assign(form.elements.endsOn, { value: '2026-12-24' });
+  await submit(form);
+  assert.equal(saved.name, 'Заповнений тестовий семестр');
+  assert.equal(saved.schoolYear, 2026);
+  assert.equal(saved.number, 1);
+});
+
+test('changing school year loads and displays that year bell slots without restoring old year draft', async () => {
+  const app = new App();
+  const repo = makeRepo();
+  await render(app, repo);
+  const bell = app.querySelector('[data-bell-form]');
+  bell.querySelectorAll('.academic-slot-row')[0].querySelector('[name="startsAt"]').value = '08:45';
+  app.oninput();
+  const year = app.querySelector('[data-settings-year]');
+  year.value = '2027';
+  const pending = year.dispatch('change');
+  app.onchange({ target: year });
+  await pending;
+  assert.match(app.innerHTML, /value="09:00"/);
+  assert.doesNotMatch(app.innerHTML, /value="08:45"/);
+});
+
+test('calendar form input is restored after repository failure', async () => {
+  const app = new App();
+  const repo = makeRepo({ async saveCalendarDaysRange() { throw new Error('temporary failure'); } });
+  await render(app, repo);
+  const form = app.querySelector('[data-calendar-form]');
+  form.elements.from.value = '2027-01-11';
+  form.elements.to.value = '2027-01-13';
+  form.elements.kind.value = 'break';
+  form.elements.name.value = 'Тестові канікули';
+  await submit(form);
+  const restored = app.querySelector('[data-calendar-form]');
+  assert.equal(restored.elements.from.value, '2027-01-11');
+  assert.equal(restored.elements.to.value, '2027-01-13');
+  assert.equal(restored.elements.kind.value, 'break');
+  assert.equal(restored.elements.name.value, 'Тестові канікули');
+});
+
+test('rapid double semester submit sends one repository request', async () => {
+  const app = new App();
+  let calls = 0;
+  let release;
+  const repo = makeRepo({ saveTerm() { calls += 1; return new Promise((resolve) => { release = resolve; }); } });
+  await render(app, repo);
+  const form = app.querySelector('[data-term-form]');
+  form.elements.name.value = 'Тестовий семестр';
+  const first = submit(form);
+  const second = submit(form);
+  assert.equal(calls, 1);
+  release();
+  await Promise.all([first, second]);
+});
+
+test('preview keeps selected term across redraw and sends that term id', async () => {
+  const app = new App();
+  let previewed;
+  const repo = makeRepo({ async generateLessonsPreview(termId) { previewed = termId; return []; } });
+  await render(app, repo);
+  const calendar = app.querySelector('[data-calendar-form]');
+  calendar.elements.from.value = '2027-01-11';
+  calendar.elements.kind.value = 'break';
+  calendar.elements.name.value = 'Тестові канікули';
+  repo.saveCalendarDaysRange = async () => {};
+  await submit(calendar);
+  const selected = app.querySelector('[data-preview-term]');
+  selected.value = 'term-four';
+  app.onchange({ target: selected });
+  const previewButton = app.buttons.find((button) => button.dataset.settingsAction === 'preview');
+  const click = previewButton.listeners.get('click')[0];
+  await click({ currentTarget: previewButton, target: previewButton });
+  assert.equal(previewed, 'term-four');
+});
+
+test('editing exception date is readonly and repository update stays on original day', async () => {
+  const app = new App();
+  const original = { day: '2027-01-12', name: 'Тестовий день', slots: slot('08:30', '09:00') };
+  let saved;
+  const repo = makeRepo({
+    async getBellExceptions() { return [original]; },
+    async saveBellException(values) { saved = values; }
+  });
+  await render(app, repo);
+  const edit = app.buttons.find((button) => button.dataset.settingsAction === 'edit-exception');
+  await edit.listeners.get('click')[0]({ currentTarget: edit, target: edit });
+  const form = app.querySelector('[data-exception-form]');
+  assert.equal(form.elements.day.readOnly, true);
+  form.elements.day.value = '2027-01-13';
+  await submit(form);
+  assert.equal(saved.day, '2027-01-12');
+});
+
+test('deletion asks for confirmation and cancellation does not call repository', async () => {
+  const app = new App();
+  let confirmations = 0, deletions = 0;
+  const repo = makeRepo({ async getCalendarDays() { return [{ day: '2027-01-11', kind: 'holiday', name: 'Тестове свято' }]; }, async deleteCalendarDay() { deletions += 1; } });
+  await render(app, repo, { confirmDelete() { confirmations += 1; return false; } });
+  const button = app.buttons.find((item) => item.dataset.settingsAction === 'delete-day');
+  await button.listeners.get('click')[0]({ currentTarget: button, target: button });
+  assert.equal(confirmations, 1);
+  assert.equal(deletions, 0);
+});
