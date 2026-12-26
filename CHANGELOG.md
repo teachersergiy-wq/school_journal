@@ -2,6 +2,9 @@
 - Added class creation and editing, student add/rename/deactivation, and a duplicate-aware student import preview with confirmation and one batch request.
 - Added subject and journal creation with duplicate-friendly validation in the mock and Supabase repositories.
 - Added responsive setup forms and validation/import tests; no database schema changes.
+- Guarded class, student, import, subject, and journal submissions against repeat taps; kept CSV text in state across previews.
+- Added UTF-8 decoding with Windows-1251 fallback and visible subject-save/load-error messages on the journals screen.
+- Added tests for repeated-submit guards, CSV decoding, import text retention, and journal setup messages.
 
 ## 2026-12-26 — T-098 desktop interface (rework)
 - Added a keyboard-accessible desktop top navigation for today, week, journals, lesson plans and replacements.
