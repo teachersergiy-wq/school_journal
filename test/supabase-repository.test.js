@@ -247,3 +247,40 @@ test('lesson outside timetable gets effective planned topic and sequence number 
 });
 
 test('Supabase week schedule calls get_week_schedule without teacher filtering', async () => { const calls=[]; const repository=new SupabaseJournalRepository({}, { async rpc(name,args){ calls.push({name,args}); return name==='get_week_schedule' ? [{day:'2026-12-21',slot_number:2,lesson_id:'lesson-1'}] : null; } }); const rows=await repository.getWeekSchedule('2026-12-21',null); assert.deepEqual(calls,[{name:'sync_held_lessons',args:{p_journal_id:null}},{name:'get_week_schedule',args:{p_week_start:'2026-12-21',p_teacher_id:null}}]); assert.equal(rows[0].day,'2026-12-21'); assert.equal(rows[0].lessonId,'lesson-1'); await assert.rejects(repository.getWeekSchedule('bad'),/Некоректна дата тижня/); });
+
+
+test('loads weekly schedule for an effective date, saves through the RPC, and counts plan topics', async () => {
+  const calls = [];
+  const repository = new SupabaseJournalRepository({}, {
+    async get(path, query) {
+      calls.push({ type: 'get', path, query });
+      if (path === 'schedule_entries') return [
+        { id: 'entry-1', weekday: 1, slot_number: 2, journal_id: 'journal-1', room: '204', valid_from: '2026-09-01', valid_to: '2026-12-24' },
+        { id: 'entry-weekend', weekday: 6, slot_number: 1, journal_id: 'journal-1', room: null, valid_from: '2026-09-01', valid_to: '2026-12-24' }
+      ];
+      if (path === 'lesson_plan_items') return [{ journal_id: 'journal-1' }, { journal_id: 'journal-1' }, { journal_id: 'journal-2' }];
+      throw new Error('Unexpected endpoint');
+    },
+    async rpc(name, params) { calls.push({ type: 'rpc', name, params }); return 3; }
+  });
+  const loaded = await repository.getWeeklyScheduleForDate('2026-09-01');
+  assert.deepEqual(loaded.map((item) => ({ weekday: item.weekday, slotNumber: item.slotNumber, journalId: item.journalId, room: item.room })), [
+    { weekday: 1, slotNumber: 2, journalId: 'journal-1', room: '204' },
+    { weekday: 6, slotNumber: 1, journalId: 'journal-1', room: '' }
+  ]);
+  const scheduleCall = calls.find((call) => call.path === 'schedule_entries');
+  assert.equal(scheduleCall.query.valid_from, 'lte.2026-09-01');
+  assert.equal(scheduleCall.query.or, '(valid_to.is.null,valid_to.gte.2026-09-01)');
+  assert.equal(await repository.setWeeklySchedule('2026-09-01', '2026-12-24', [
+    { weekday: 1, slotNumber: 2, journalId: 'journal-1', room: '204' },
+    { weekday: 6, slotNumber: 1, journalId: 'journal-1' }
+  ]), 3);
+  assert.deepEqual(calls.find((call) => call.type === 'rpc').params, {
+    p_from: '2026-09-01', p_to: '2026-12-24',
+    p_entries: [
+      { weekday: 1, slot_number: 2, journal_id: 'journal-1', room: '204' },
+      { weekday: 6, slot_number: 1, journal_id: 'journal-1' }
+    ]
+  });
+  assert.deepEqual(await repository.getLessonPlanCounts('term-1'), { 'journal-1': 2, 'journal-2': 1 });
+});
