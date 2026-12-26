@@ -250,3 +250,13 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
   .week-grid[data-visible-days="6"]{grid-template-columns:36px repeat(6,minmax(0,1fr))}
   .week-grid[data-visible-days="7"]{grid-template-columns:36px repeat(7,minmax(0,1fr))}
 }
+
+.setup-panel{background:var(--surface,#fff);border:1px solid var(--line,#e3e7ef);border-radius:18px;padding:20px;margin:18px 0}
+.setup-panel h2{margin:0 0 14px;font-size:1.1rem}.setup-panel h3{margin:20px 0 8px}
+.setup-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.setup-form label{display:grid;gap:6px;min-width:150px;flex:1;font-weight:600}
+.setup-form input,.setup-form select,#student-import{font:inherit;padding:11px 12px;border:1px solid var(--line,#cbd3df);border-radius:10px;background:#fff;color:inherit}
+.setup-class-list{display:flex;gap:8px;flex-wrap:wrap}.setup-class-list .is-selected{outline:2px solid var(--accent,#5367d5)}
+.setup-student-list{list-style:none;padding:0;margin:14px 0 0}.setup-student-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line,#e3e7ef)}.setup-student-list li>span:last-child{display:flex;gap:8px}.setup-student-list .is-inactive{opacity:.65}
+#student-import{display:block;width:100%;box-sizing:border-box;margin:8px 0}.setup-preview{max-height:300px;overflow:auto;margin:12px 0;border:1px solid var(--line,#e3e7ef);border-radius:10px;padding:0 12px}.setup-preview p{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line,#e3e7ef);padding:8px 0;margin:0}.import-valid{color:#18794e}.import-empty,.import-duplicate-file,.import-duplicate-class,.import-error{color:#a23b32}
+@media(min-width:1024px){.setup-form{max-width:900px}.setup-panel{padding:24px}}
+@media(max-width:480px){.setup-panel{padding:14px}.setup-form{align-items:stretch;flex-direction:column}.setup-form label,.setup-form button{width:100%;box-sizing:border-box}.setup-student-list li{align-items:flex-start;flex-direction:column}.setup-preview p{align-items:flex-start;flex-direction:column}}

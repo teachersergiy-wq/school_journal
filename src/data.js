@@ -3,10 +3,15 @@ import { buildJournalGrid } from './data/journal-grid-model.js';
 import { deriveReplacementPeriods } from './data/replacements.js';
 import { localIsoDate, mapDayScheduleRows } from './data/schedule.js';
 
+import { normalizeStudentName, validateClass, validateSubjectName } from './data/setup.js';
+
 let mockAssessmentId = 1;
 
 const behaviorMarks=[{id:'disrupts',label:'Заважає'},{id:'talks',label:'Розмовляє'},{id:'uses_phone',label:'Користується телефоном'},{id:'rude',label:'Грубість'},{id:'active',label:'Активна участь'},{id:'helps',label:'Допомагає іншим'}];
 const students=Array.from({length:20},(_,i)=>({id:`student-${String(i+1).padStart(2,'0')}`,fullName:`Учень ${String(i+1).padStart(2,'0')}`}));
+const setupClasses = [{ id: 'class-8a', grade: 8, letter: 'А', schoolYear: 2026 }];
+const setupStudents = students.map((row) => ({ ...row, classId: 'class-8a', isActive: true }));
+const setupSubjects = [{ id: 'algebra', name: 'Алгебра' }, { id: 'geometry', name: 'Геометрія' }];
 const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',studentsCount:20}];
 let mockLessonId = 0;
 const mockPlanTopics = {
@@ -64,6 +69,72 @@ export class MockJournalRepository {
   }
   async restoreSession() { return null; }
   async signOut() {}
+  async getSchoolYears() { return [{ year: 2026, label: '2026–2027' }, { year: 2027, label: '2027–2028' }]; }
+  async getClasses() { return setupClasses.map((item) => ({ ...item })); }
+  async createClass(values) {
+    const item = validateClass(values);
+    if (setupClasses.some((row) => row.grade === item.grade && row.letter === item.letter && row.schoolYear === item.schoolYear)) throw new Error('Такий клас у цьому навчальному році вже існує.');
+    const row = { id: 'demo-class-' + (++mockLessonId), ...item };
+    setupClasses.push(row);
+    return { ...row };
+  }
+  async updateClass(id, values) {
+    const item = validateClass(values);
+    const row = setupClasses.find((entry) => entry.id === id);
+    if (!row) throw new Error('Клас не знайдено.');
+    if (setupClasses.some((entry) => entry.id !== id && entry.grade === item.grade && entry.letter === item.letter && entry.schoolYear === item.schoolYear)) throw new Error('Такий клас у цьому навчальному році вже існує.');
+    Object.assign(row, item);
+    return { ...row };
+  }
+  async getStudents(classId, includeInactive = true) { return setupStudents.filter((row) => row.classId === classId && (includeInactive || row.isActive)).map((row) => ({ ...row })); }
+  async createStudents(classId, names) {
+    const clean = names.map(normalizeStudentName).filter(Boolean);
+    if (!setupClasses.some((row) => row.id === classId)) throw new Error('Клас не знайдено.');
+    const keys = new Set();
+    for (const name of clean) {
+      const key = name.toLocaleLowerCase('uk');
+      if (name.length > 160 || keys.has(key) || setupStudents.some((row) => row.classId === classId && row.fullName.toLocaleLowerCase('uk') === key)) throw new Error('Список містить некоректні або повторні ПІП.');
+      keys.add(key);
+    }
+    const rows = clean.map((fullName) => ({ id: 'demo-student-' + (++mockLessonId), classId, fullName, isActive: true }));
+    setupStudents.push(...rows);
+    const journal = journals.find((item) => item.classId === classId);
+    if (journal) journal.studentsCount = setupStudents.filter((row) => row.classId === classId && row.isActive).length;
+    return rows.map((row) => ({ ...row }));
+  }
+  async updateStudent(id, fullName) {
+    const name = normalizeStudentName(fullName);
+    const row = setupStudents.find((entry) => entry.id === id);
+    if (!row || !name || name.length > 160) throw new Error('Перевірте ПІП учня.');
+    if (setupStudents.some((entry) => entry.id !== id && entry.classId === row.classId && entry.fullName.toLocaleLowerCase('uk') === name.toLocaleLowerCase('uk'))) throw new Error('Учень із таким ПІП уже є в класі.');
+    row.fullName = name;
+    return { ...row };
+  }
+  async deactivateStudent(id) {
+    const row = setupStudents.find((entry) => entry.id === id);
+    if (!row) throw new Error('Учня не знайдено.');
+    row.isActive = false;
+    return { ...row };
+  }
+  async getSubjects() { return setupSubjects.map((row) => ({ ...row })); }
+  async createSubject(value) {
+    const name = validateSubjectName(value);
+    if (setupSubjects.some((row) => row.name.toLocaleLowerCase('uk') === name.toLocaleLowerCase('uk'))) throw new Error('Предмет із такою назвою вже існує.');
+    const row = { id: 'demo-subject-' + (++mockLessonId), name };
+    setupSubjects.push(row);
+    return { ...row };
+  }
+  async createJournal(classId, subjectId) {
+    const klass = setupClasses.find((row) => row.id === classId);
+    const subject = setupSubjects.find((row) => row.id === subjectId);
+    if (!klass || !subject) throw new Error('Оберіть клас і предмет.');
+    if (journals.some((row) => row.classId === classId && row.subjectId === subjectId)) throw new Error('Журнал для цього класу й предмета вже існує.');
+    const className = String(klass.grade) + (klass.letter ? '-' + klass.letter : '');
+    const row = { id: 'demo-journal-' + (++mockLessonId), classId, subjectId, subject: subject.name, className, studentsCount: setupStudents.filter((student) => student.classId === classId && student.isActive).length };
+    journals.push(row);
+    lessons[row.id] = [];
+    return { ...row };
+  }
   async getJournals() { return journals; }
   async syncHeldLessons() {}
   async getKnownTeacherNames() {
