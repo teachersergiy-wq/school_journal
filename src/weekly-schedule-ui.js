@@ -151,7 +151,9 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
         const target = Number(app.querySelector('[data-copy-to]')?.value);
         if (source === target) { message = 'Оберіть інший день для копіювання.'; messageRole = 'alert'; draw('[data-copy-from]'); return; }
         const copied = entries.filter((item) => item.weekday === source).map((item) => ({ ...item, weekday: target }));
+        const copiedOverflow = overflowEntries.filter((item) => item.weekday === source).map((item) => ({ ...item, weekday: target }));
         entries = [...entries.filter((item) => item.weekday !== target), ...copied];
+        overflowEntries = [...overflowEntries.filter((item) => item.weekday !== target), ...copiedOverflow];
         readiness = null; previewRows = null; message = 'День скопійовано. Збережіть зміни.'; messageRole = 'status';
         draw('[data-copy-from]');
       }
@@ -161,7 +163,9 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
         busy = true; draw('[data-copy-term]');
         try {
           const copiedRows = await repo.getWeeklyScheduleForDate(sourceTerm.startsOn);
-          entries = copiedRows.filter((item) => item.weekday <= 5 && item.slotNumber <= Math.max(7, bells.length)).map((item) => ({ ...item, room: item.room ?? '' }));
+          const gridSize = Math.max(7, bells.length);
+          entries = copiedRows.filter((item) => item.weekday <= 5 && item.slotNumber <= gridSize).map((item) => ({ ...item, room: item.room ?? '' }));
+          overflowEntries = copiedRows.filter((item) => item.weekday <= 5 && item.slotNumber > gridSize).map((item) => ({ ...item, room: item.room ?? '' }));
           readiness = null; previewRows = null; message = 'Розклад семестру скопійовано. Збережіть зміни.'; messageRole = 'status';
         } catch (error) { message = error.message || 'Не вдалося скопіювати розклад семестру.'; messageRole = 'alert'; }
         busy = false; draw('[data-copy-term]');
