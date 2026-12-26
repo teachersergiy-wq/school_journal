@@ -237,13 +237,6 @@ export class MockJournalRepository {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
     const dateValue = new Date(day + 'T12:00:00');
     if (Number.isNaN(dateValue.getTime())) return [];
-    const weekly = {
-      1: [{ slot: 1, journalId: 'algebra-8a', room: '204' }, { slot: 3, journalId: 'geometry-8a', room: '206' }],
-      2: [{ slot: 2, journalId: 'algebra-8a', room: '204' }],
-      3: [{ slot: 1, journalId: 'geometry-8a', room: '206' }, { slot: 3, journalId: 'algebra-8a', room: '204' }],
-      4: [{ slot: 2, journalId: 'algebra-8a', room: '204' }, { slot: 4, journalId: 'geometry-8a', room: '206' }],
-      5: [{ slot: 1, journalId: 'algebra-8a', room: '204' }]
-    };
     const bells = [null, ['08:30:00', '09:15:00'], ['09:25:00', '10:10:00'], ['10:20:00', '11:05:00'], ['11:15:00', '12:00:00']];
     const hasRegularSchedule = day >= '2026-09-01' && day <= '2027-05-31' &&
       dateValue.getDay() !== 0 && dateValue.getDay() !== 6 && !mockCalendarDays.has(day);
