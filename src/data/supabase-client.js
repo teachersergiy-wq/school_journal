@@ -290,6 +290,18 @@ export function createSupabaseClient({
       });
     },
 
+    async upsert(path, body, query = {}) {
+      const endpoint = new URL('/rest/v1/' + String(path).replace(/^\\/+/, ''), baseUrl);
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null) endpoint.searchParams.set(key, String(value));
+      }
+      return requestAuthorized(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify(body)
+      });
+    },
+
     async patch(path, query = {}, body) {
       const endpoint = new URL('/rest/v1/' + String(path).replace(/^\/+/, ''), baseUrl);
       for (const [key, value] of Object.entries(query)) {
