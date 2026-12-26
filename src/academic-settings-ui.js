@@ -11,15 +11,16 @@ const timeInputs = (slots, prefix, disabled = false) => slots.map((slot, index) 
     <button type="button" class="secondary-button compact" data-settings-action="remove-slot" data-slot-index="${index}" data-slot-group="${prefix}" ${disabled ? 'disabled' : ''} aria-label="Видалити урок ${index + 1}">Видалити</button>
   </div>`).join('');
 
-export async function renderAcademicSettings({ app, repo, onBack, confirmDelete = (message) => globalThis.confirm(message), formDataFactory = (form) => new FormData(form) }) {
+export async function renderAcademicSettings({ app, repo, onBack, initialTermId = null, confirmDelete = (message) => globalThis.confirm(message), formDataFactory = (form) => new FormData(form) }) {
   let terms = [], calendarDays = [], exceptions = [], year = 2026, schedule = [], editingException = null;
   let message = '', messageRole = 'status', previewRows = null, busy = false, previewTermId = null;
   let loadingBellSchedule = false, bellScheduleRequest = 0, committedYear = year, committedSchedule = [];
   const drafts = { terms: [], calendar: null, bell: null, exception: null };
   try {
     terms = await repo.getTerms();
-    year = terms[0]?.schoolYear ?? 2026;
-    previewTermId = terms[0]?.id ?? null;
+    const selected = terms.find((term) => term.id === initialTermId) ?? terms[0];
+    year = selected?.schoolYear ?? 2026;
+    previewTermId = selected?.id ?? null;
     const [days, daysOff] = await Promise.all([repo.getCalendarDays(), repo.getBellExceptions()]);
     calendarDays = days;
     exceptions = daysOff;

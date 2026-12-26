@@ -12,6 +12,8 @@ import { confirmPlanEditorNavigation, createNavigationState, journalsForClass, j
 import { isLessonPlanDirty, parseLessonPlanPaste } from './data/lesson-plan.js';
 import { renderAcademicSettings } from './academic-settings-ui.js';
 import { renderWeeklyScheduleSettings } from './weekly-schedule-ui.js';
+import { renderSetupWizard } from './setup-wizard-ui.js';
+import { loadSetupReadiness } from './data/setup-readiness.js';
 import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, renderWeekMobileNavHtml, resolveWeekMobileDay, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
@@ -71,6 +73,66 @@ function signIn(message = '') {
   });
 }
 
+let homeSetupStatus = null;
+let homeSetupLoading = false;
+let wizardTermId = null;
+let wizardJournalId = null;
+
+function openSetupWizard() {
+  s.nav = navigateTo(s.nav, 'setup-wizard');
+  s.screen = 'setup-wizard';
+  render();
+}
+
+function returnFromSetupScreen() {
+  if (s.nav.history.at(-1)?.screen === 'setup-wizard') {
+    s.nav = navigateBack(s.nav);
+    s.screen = 'setup-wizard';
+  } else {
+    s.nav = navigateTo(s.nav, 'journals');
+    s.screen = 'journals';
+  }
+  homeSetupStatus = null;
+  render();
+}
+
+function openWizardStep(step, termId, journalId) {
+  wizardTermId = termId;
+  wizardJournalId = journalId;
+  if (['terms', 'calendar', 'bells'].includes(step)) {
+    s.setupSection = { terms: 'terms-heading', calendar: 'calendar-heading', bells: 'bells-heading' }[step];
+    s.nav = navigateTo(s.nav, 'academic-settings'); s.screen = 'academic-settings'; render();
+  } else if (step === 'classes') {
+    s.nav = navigateTo(s.nav, 'classes-setup'); s.screen = 'classes-setup';
+    s.setupCreatingClass = false; s.setupNotice = ''; s.setupImportRows = []; s.setupImportText = '';
+    render();
+    loadSetupClasses().then(classSetup).catch((error) => { s.setupNotice = error.message; classSetup(); });
+  } else if (step === 'journals') {
+    s.nav = navigateTo(s.nav, 'journals-setup'); s.screen = 'journals-setup'; s.setupNotice = ''; render();
+  } else if (step === 'weekly') {
+    s.nav = navigateTo(s.nav, 'weekly-settings'); s.screen = 'weekly-settings'; render();
+  } else if (['topics', 'generation'].includes(step)) {
+    s.journal = s.journals.find((item) => item.id === journalId) ?? s.journal;
+    if (!s.journal) return;
+    if (step === 'topics') void openLessonPlanEditor(termId);
+    else void openPlannedLessons(termId);
+  }
+}
+
+function homeSetupReminder() {
+  if (!homeSetupStatus && !homeSetupLoading) {
+    homeSetupLoading = true;
+    loadSetupReadiness(repo, null, localIsoDate()).then((result) => {
+      homeSetupStatus = { missing: result.steps.filter((step) => !step.complete).length };
+    }).catch((error) => { homeSetupStatus = { error: error.message || 'Не вдалося перевірити готовність.' }; })
+      .finally(() => { homeSetupLoading = false; if (s.screen === 'home') render(); });
+  }
+  if (!homeSetupStatus) return '';
+  if (homeSetupStatus.error) return `<section class="info-banner" role="status"><p>${esc(homeSetupStatus.error)}</p><button type="button" class="secondary-button" data-action="setup-retry">Повторити</button></section>`;
+  if (!homeSetupStatus.missing) return '';
+  return `<section class="info-banner setup-reminder" role="status"><p>Підготовку семестру ще не завершено. Бракує кроків: ${homeSetupStatus.missing}.</p><button type="button" class="secondary-button" data-action="setup-wizard">Відкрити майстер</button></section>`;
+}
+
 function home() {
   const day = s.homeDate || localIsoDate();
   const loaded = s.homeScheduleDate === day, loading = s.homeScheduleLoadingDate === day;
@@ -79,6 +141,8 @@ function home() {
   const cards = renderDayScheduleSlotsHtml(rows, 'home');
   app.innerHTML = `${header('Сьогодні', false)}<main class="page-content home-schedule-page">
     <section class="welcome-row"><div><p class="eyebrow">РОБОЧИЙ ДЕНЬ</p><h1>Мій розклад</h1><p class="muted">Уроки, класи та теми на обраний день.</p></div><div class="welcome-icon" aria-hidden="true">✦</div></section>
+    ${homeSetupReminder()}
+    <div class="setup-entry"><button type="button" class="text-button" data-action="setup-wizard">Майстер налаштування</button></div>
     <section class="home-date-toolbar" aria-label="Навігація датами">
       <button type="button" class="secondary-button" data-action="home-day-shift" data-offset="-1" aria-label="Попередній день">←</button>
       <div class="home-date-label"><strong>${esc(dateLabel)}</strong><button type="button" class="text-button" data-action="home-today">Сьогодні</button></div>
@@ -209,7 +273,7 @@ async function journalsSetup() {
   catch (error) { s.setupNotice = error.message || 'Не вдалося завантажити журнали й предмети.'; app.innerHTML = `${header('Створення журналу')}<main class="page-content"><div class="crumb">НАЛАШТУВАННЯ <span>/</span> ЖУРНАЛИ</div><p class="form-error" role="alert">${esc(s.setupNotice)}</p><button class="secondary-button" data-action="journals-setup">Повторити</button></main>${nav()}`; return; }
   app.innerHTML = `${header('Створення журналу')}<main class="page-content"><div class="crumb">НАЛАШТУВАННЯ <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><h1>Журнали й предмети</h1></div>${s.setupNotice ? `<p class="form-error" role="status">${esc(s.setupNotice)}</p>` : ''}<section class="setup-panel"><h2>Новий журнал</h2><form id="journal-create-form" class="setup-form"><label>Клас<select name="classId" required>${s.setupClasses.map((row) => `<option value="${esc(row.id)}">${row.grade}-${esc(row.letter || '')} · ${row.schoolYear}–${row.schoolYear + 1}</option>`).join('')}</select></label><label>Предмет<select name="subjectId" required>${s.setupSubjects.map((row) => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join('')}</select></label><button class="primary-button">Створити журнал</button></form></section><section class="setup-panel"><h2>Додати предмет</h2><form id="subject-create-form" class="setup-form"><label>Назва предмета<input name="name" maxlength="100" required></label><button class="secondary-button">Додати предмет</button></form></section><button class="secondary-button" data-action="classes-setup">Керувати класами</button></main>${nav()}`;
   app.querySelector('#subject-create-form')?.addEventListener('submit', async (event) => { event.preventDefault(); if (s.setupBusy) return; s.setupBusy = true; const submit = event.currentTarget.querySelector('button'); if (submit) submit.disabled = true; try { await repo.createSubject(new FormData(event.currentTarget).get('name')); s.setupNotice = 'Предмет додано.'; s.setupBusy = false; await journalsSetup(); } catch (error) { s.setupBusy = false; s.setupNotice = error.message; await journalsSetup(); } });
-  app.querySelector('#journal-create-form')?.addEventListener('submit', async (event) => { event.preventDefault(); if (s.setupBusy) return; s.setupBusy = true; const submit = event.currentTarget.querySelector('button'); if (submit) submit.disabled = true; const form = new FormData(event.currentTarget); try { await repo.createJournal(form.get('classId'), form.get('subjectId')); s.journals = await repo.getJournals(); s.setupBusy = false; s.nav = navigateTo(s.nav, 'journals'); s.screen = 'journals'; render(); } catch (error) { s.setupBusy = false; alert(error.message); } });
+  app.querySelector('#journal-create-form')?.addEventListener('submit', async (event) => { event.preventDefault(); if (s.setupBusy) return; s.setupBusy = true; const submit = event.currentTarget.querySelector('button'); if (submit) submit.disabled = true; const form = new FormData(event.currentTarget); try { await repo.createJournal(form.get('classId'), form.get('subjectId')); s.journals = await repo.getJournals(); s.setupBusy = false; if (s.nav.history.at(-1)?.screen === 'setup-wizard') { returnFromSetupScreen(); return; } s.nav = navigateTo(s.nav, 'journals'); s.screen = 'journals'; render(); } catch (error) { s.setupBusy = false; alert(error.message); } });
 }
 function journals() {
   const classes = [...new Map(s.journals.map((j) => [j.classId, j])).values()];
@@ -492,10 +556,10 @@ async function lessonDates() {
   });
 }
 
-async function openPlannedLessons() {
+async function openPlannedLessons(termId = null) {
   s.sequenceError = '';
   s.sequencePage = 0;
-  s.sequenceTermId = 'all';
+  s.sequenceTermId = termId || 'all';
   s.showInactiveSequence = false;
   s.sequencePreview = null;
   s.sequenceResult = null;
@@ -503,7 +567,7 @@ async function openPlannedLessons() {
   s.nav = navigateTo(s.nav, 'planned-lessons', { journalId: s.journal.id });
   render();
   try {
-    const result = await repo.getJournalSequence(s.journal.id, null);
+    const result = await repo.getJournalSequence(s.journal.id, null, { configured: true });
     s.sequenceRows = result.lessons ?? [];
     s.sequenceTerms = result.terms ?? [];
     s.sequencePlanItems = result.planItems ?? [];
@@ -517,7 +581,7 @@ function planEditorDirty() {
   return isLessonPlanDirty(s.planEditorItems, JSON.parse(s.planEditorOriginal || '[]'));
 }
 
-async function openLessonPlanEditor() {
+async function openLessonPlanEditor(termId = null) {
   s.planEditorError = '';
   s.planEditorNotice = '';
   s.planEditorLoading = true;
@@ -533,10 +597,10 @@ async function openLessonPlanEditor() {
   s.nav = navigateTo(s.nav, 'plan-editor', { journalId: s.journal.id });
   render();
   try {
-    const result = await repo.getJournalSequence(s.journal.id, null);
+    const result = await repo.getJournalSequence(s.journal.id, null, { configured: true });
     s.planEditorTerms = result.terms ?? [];
     s.planEditorAllItems = result.planItems ?? [];
-    s.planEditorTermId = s.planEditorTerms[0]?.id ?? '';
+    s.planEditorTermId = s.planEditorTerms.find((term) => term.id === termId)?.id ?? s.planEditorTerms[0]?.id ?? '';
     s.planEditorItems = s.planEditorAllItems.filter((item) => item.termId === s.planEditorTermId).map((item) => ({ ...item }));
     s.planEditorOriginal = JSON.stringify(s.planEditorItems);
     if (!s.planEditorTermId) s.planEditorError = 'Для цього журналу поки немає семестрів.';
@@ -620,7 +684,7 @@ async function savePlanEditor() {
   s.planEditorSaving = true; s.planEditorError = ''; s.planEditorNotice = ''; render();
   try {
     await repo.saveLessonPlan(s.journal.id, s.planEditorTermId, s.planEditorItems);
-    const refreshed = await repo.getJournalSequence(s.journal.id, null);
+    const refreshed = await repo.getJournalSequence(s.journal.id, null, { configured: true });
     s.planEditorAllItems = refreshed.planItems ?? [];
     s.planEditorItems = s.planEditorAllItems.filter((item) => item.termId === s.planEditorTermId).map((item) => ({ ...item }));
     s.planEditorOriginal = JSON.stringify(s.planEditorItems);
@@ -659,7 +723,7 @@ async function applySemesterGeneration() {
     s.sequenceResult = await repo.generateLessons(termId);
     s.sequencePreview = null;
     try {
-      const refreshed = await repo.getJournalSequence(s.journal.id, null);
+      const refreshed = await repo.getJournalSequence(s.journal.id, null, { configured: true });
       s.sequenceRows = refreshed.lessons ?? [];
       s.sequenceTerms = refreshed.terms ?? [];
       s.sequencePlanItems = refreshed.planItems ?? [];
@@ -1315,10 +1379,16 @@ function render() {
   if (s.screen === 'home') return home();
   if (s.screen === 'week') return weekSchedule();
   if (s.screen === 'journals') return journals();
+  if (s.screen === 'setup-wizard') return renderSetupWizard({ app, repo, termId: wizardTermId, journalId: wizardJournalId, today: localIsoDate(),
+    onBack: () => { s.nav = navigateBack(s.nav); s.screen = s.nav.current.screen; render(); }, onOpen: openWizardStep });
   if (s.screen === 'classes-setup') return classSetup();
   if (s.screen === 'journals-setup') return journalsSetup();
-  if (s.screen === 'academic-settings') return renderAcademicSettings({ app, repo, onBack: () => { s.screen = 'journals'; s.nav = navigateTo(s.nav, 'journals'); render(); } });
-  if (s.screen === 'weekly-settings') return renderWeeklyScheduleSettings({ app, repo, onBack: () => { s.screen = 'journals'; s.nav = navigateTo(s.nav, 'journals'); render(); } });
+  if (s.screen === 'academic-settings') {
+    const section = s.setupSection; s.setupSection = null;
+    return renderAcademicSettings({ app, repo, initialTermId: s.nav.history.at(-1)?.screen === 'setup-wizard' ? wizardTermId : null, onBack: returnFromSetupScreen })
+      .then(() => { if (section && s.screen === 'academic-settings') { const heading = app.querySelector('#' + section); heading?.setAttribute('tabindex', '-1'); heading?.focus(); } });
+  }
+  if (s.screen === 'weekly-settings') return renderWeeklyScheduleSettings({ app, repo, initialTermId: s.nav.history.at(-1)?.screen === 'setup-wizard' ? wizardTermId : null, onBack: returnFromSetupScreen });
   if (s.screen === 'subjects') return subjects();
   if (s.screen === 'lessons') return lessonDates();
   if (s.screen === 'grid') return journalGrid();
@@ -1366,6 +1436,8 @@ document.addEventListener('click', async (e) => {
     dirty: s.screen === 'plan-editor' && planEditorDirty(),
     confirm: () => window.confirm('Є незбережені зміни в плані уроків. Вийти без збереження?')
   })) return;
+  if (b.dataset.action === 'setup-wizard') { openSetupWizard(); return; }
+  if (b.dataset.action === 'setup-retry') { homeSetupStatus = null; render(); return; }
   if (b.dataset.action === 'home-day-shift') {
     s.homeDate = shiftIsoDate(s.homeDate || localIsoDate(), Number(b.dataset.offset));
     s.homeScheduleRows = []; s.homeScheduleDate = null; s.homeScheduleLoadingDate = null; s.homeScheduleError = ''; render();
@@ -1411,6 +1483,7 @@ document.addEventListener('click', async (e) => {
     render();
   }
   if (b.dataset.action === 'home') {
+    homeSetupStatus = null;
     invalidateScheduleCache(s);
     s.nav = createNavigationState('home');
     s.screen = 'home';
@@ -1419,6 +1492,7 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.action === 'back') {
     s.nav = navigateBack(s.nav);
     s.screen = s.nav.current.screen;
+    if (s.screen === 'home' || s.screen === 'setup-wizard') homeSetupStatus = null;
     if (s.screen === 'home' || s.screen === 'week') invalidateScheduleCache(s);
     if (s.screen === 'lessons') {
       const item = s.nav.current.params;

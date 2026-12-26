@@ -4,7 +4,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':
 const WEEKDAYS = [{ value: 1, label: 'Понеділок', short: 'Пн' }, { value: 2, label: 'Вівторок', short: 'Вт' }, { value: 3, label: 'Середа', short: 'Ср' }, { value: 4, label: 'Четвер', short: 'Чт' }, { value: 5, label: "П’ятниця", short: 'Пт' }];
 const schoolYear = (year) => String(year) + '-' + String(Number(year) + 1).slice(-2);
 
-export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmGenerate = (message) => globalThis.confirm(message), confirmReplace = (message) => globalThis.confirm(message) }) {
+export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialTermId = null, confirmGenerate = (message) => globalThis.confirm(message), confirmReplace = (message) => globalThis.confirm(message) }) {
   let terms = [], journals = [], term = null, from = '', bells = [], entries = [], weekendEntries = [], weekendRangeEntries = [], weekdayRangeEntries = [], overflowEntries = [], overflowRangeEntries = [];
   let mobileDay = 1, busy = false, scheduleLoaded = false, message = '', messageRole = 'status', previewRows = null, readiness = null, loadingToken = 0;
   const setCell = (weekday, slotNumber, value) => {
@@ -25,7 +25,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
   try {
     [terms, journals] = await Promise.all([repo.getTerms(), repo.getJournals()]);
     terms = [...terms].sort((a, b) => a.startsOn.localeCompare(b.startsOn));
-    term = startForToday(terms);
+    term = terms.find((item) => item.id === initialTermId) ?? startForToday(terms);
     if (term) await loadDate(term.startsOn);
   } catch (error) {
     message = error.message || 'Не вдалося завантажити початкові дані.';

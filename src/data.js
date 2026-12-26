@@ -63,6 +63,23 @@ function mockGenerationSlots(term, existingLessons) {
   return { dates, skippedCalendar };
 }
 
+function configuredGenerationSlots(term, journalId, schedule, calendar, existing) {
+  const dates = [];
+  let skippedCalendar = 0;
+  const cursor = new Date(term.startsOn + 'T12:00:00');
+  const end = new Date(term.endsOn + 'T12:00:00');
+  while (cursor <= end) {
+    const day = localIsoDate(cursor);
+    const weekday = cursor.getDay() || 7;
+    for (const entry of schedule.filter((item) => item.journalId === journalId && item.weekday === weekday && item.validFrom <= day && (!item.validTo || item.validTo >= day))) {
+      if (calendar.some((item) => item.day === day)) { skippedCalendar++; continue; }
+      if (!existing.some((lesson) => lesson.date === day && lesson.number === entry.slotNumber)) dates.push({ day, number: entry.slotNumber });
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { dates, skippedCalendar };
+}
+
 export class MockJournalRepository {
   constructor() {
     this.mode = 'mock';
@@ -372,9 +389,9 @@ export class MockJournalRepository {
       };
     });
   }
-  async getJournalSequence(journalId, termId = null) {
+  async getJournalSequence(journalId, termId = null, options = {}) {
     await this.syncHeldLessons(journalId);
-    const terms = [
+    const terms = options.configured ? this.settingsTerms.map((term) => ({ ...term })) : [
       { id: 'demo-term-1', name: 'I семестр', startsOn: '2026-09-01', endsOn: '2026-12-31' },
       { id: 'demo-term-2', name: 'II семестр', startsOn: '2027-01-01', endsOn: '2027-05-31' }
     ];
@@ -398,21 +415,25 @@ export class MockJournalRepository {
       { id: 'demo-term-1', name: 'I семестр', startsOn: '2026-09-01', endsOn: '2026-12-31' },
       { id: 'demo-term-2', name: 'II семестр', startsOn: '2027-01-01', endsOn: '2027-05-31' }
     ];
-    const term = terms.find((item) => item.id === termId);
+    const configuredTerm = this.settingsTerms.find((item) => item.id === termId);
+    const term = configuredTerm ?? terms.find((item) => item.id === termId);
     if (!term) throw new Error('Оберіть семестр для формування уроків.');
     return journals.map((journal) => {
       const existing = (lessons[journal.id] ?? []).filter((lesson) =>
         lesson.kind === 'regular' && lesson.date >= term.startsOn && lesson.date <= term.endsOn
       );
-      const planCount = term.id === 'demo-term-1' ? (mockPlanTopics[journal.id] ?? []).length : 0;
-      const schedule = mockGenerationSlots(term, existing);
+      const planCount = configuredTerm ? (mockPlanItems[journal.id + ':' + termId] ?? []).length
+        : term.id === 'demo-term-1' ? (mockPlanTopics[journal.id] ?? []).length : 0;
+      const schedule = configuredTerm
+        ? configuredGenerationSlots(term, journal.id, this.weeklyScheduleEntries, this.settingsCalendarDays, existing)
+        : mockGenerationSlots(term, existing);
       const match = String(journal.className).match(/^(\d+)-(.+)$/);
       return {
         journalId: journal.id,
         classGrade: match ? Number(match[1]) : null,
         classLetter: match?.[2] ?? '',
         subjectName: journal.subject,
-        toCreate: Math.min(Math.max(planCount - existing.length, 0), schedule.dates.length),
+        toCreate: configuredTerm ? schedule.dates.length : Math.min(Math.max(planCount - existing.length, 0), schedule.dates.length),
         alreadyExist: existing.length,
         skippedCalendar: schedule.skippedCalendar,
         toRemove: 0,
@@ -423,18 +444,19 @@ export class MockJournalRepository {
   async generateLessons(termId) {
     const preview = await this.previewGenerateLessons(termId);
     let created = 0, skippedExists = 0, skippedCalendar = 0, removed = 0, keptWithData = 0;
-    const term = termId === 'demo-term-1'
+    const term = this.settingsTerms.find((item) => item.id === termId) ?? (termId === 'demo-term-1'
       ? { startsOn: '2026-09-01', endsOn: '2026-12-31' }
-      : { startsOn: '2027-01-01', endsOn: '2027-05-31' };
+      : { startsOn: '2027-01-01', endsOn: '2027-05-31' });
     for (const row of preview) {
       const items = lessons[row.journalId] ?? (lessons[row.journalId] = []);
       const existing = items.filter((lesson) =>
         lesson.kind === 'regular' && lesson.date >= term.startsOn && lesson.date <= term.endsOn
       );
-      const schedule = mockGenerationSlots(term, existing);
-      for (const day of schedule.dates.slice(0, row.toCreate)) {
+      const configured = this.settingsTerms.some((item) => item.id === termId);
+      const schedule = configured ? configuredGenerationSlots(term, row.journalId, this.weeklyScheduleEntries, this.settingsCalendarDays, existing) : mockGenerationSlots(term, existing);
+      for (const slot of schedule.dates.slice(0, row.toCreate)) {
         items.push({
-          id: 'demo-generated-' + (++mockLessonId), date: day, number: 1, topic: '',
+          id: 'demo-generated-' + (++mockLessonId), date: configured ? slot.day : slot, number: configured ? slot.number : 1, topic: '',
           status: 'planned', kind: 'regular', workType: null, note: '',
           planItem: true, otherTeacherName: ''
         });
@@ -691,7 +713,8 @@ export class MockJournalRepository {
   }
   async getBellScheduleForYear(schoolYear) {
     const terms = this.settingsTerms.filter((term) => term.schoolYear === Number(schoolYear)).sort((a, b) => a.number - b.number);
-    return { terms: terms.map((term) => ({ ...term })), slots: (this.settingsBellSlots.get(Number(schoolYear)) ?? []).map((slot) => ({ ...slot })) };
+    const slots = (this.settingsBellSlots.get(Number(schoolYear)) ?? []).map((slot) => ({ ...slot }));
+    return { terms: terms.map((term) => ({ ...term })), slots, slotsByTerm: Object.fromEntries(terms.map((term) => [term.id, slots.map((slot) => ({ ...slot }))])) };
   }
   async saveBellScheduleForYear(schoolYear, values) {
     const terms = this.settingsTerms.filter((term) => term.schoolYear === Number(schoolYear));
@@ -718,11 +741,7 @@ export class MockJournalRepository {
   async deleteBellException(day) { this.settingsBellExceptions = this.settingsBellExceptions.filter((item) => item.day !== day); }
   async generateLessonsPreview(termId) {
     if (!this.settingsTerms.some((term) => term.id === termId)) throw new Error('Семестр не знайдено.');
-    return (await this.getJournals()).slice(0, 1).map((journal) => ({
-      journalId: journal.id, classGrade: Number(journal.classGrade ?? String(journal.className ?? '').match(/\d+/)?.[0] ?? 0),
-      classLetter: journal.classLetter ?? 'А', subjectName: journal.subject, toCreate: 0,
-      alreadyExist: 0, skippedCalendar: 0, toRemove: 0, keptWithData: 0
-    }));
+    return this.previewGenerateLessons(termId);
   }
 }
 
