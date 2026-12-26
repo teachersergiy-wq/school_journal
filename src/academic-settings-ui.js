@@ -159,18 +159,18 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       if (action === 'delete-day') {
         if (!confirmDelete('Видалити цей неробочий день?')) return;
         busy = true; setBusyControls(true);
-        try { await repo.deleteCalendarDay(day); calendarDays = await repo.getCalendarDays(); message = 'День видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw(() => (app.querySelectorAll('[data-settings-action]').find((item) => item.dataset.settingsAction === 'delete-day') ?? app.querySelector('[data-calendar-form]')?.elements.from)?.focus());
+        try { await repo.deleteCalendarDay(day); calendarDays = await repo.getCalendarDays(); message = 'День видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw(() => ([...app.querySelectorAll('[data-settings-action]')].find((item) => item.dataset.settingsAction === 'delete-day') ?? app.querySelector('[data-calendar-form]')?.elements.from)?.focus());
       }
       if (action === 'delete-exception') {
         if (!confirmDelete('Видалити скорочений день ' + day + '?')) return;
         busy = true; setBusyControls(true);
-        try { await repo.deleteBellException(day); exceptions = await repo.getBellExceptions(); message = 'Виняток видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw(() => (app.querySelectorAll('[data-settings-action]').find((item) => item.dataset.settingsAction === 'edit-exception') ?? app.querySelector('[data-exception-form]')?.elements.day)?.focus());
+        try { await repo.deleteBellException(day); exceptions = await repo.getBellExceptions(); message = 'Виняток видалено.'; messageRole = 'status'; previewRows = null; } catch (error) { message = error.message; messageRole = 'alert'; } busy = false; draw(() => ([...app.querySelectorAll('[data-settings-action]')].find((item) => item.dataset.settingsAction === 'edit-exception') ?? app.querySelector('[data-exception-form]')?.elements.day)?.focus());
       }
       if (action === 'edit-exception') {
         drafts.exception = null;
         editingException = exceptions.find((item) => item.day === day) ?? null; message = ''; previewRows = null; draw(focusField('[data-exception-form]', 'day'));
       }
-      if (action === 'cancel-exception-edit') { editingException = null; drafts.exception = null; draw(() => app.querySelectorAll('[data-settings-action]').find((item) => item.dataset.settingsAction === 'edit-exception')?.focus()); }
+      if (action === 'cancel-exception-edit') { editingException = null; drafts.exception = null; draw(() => [...app.querySelectorAll('[data-settings-action]')].find((item) => item.dataset.settingsAction === 'edit-exception')?.focus()); }
       if (action === 'add-slot') {
         const group = button.dataset.slotGroup;
         const form = button.closest('form');
