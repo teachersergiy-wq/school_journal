@@ -1,3 +1,4 @@
+import { normalizeStudentName, validateClass, validateSubjectName } from './setup.js';
 import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
 import { deriveReplacementPeriods } from './replacements.js';
@@ -136,6 +137,103 @@ export class SupabaseJournalRepository {
     } catch {
       throw new Error('Не вдалося очистити клітинку журналу. Перевірте доступ і повторіть спробу.');
     }
+  }
+
+  async getSchoolYears() {
+    const terms = await this.client.get('terms', { select: 'starts_on,ends_on', order: 'starts_on.asc' });
+    const years = [...new Set((terms ?? []).map((term) => Number(String(term.starts_on).slice(0, 4))).filter(Number.isFinite))];
+    return years.map((year) => ({ year, label: year + '–' + (year + 1) }));
+  }
+  async getClasses() {
+    const rows = await this.client.get('classes', { select: 'id,grade,letter,school_year', order: 'school_year.desc,grade.asc,letter.asc' });
+    return (rows ?? []).map((row) => ({ id: row.id, grade: Number(row.grade), letter: row.letter ?? '', schoolYear: Number(row.school_year) }));
+  }
+  async createClass(values) {
+    const item = validateClass(values);
+    const all = await this.getClasses();
+    if (all.some((row) => row.grade === item.grade && row.letter === item.letter && row.schoolYear === item.schoolYear)) throw new Error('Такий клас у цьому навчальному році вже існує.');
+    try {
+      const rows = await this.client.insert('classes', { grade: item.grade, letter: item.letter, school_year: item.schoolYear });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Не вдалося створити клас.');
+      return { id: row.id, grade: Number(row.grade), letter: row.letter ?? '', schoolYear: Number(row.school_year) };
+    } catch (error) { if (error?.message?.startsWith('Не вдалося')) throw error; throw new Error('Не вдалося створити клас. Перевірте доступ і повторіть спробу.'); }
+  }
+  async updateClass(id, values) {
+    const item = validateClass(values);
+    const all = await this.getClasses();
+    if (all.some((row) => row.id !== id && row.grade === item.grade && row.letter === item.letter && row.schoolYear === item.schoolYear)) throw new Error('Такий клас у цьому навчальному році вже існує.');
+    try {
+      const rows = await this.client.patch('classes', { id: 'eq.' + id }, { grade: item.grade, letter: item.letter, school_year: item.schoolYear });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Клас не знайдено.');
+      return { id: row.id, grade: Number(row.grade), letter: row.letter ?? '', schoolYear: Number(row.school_year) };
+    } catch (error) { if (error?.message?.startsWith('Клас не знайдено')) throw error; throw new Error('Не вдалося змінити клас. Перевірте доступ і повторіть спробу.'); }
+  }
+  async getStudents(classId, includeInactive = true) {
+    const rows = await this.client.get('students', { select: 'id,class_id,full_name,is_active', class_id: 'eq.' + classId, ...(includeInactive ? {} : { is_active: 'eq.true' }), order: 'full_name.asc' });
+    return (rows ?? []).map((row) => ({ id: row.id, classId: row.class_id, fullName: row.full_name, isActive: Boolean(row.is_active) }));
+  }
+  async createStudents(classId, names) {
+    const clean = names.map(normalizeStudentName);
+    if (!clean.length || clean.some((name) => !name || name.length > 160)) throw new Error('Перевірте список учнів.');
+    const seen = new Set();
+    for (const name of clean) {
+      const key = name.toLocaleLowerCase('uk');
+      if (seen.has(key)) throw new Error('Список містить повторні ПІП.');
+      seen.add(key);
+    }
+    const existing = await this.getStudents(classId);
+    if (existing.some((row) => seen.has(row.fullName.toLocaleLowerCase('uk')))) throw new Error('Учень із таким ПІП уже є в класі.');
+    try {
+      const rows = await this.client.insert('students', clean.map((full_name) => ({ class_id: classId, full_name, is_active: true })));
+      return (rows ?? []).map((row) => ({ id: row.id, classId: row.class_id, fullName: row.full_name, isActive: Boolean(row.is_active) }));
+    } catch { throw new Error('Не вдалося додати учнів. Перевірте доступ і повторіть спробу.'); }
+  }
+  async updateStudent(id, fullName) {
+    const name = normalizeStudentName(fullName);
+    if (!name || name.length > 160) throw new Error('Введіть коректний ПІП (до 160 символів).');
+    try {
+      const rows = await this.client.patch('students', { id: 'eq.' + id }, { full_name: name });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Учня не знайдено.');
+      return { id: row.id, classId: row.class_id, fullName: row.full_name, isActive: Boolean(row.is_active) };
+    } catch (error) { if (error?.message?.startsWith('Учня не знайдено')) throw error; throw new Error('Не вдалося змінити ПІП. Перевірте доступ і повторіть спробу.'); }
+  }
+  async deactivateStudent(id) {
+    try {
+      const rows = await this.client.patch('students', { id: 'eq.' + id }, { is_active: false });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Учня не знайдено.');
+      return { id: row.id, classId: row.class_id, fullName: row.full_name, isActive: false };
+    } catch (error) { if (error?.message?.startsWith('Учня не знайдено')) throw error; throw new Error('Не вдалося деактивувати учня. Перевірте доступ і повторіть спробу.'); }
+  }
+  async getSubjects() {
+    const rows = await this.client.get('subjects', { select: 'id,name', order: 'name.asc' });
+    return (rows ?? []).map((row) => ({ id: row.id, name: row.name }));
+  }
+  async createSubject(value) {
+    const name = validateSubjectName(value);
+    const all = await this.getSubjects();
+    if (all.some((row) => row.name.toLocaleLowerCase('uk') === name.toLocaleLowerCase('uk'))) throw new Error('Предмет із такою назвою вже існує.');
+    try {
+      const rows = await this.client.insert('subjects', { name });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Не вдалося створити предмет.');
+      return { id: row.id, name: row.name };
+    } catch { throw new Error('Не вдалося створити предмет. Перевірте доступ і повторіть спробу.'); }
+  }
+  async createJournal(classId, subjectId) {
+    const user = await this.client.restoreSession();
+    if (!user?.id) throw new Error('Увійдіть, щоб створити журнал.');
+    const existing = await this.client.get('journals', { select: 'id', class_id: 'eq.' + classId, subject_id: 'eq.' + subjectId, teacher_id: 'eq.' + user.id });
+    if ((existing ?? []).length) throw new Error('Журнал для цього класу й предмета вже існує.');
+    try {
+      const rows = await this.client.insert('journals', { class_id: classId, subject_id: subjectId, teacher_id: user.id });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Не вдалося створити журнал.');
+      return { id: row.id, classId: row.class_id, subjectId: row.subject_id };
+    } catch { throw new Error('Не вдалося створити журнал. Перевірте доступ і повторіть спробу.'); }
   }
 
   async getJournals() {
