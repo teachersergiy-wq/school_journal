@@ -10,7 +10,7 @@ let mockAssessmentId = 1;
 const behaviorMarks=[{id:'disrupts',label:'Заважає'},{id:'talks',label:'Розмовляє'},{id:'uses_phone',label:'Користується телефоном'},{id:'rude',label:'Грубість'},{id:'active',label:'Активна участь'},{id:'helps',label:'Допомагає іншим'}];
 const students=Array.from({length:20},(_,i)=>({id:`student-${String(i+1).padStart(2,'0')}`,fullName:`Учень ${String(i+1).padStart(2,'0')}`}));
 const setupClasses = [{ id: 'class-8a', grade: 8, letter: 'А', schoolYear: 2026 }];
-const setupStudents = [{ id: 'student-setup-1', classId: 'class-8a', fullName: 'Учень Демонстраційний 01', isActive: true }];
+const setupStudents = students.map((row) => ({ ...row, classId: 'class-8a', isActive: true }));
 const setupSubjects = [{ id: 'algebra', name: 'Алгебра' }, { id: 'geometry', name: 'Геометрія' }];
 const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',studentsCount:20}];
 let mockLessonId = 0;
