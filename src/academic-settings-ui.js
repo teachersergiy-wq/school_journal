@@ -177,7 +177,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
         const group = button.dataset.slotGroup, form = button.closest('form'), values = slotsFrom(form);
         if (values.length > 1) values.splice(Number(button.dataset.slotIndex), 1);
         if (group === 'bell') { schedule = values; drafts.bell = values; }
-        else { editingException = { day: form.elements.day.value, name: form.elements.name.value, slots: values }; drafts.exception = editingException; }
+        else { drafts.exception = { day: form.elements.day.value, name: form.elements.name.value, slots: values }; }
         draw();
       }
       if (action === 'preview') {
