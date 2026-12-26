@@ -238,6 +238,7 @@ test('day schedule fills free slots with noninteractive windows only through the
   assert.match(markup, /aria-label="Урок 2: вікно"/);
   assert.match(markup, /data-home-lesson="lesson-3"/);
   assert.equal((markup.match(/class="day-schedule-window"/g) ?? []).length, 1);
-  assert.doesNotMatch(markup.match(/<article class="day-schedule-window"[\\s\\S]*?<\\/article>/)?.[0] ?? '', /data-home-lesson|<button/);
+  const windowMarkup = markup.slice(markup.indexOf('<article class="day-schedule-window"'), markup.indexOf('</article>') + '</article>'.length);
+  assert.doesNotMatch(windowMarkup, /data-home-lesson|<button/);
   assert.doesNotMatch(renderDayScheduleSlotsHtml([], 'home'), /вікно/);
 });
