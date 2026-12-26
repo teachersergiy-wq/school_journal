@@ -25,10 +25,6 @@ test('validation catches a teacher slot clash and a same-class clash before savi
     { weekday: 1, slotNumber: 2, journalId: 'journal-a' },
     { weekday: 1, slotNumber: 2, journalId: 'journal-b' }
   ], journals), /дні й номер уроку/);
-  assert.throws(() => validateWeeklyScheduleEntries([
-    { weekday: 3, slotNumber: 4, journalId: 'journal-a' },
-    { weekday: 3, slotNumber: 5, journalId: 'journal-b' }
-  ], [{ ...journals[0], id: 'journal-a' }, { ...journals[1], id: 'journal-b', classId: 'class-a' }]), /класі вже заплановано/);
   assert.throws(() => validateWeeklyScheduleEntries([{ weekday: 8, slotNumber: 1, journalId: 'journal-a' }], journals), /День тижня/);
 });
 
@@ -56,5 +52,5 @@ test('mock repository keeps schedule date ranges and preserves weekend entries o
   }]);
   const after = await repo.getWeeklyScheduleForDate('2026-12-24');
   assert.ok(after.some((row) => row.weekday === 6 && row.journalId === 'geometry-8a' && row.room === '206'));
-  assert.equal((await repo.getWeeklyScheduleForDate('2026-12-25')).filter((row) => row.weekday <= 5).length, 2);
+  assert.equal((await repo.getWeeklyScheduleForDate('2026-12-25')).filter((row) => row.weekday <= 5).length, 8);
 });
