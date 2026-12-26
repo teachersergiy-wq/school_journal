@@ -79,7 +79,7 @@ test('effective date outside the selected term is rejected before schedule load'
   const app=await screen(baseRepo({ async getWeeklyScheduleForDate(){dateLoads++; return [row(1,term.startsOn)]; }, async setWeeklySchedule(){writes++;} }));
   const before=dateLoads;
   const input=app.querySelector('[data-effective-from]'); input.value='2026-08-31';
-  await input.fire('change');
+  await input.fire('blur');
   assert.equal(dateLoads,before); assert.match(app.html,/в межах обраного семестру/);
   app.querySelector('[data-effective-from]').value='2026-08-31';
   await app.querySelector('[data-weekly-form]').fire('submit'); assert.equal(writes,0); assert.match(app.html,/в межах обраного семестру/);
