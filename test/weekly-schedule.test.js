@@ -91,3 +91,9 @@ test('validates effective date against the selected semester and lists weekday v
     '2027-05-28 — останній день версії'
   ]);
 });
+
+test('semester-end validTo is not an interior schedule change', () => {
+  assert.deepEqual(getScheduleChangeDates([
+    { validFrom: '2027-01-11', validTo: '2027-05-28' }
+  ], '2027-01-11', '2027-05-28'), []);
+});
