@@ -45,6 +45,8 @@ test('Supabase repository batches date ranges and copies one bell payload to bot
   ];
   const client = {
     async get(path) { calls.push({ method: 'get', path }); return path === 'terms' ? terms : []; },
+    async insert(path, body) { calls.push({ method: 'insert', path, body }); return [{ id: 'term-c', ...body }]; },
+    async patch(path, query, body) { calls.push({ method: 'patch', path, query, body }); return [{ id: 'term-a', ...body }]; },
     async upsert(path, body, query) { calls.push({ method: 'upsert', path, body, query }); return body; },
     async delete(path, query) { calls.push({ method: 'delete', path, query }); return []; },
     async rpc(name, params) { calls.push({ method: 'rpc', name, params }); return [{ journal_id: 'demo-journal', class_grade: 8, class_letter: 'А', subject_name: 'Тестовий предмет', to_create: 4 }]; }
@@ -58,6 +60,12 @@ test('Supabase repository batches date ranges and copies one bell payload to bot
   const bellWrite = calls.find((call) => call.method === 'upsert' && call.path === 'bell_slots');
   assert.equal(bellWrite.body.length, 2);
   assert.deepEqual([...new Set(bellWrite.body.map((row) => row.term_id))], ['term-a', 'term-b']);
+  await repository.saveTerm({ schoolYear: 2027, number: 1, name: 'Новий тестовий семестр', startsOn: '2027-09-01', endsOn: '2027-12-24' });
+  assert.ok(calls.some((call) => call.method === 'insert' && call.path === 'terms'));
+  await repository.saveBellException({ day: '2027-01-12', name: 'Тестовий короткий день', slots });
+  assert.equal(calls.filter((call) => call.method === 'upsert' && call.path.startsWith('bell_day_')).length, 2);
+  await repository.deleteBellException('2027-01-12');
+  assert.ok(calls.some((call) => call.method === 'delete' && call.path === 'bell_day_exceptions'));
   const preview = await repository.generateLessonsPreview('term-b');
   assert.equal(preview[0].toCreate, 4);
   assert.deepEqual(calls.find((call) => call.method === 'rpc').params, { p_term_id: 'term-b' });
