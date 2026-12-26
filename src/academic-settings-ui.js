@@ -25,6 +25,8 @@ export async function renderAcademicSettings({ app, repo, onBack }) {
 
   const draw = () => {
     const years = [...new Set([...terms.map((term) => term.schoolYear), year])].sort((a, b) => a - b);
+    const yearTerms = terms.filter((term) => Number(term.schoolYear) === Number(year));
+    const missingTerms = [1, 2].filter((number) => !yearTerms.some((term) => Number(term.number) === number));
     const termForm = (term = {}) => `<form class="academic-term-form" data-term-form>
       <input type="hidden" name="id" value="${esc(term.id ?? '')}">
       <label>Навчальний рік<input name="schoolYear" type="number" min="2000" max="2200" value="${esc(term.schoolYear ?? year)}" required></label>
@@ -43,7 +45,7 @@ export async function renderAcademicSettings({ app, repo, onBack }) {
         <div class="section-heading"><div><h1>Налаштування семестру</h1><p class="muted">Дати, неробочі дні та час уроків.</p></div></div>
         ${message ? `<p class="academic-notice" role="${messageRole}">${esc(message)}</p>` : ''}
         ${previewRows ? `<section class="academic-preview" aria-live="polite"><h2>Прев’ю генерації уроків</h2>${previewRows.length ? `<div class="table-wrap"><table><thead><tr><th>Клас</th><th>Предмет</th><th>Нові</th><th>Є</th><th>Вихідні</th></tr></thead><tbody>${previewRows.map((row) => `<tr><td>${esc(row.classGrade)}-${esc(row.classLetter)}</td><td>${esc(row.subjectName)}</td><td>${esc(row.toCreate)}</td><td>${esc(row.alreadyExist)}</td><td>${esc(row.skippedCalendar)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Для цього семестру поки немає журналів для генерації.</p>'}</section>` : ''}
-        <section class="academic-card" aria-labelledby="terms-heading"><h2 id="terms-heading">Семестри</h2><p class="muted">Задайте межі двох семестрів навчального року.</p><div class="academic-term-list">${terms.map((term) => termForm(term)).join('')}${terms.length < 2 ? termForm({ schoolYear: year, number: terms.some((term) => term.schoolYear === year && term.number === 1) ? 2 : 1 }) : ''}</div></section>
+        <section class="academic-card" aria-labelledby="terms-heading"><h2 id="terms-heading">Семестри</h2><p class="muted">Задайте межі двох семестрів навчального року.</p><div class="academic-term-list">${yearTerms.map((term) => termForm(term)).join("")}${missingTerms.map((number) => termForm({ schoolYear: year, number })).join("")}</div></section>
         <section class="academic-card" aria-labelledby="calendar-heading"><h2 id="calendar-heading">Неробочі дні</h2><form class="academic-calendar-form" data-calendar-form>
           <label>Від<input name="from" type="date" required></label><label>До (необов’язково)<input name="to" type="date"></label>
           <label>Тип<select name="kind"><option value="holiday">Свято</option><option value="break">Канікули</option><option value="other">Інше</option></select></label>
