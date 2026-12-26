@@ -209,6 +209,12 @@ export function getVisibleWeekDays(days = []) {
   return days.filter((day, index) => index < 5 || (day.rows ?? []).length > 0);
 }
 
+export function resolveWeekMobileDay(dayIndex, visibleDays = [], loaded = false) {
+  const selected = Math.max(0, Number(dayIndex) || 0);
+  if (!loaded) return selected;
+  return Math.min(selected, Math.max(0, visibleDays.length - 1));
+}
+
 export function renderWeekMobileNavHtml(days = [], mobileDay = 0) {
   return `<nav class="week-mobile-nav" aria-label="День тижня">${days.map((day, index) =>
     `<button type="button" data-action="week-day" data-day-index="${index}" aria-pressed="${mobileDay === index}">${escapeHtml(day.weekday)}</button>`
