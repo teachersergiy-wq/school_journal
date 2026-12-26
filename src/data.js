@@ -666,7 +666,7 @@ export class MockJournalRepository {
   }
   async saveBellException(values) {
     const day = String(values.day ?? ''), name = String(values.name ?? '').trim();
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)) throw new Error('Вкажіть дату скороченого дня.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Вкажіть дату скороченого дня.');
     if (name.length > 100) throw new Error('Назва має містити до 100 символів.');
     const slots = validateBellSlots(values.slots);
     const item = { day, name, slots };
