@@ -71,7 +71,7 @@ test('copy term reads the latest schedule date and leaves grid unchanged when so
   const gridBefore=emptyApp.html.includes('option value="j1" selected'); emptyApp.querySelector('[data-copy-term]').value=otherTerm.id;
   await emptyApp.querySelector('[data-weekly-action="copy-term"]').fire('click');
   assert.match(emptyApp.html,/Поточну сітку не змінено/); assert.equal(calls,0); assert.equal(emptyApp.html.includes('option value="j1" selected'),gridBefore);
-  const sourceOptions=emptyApp.html.match(/<select data-copy-term>([\\s\\S]*?)<\\/select>/)?.[1] ?? ''; assert.doesNotMatch(sourceOptions,/value="term-c"/);
+  const optionsStart=emptyApp.html.indexOf('<select data-copy-term>'), optionsEnd=emptyApp.html.indexOf('</select>',optionsStart); const sourceOptions=emptyApp.html.slice(optionsStart,optionsEnd); assert.doesNotMatch(sourceOptions,/value="term-c"/);
 });
 
 test('effective date outside the selected term is rejected before schedule load', async () => {
