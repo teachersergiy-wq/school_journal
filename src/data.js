@@ -14,7 +14,7 @@ const students=Array.from({length:20},(_,i)=>({id:`student-${String(i+1).padStar
 const setupClasses = [{ id: 'class-8a', grade: 8, letter: 'А', schoolYear: 2026 }];
 const setupStudents = students.map((row) => ({ ...row, classId: 'class-8a', isActive: true }));
 const setupSubjects = [{ id: 'algebra', name: 'Алгебра' }, { id: 'geometry', name: 'Геометрія' }];
-const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',studentsCount:20}];
+const journals=[{id:'algebra-8a',classId:'class-8a',subjectId:'algebra',subject:'Алгебра',className:'8-А',schoolYear:2026,studentsCount:20},{id:'geometry-8a',classId:'class-8a',subjectId:'geometry',subject:'Геометрія',className:'8-А',schoolYear:2026,studentsCount:20}];
 let mockLessonId = 0;
 const mockPlanTopics = {
   'algebra-8a': ['Квадратні рівняння', 'Формули скороченого множення', 'Раціональні вирази', 'Функції', 'Корені рівнянь', 'Дискримінант', 'Графіки функцій', 'Системи рівнянь', 'Нерівності', 'Модуль', 'Степеневі вирази', 'Раціональні рівняння', 'Текстові задачі', 'Повторення', 'Контрольна робота', 'Тема плану 16', 'Тема плану 17', 'Тема плану 18'],
