@@ -430,7 +430,7 @@ export class SupabaseJournalRepository {
   }
 
   async getWeeklyScheduleForDate(day) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
+    try { validateScheduleRange(day, day); } catch { throw new Error('Некоректна дата розкладу.'); }
     try {
       const rows = await this.client.get('schedule_entries', {
         select: 'id,weekday,slot_number,journal_id,room,valid_from,valid_to',
