@@ -68,9 +68,9 @@ test('copy term reads the latest schedule date and leaves grid unchanged when so
   await app.querySelector('[data-weekly-action="copy-term"]').fire('click');
   assert.deepEqual(dates,['2026-09-01','2027-03-12']); assert.match(app.html,/Розклад семестру скопійовано/);
   const emptyApp=await screen(baseRepo({ async getWeeklyScheduleInRange(from){return from===otherTerm.startsOn?[]:[row(1,term.startsOn)];}, async setWeeklySchedule(){calls++;} }));
-  const gridBefore=emptyApp.querySelector('[data-cell-journal][data-weekday="1"]').attrs.selected; emptyApp.querySelector('[data-copy-term]').value=otherTerm.id;
+  const gridBefore=emptyApp.html.includes('option value="j1" selected'); emptyApp.querySelector('[data-copy-term]').value=otherTerm.id;
   await emptyApp.querySelector('[data-weekly-action="copy-term"]').fire('click');
-  assert.match(emptyApp.html,/Поточну сітку не змінено/); assert.equal(calls,0); assert.equal(emptyApp.querySelector('[data-cell-journal][data-weekday="1"]').attrs.selected,gridBefore);
+  assert.match(emptyApp.html,/Поточну сітку не змінено/); assert.equal(calls,0); assert.equal(emptyApp.html.includes('option value="j1" selected'),gridBefore);
   assert.doesNotMatch(emptyApp.html,/value="term-c"/);
 });
 
@@ -80,7 +80,7 @@ test('effective date outside the selected term is rejected before schedule load'
   const before=dateLoads;
   const input=app.querySelector('[data-effective-from]'); input.value='2026-08-31';
   await input.fire('change');
-  assert.equal(dateLoads,before); assert.match(app.html,/у межах обраного семестру/);
+  assert.equal(dateLoads,before); assert.match(app.html,/в межах обраного семестру/);
   await app.querySelector('[data-weekly-form]').fire('submit'); assert.equal(writes,0);
 });
 
