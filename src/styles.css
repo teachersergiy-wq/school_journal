@@ -260,3 +260,50 @@ button.day-schedule-card:hover{border-color:#9ccbc5}
 #student-import{display:block;width:100%;box-sizing:border-box;margin:8px 0}.setup-preview{max-height:300px;overflow:auto;margin:12px 0;border:1px solid var(--line,#e3e7ef);border-radius:10px;padding:0 12px}.setup-preview p{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line,#e3e7ef);padding:8px 0;margin:0}.import-valid{color:#18794e}.import-empty,.import-duplicate-file,.import-duplicate-class,.import-error{color:#a23b32}
 @media(min-width:1024px){.setup-form{max-width:900px}.setup-panel{padding:24px}}
 @media(max-width:480px){.setup-panel{padding:14px}.setup-form{align-items:stretch;flex-direction:column}.setup-form label,.setup-form button{width:100%;box-sizing:border-box}.setup-student-list li{align-items:flex-start;flex-direction:column}.setup-preview p{align-items:flex-start;flex-direction:column}}
+
+
+/* T-101 academic settings */
+.academic-settings { max-width: 1120px; padding-bottom: 48px; }
+.academic-settings .academic-card, .academic-preview, .academic-preview-offer {
+  margin: 20px 0; padding: 22px; border: 1px solid var(--border, #e4e7ec); border-radius: 18px;
+  background: var(--surface, #fff); box-shadow: 0 8px 24px rgba(20, 35, 60, .04);
+}
+.academic-settings h2 { margin: 0 0 8px; font-size: 1.2rem; }
+.academic-settings .muted { margin: 0 0 16px; }
+.academic-term-list { display: grid; gap: 12px; }
+.academic-term-form, .academic-calendar-form {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end;
+  padding: 14px; border: 1px solid var(--border, #e4e7ec); border-radius: 14px;
+}
+.academic-settings label { display: grid; gap: 6px; color: #344054; font-size: .86rem; font-weight: 650; }
+.academic-settings input, .academic-settings select {
+  width: 100%; min-height: 42px; border: 1px solid #cfd5df; border-radius: 10px; padding: 8px 10px;
+  color: #1d2939; background: #fff; font: inherit;
+}
+.academic-settings :focus-visible { outline: 3px solid #7456d8; outline-offset: 2px; }
+.academic-settings .academic-slot-list { display: grid; gap: 8px; margin: 12px 0; }
+.academic-slot-row { display: grid; grid-template-columns: minmax(70px, .7fr) 1fr 1fr auto; gap: 10px; align-items: end; }
+.academic-slot-number { align-self: center; color: #475467; font-weight: 700; }
+.academic-form-actions, .academic-row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.academic-settings .compact { min-height: 38px; padding: 7px 11px; }
+.academic-year-select { max-width: 280px; margin: 12px 0; }
+.academic-list { list-style: none; padding: 0; margin: 14px 0 0; }
+.academic-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #eaecf0; }
+.academic-notice { padding: 12px 15px; border-radius: 12px; background: #eef4ff; color: #193b72; }
+.academic-notice[role="alert"] { background: #fff1f0; color: #9b1c1c; }
+.academic-preview-offer { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; background: #f5f2ff; }
+.academic-preview-offer p { flex: 1 1 100%; margin: 0; }
+.academic-preview-offer label { min-width: 220px; }
+.academic-preview { overflow: auto; }
+.academic-preview table { min-width: 560px; width: 100%; border-collapse: collapse; }
+.academic-preview th, .academic-preview td { text-align: left; padding: 10px; border-bottom: 1px solid #eaecf0; }
+@media (max-width: 600px) {
+  .academic-settings { padding: 16px 14px 36px; }
+  .academic-settings .academic-card, .academic-preview, .academic-preview-offer { padding: 16px; margin: 14px 0; }
+  .academic-term-form, .academic-calendar-form { grid-template-columns: 1fr; padding: 12px; }
+  .academic-slot-row { grid-template-columns: 1fr 1fr; }
+  .academic-slot-number { grid-column: 1 / -1; }
+  .academic-slot-row .secondary-button { grid-column: 1 / -1; }
+  .academic-list li { align-items: flex-start; flex-direction: column; }
+  .academic-preview-offer label, .academic-preview-offer button { width: 100%; }
+}
