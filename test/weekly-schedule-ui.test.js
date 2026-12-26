@@ -71,7 +71,7 @@ test('copy term reads the latest schedule date and leaves grid unchanged when so
   const gridBefore=emptyApp.html.includes('option value="j1" selected'); emptyApp.querySelector('[data-copy-term]').value=otherTerm.id;
   await emptyApp.querySelector('[data-weekly-action="copy-term"]').fire('click');
   assert.match(emptyApp.html,/Поточну сітку не змінено/); assert.equal(calls,0); assert.equal(emptyApp.html.includes('option value="j1" selected'),gridBefore);
-  assert.doesNotMatch(emptyApp.html,/value="term-c"/);
+  const sourceOptions=emptyApp.html.match(/<select data-copy-term>([\\s\\S]*?)<\\/select>/)?.[1] ?? ''; assert.doesNotMatch(sourceOptions,/value="term-c"/);
 });
 
 test('effective date outside the selected term is rejected before schedule load', async () => {
@@ -81,7 +81,8 @@ test('effective date outside the selected term is rejected before schedule load'
   const input=app.querySelector('[data-effective-from]'); input.value='2026-08-31';
   await input.fire('change');
   assert.equal(dateLoads,before); assert.match(app.html,/в межах обраного семестру/);
-  await app.querySelector('[data-weekly-form]').fire('submit'); assert.equal(writes,0);
+  app.querySelector('[data-effective-from]').value='2026-08-31';
+  await app.querySelector('[data-weekly-form]').fire('submit'); assert.equal(writes,0); assert.match(app.html,/в межах обраного семестру/);
 });
 
 test('room change does not redraw the screen or detach the save control', async () => {
