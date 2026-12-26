@@ -11,6 +11,7 @@ import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, re
 import { confirmPlanEditorNavigation, createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 import { isLessonPlanDirty, parseLessonPlanPaste } from './data/lesson-plan.js';
 import { renderAcademicSettings } from './academic-settings-ui.js';
+import { renderWeeklyScheduleSettings } from './weekly-schedule-ui.js';
 import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, renderWeekMobileNavHtml, resolveWeekMobileDay, shiftIsoDate, shiftIsoWeek, weekStartIso, weekDayIndex } from './data/schedule.js';
 
 const app = document.querySelector('#app');
@@ -212,7 +213,7 @@ async function journalsSetup() {
 }
 function journals() {
   const classes = [...new Map(s.journals.map((j) => [j.classId, j])).values()];
-  app.innerHTML = `${header('Журнали')}<main class="page-content"><div class="crumb">НАВЧАЛЬНИЙ ПРОЦЕС <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><div><h1>Оберіть клас</h1><p class="muted">${classes.length} класи</p></div></div><div class="replacement-shortcuts"><button class="secondary-button" data-action="classes-setup">Класи й учні</button><button class="secondary-button" data-action="journals-setup">Створити журнал</button><button class="secondary-button" data-action="academic-settings">Календар і дзвінки</button><button class="secondary-button" data-action="replacements">Заміни</button><button class="primary-button" data-action="add-substitution">Додати заміну</button></div><section class="journal-list">${classes.map((j) => `<button class="journal-card" data-class="${esc(j.classId)}"><span class="subject-icon">▦</span><span class="journal-main"><strong>${esc(j.className)} клас</strong><span>${journalsForClass(s.journals, j.classId).length} предмети</span></span><span class="card-chevron">›</span></button>`).join('')}</section>${s.journals.length ? '' : '<p class="muted">Журналів поки немає.</p>'}<div class="info-banner"><span class="info-icon">i</span><p>${repo.mode === 'mock' ? 'Демонстраційний журнал. Усі учні та записи — вигадані.' : 'Дані доступні лише в межах прав поточного користувача.'}</p></div></main>${nav()}`;
+  app.innerHTML = `${header('Журнали')}<main class="page-content"><div class="crumb">НАВЧАЛЬНИЙ ПРОЦЕС <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><div><h1>Оберіть клас</h1><p class="muted">${classes.length} класи</p></div></div><div class="replacement-shortcuts"><button class="secondary-button" data-action="classes-setup">Класи й учні</button><button class="secondary-button" data-action="journals-setup">Створити журнал</button><button class="secondary-button" data-action="academic-settings">Календар і дзвінки</button><button class="secondary-button" data-action="weekly-settings">Тижневий розклад</button><button class="secondary-button" data-action="replacements">Заміни</button><button class="primary-button" data-action="add-substitution">Додати заміну</button></div><section class="journal-list">${classes.map((j) => `<button class="journal-card" data-class="${esc(j.classId)}"><span class="subject-icon">▦</span><span class="journal-main"><strong>${esc(j.className)} клас</strong><span>${journalsForClass(s.journals, j.classId).length} предмети</span></span><span class="card-chevron">›</span></button>`).join('')}</section>${s.journals.length ? '' : '<p class="muted">Журналів поки немає.</p>'}<div class="info-banner"><span class="info-icon">i</span><p>${repo.mode === 'mock' ? 'Демонстраційний журнал. Усі учні та записи — вигадані.' : 'Дані доступні лише в межах прав поточного користувача.'}</p></div></main>${nav()}`;
   app.querySelectorAll('[data-class]').forEach((button) => button.addEventListener('click', () => {
     s.selectedClassId = button.dataset.class;
     s.nav = navigateTo(s.nav, 'subjects', { classId: s.selectedClassId });
@@ -1317,6 +1318,7 @@ function render() {
   if (s.screen === 'classes-setup') return classSetup();
   if (s.screen === 'journals-setup') return journalsSetup();
   if (s.screen === 'academic-settings') return renderAcademicSettings({ app, repo, onBack: () => { s.screen = 'journals'; s.nav = navigateTo(s.nav, 'journals'); render(); } });
+  if (s.screen === 'weekly-settings') return renderWeeklyScheduleSettings({ app, repo, onBack: () => { s.screen = 'journals'; s.nav = navigateTo(s.nav, 'journals'); render(); } });
   if (s.screen === 'subjects') return subjects();
   if (s.screen === 'lessons') return lessonDates();
   if (s.screen === 'grid') return journalGrid();
@@ -1396,6 +1398,11 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.action === 'academic-settings') {
     s.nav = navigateTo(s.nav, 'journals');
     s.screen = 'academic-settings';
+    render();
+  }
+  if (b.dataset.action === 'weekly-settings') {
+    s.nav = navigateTo(s.nav, 'journals');
+    s.screen = 'weekly-settings';
     render();
   }
   if (b.dataset.action === 'journals') {
