@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, renderDayScheduleSlotsHtml, renderWeekGridMarkup, renderWeekSlotCellsHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
+import { formatSlotTime, getScheduleCardModel, getScheduleDisplayModel, getScheduleKindLabel, getScheduleStatusLabel, invalidateScheduleCache, localIsoDate, mapDayScheduleRows, renderScheduleCardHtml, renderDayScheduleSlotsHtml, getVisibleWeekDays, renderWeekGridMarkup, renderWeekSlotCellsHtml, shiftIsoDate, weekDayIndex } from '../src/data/schedule.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
 test('local schedule dates shift by calendar day without UTC conversion', () => {
@@ -226,7 +226,9 @@ test('week grid markup is CSP-safe and aligns slot labels and cells through the 
   assert.match(markup, /class="week-slot-label"[^>]*data-grid-row="10"[^>]*>9</);
   assert.match(markup, /data-week-day-index="0" data-grid-column="2" data-grid-row="10"/);
   assert.match(markup, /data-week-day-index="6" data-grid-column="8" data-grid-row="10"/);
-  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 62);
+  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 8);
+  assert.equal((markup.match(/class="week-day-empty/g) ?? []).length, 6);
+  assert.match(markup, /Канікули або уроків немає/);
 });
 
 test('day schedule fills free slots with noninteractive windows only through the last lesson', () => {
@@ -241,4 +243,29 @@ test('day schedule fills free slots with noninteractive windows only through the
   const windowMarkup = markup.slice(markup.indexOf('<article class="day-schedule-window"'), markup.indexOf('</article>') + '</article>'.length);
   assert.doesNotMatch(windowMarkup, /data-home-lesson|<button/);
   assert.doesNotMatch(renderDayScheduleSlotsHtml([], 'home'), /вікно/);
+});
+
+test('week visibility always keeps weekdays and adds only weekend days with lessons', () => {
+  const weekdays = Array.from({ length: 7 }, (_, index) => ({ weekday: 'день', dayNumber: index + 1, rows: [] }));
+  const plain = getVisibleWeekDays(weekdays);
+  assert.equal(plain.length, 5);
+  assert.deepEqual(plain.map((day) => day.dayNumber), [1, 2, 3, 4, 5]);
+  assert.equal((renderWeekGridMarkup(plain, 0).match(/class="week-day-heading/g) ?? []).length, 5);
+
+  const saturdayLesson = { slotNumber: 2, subjectName: 'Заміна' };
+  const withWeekendLesson = getVisibleWeekDays(weekdays.map((day, index) => index === 5 ? { ...day, rows: [saturdayLesson] } : day));
+  const markup = renderWeekGridMarkup(withWeekendLesson, 0);
+  assert.equal(withWeekendLesson.length, 6);
+  assert.equal((markup.match(/class="week-day-heading/g) ?? []).length, 6);
+  assert.match(markup, /data-week-day-index="5" data-grid-column="7"/);
+  assert.doesNotMatch(markup, /data-week-day-index="6"/);
+});
+
+test('empty weekday in week view keeps its message instead of rendering window slots', () => {
+  const markup = renderWeekGridMarkup([
+    { weekday: 'пн', dayNumber: 1, rows: [], emptyLabel: 'Канікули або уроків немає' }
+  ], 0);
+  assert.match(markup, /Канікули або уроків немає/);
+  assert.equal((markup.match(/class="week-window"/g) ?? []).length, 0);
+  assert.match(markup, /data-grid-row-span="7"/);
 });
