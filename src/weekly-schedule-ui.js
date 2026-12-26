@@ -35,7 +35,8 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
 
   async function loadDate(day) {
     if (!term) return;
-    validateScheduleRange(day, term.endsOn);
+    try { validateScheduleRange(day, term.endsOn); }
+    catch (error) { message = error.message; messageRole = 'alert'; draw('[data-effective-from]'); return; }
     const token = ++loadingToken;
     from = day;
     entries = []; weekendEntries = []; weekendRangeEntries = []; overflowEntries = [];
