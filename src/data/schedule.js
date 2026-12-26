@@ -205,6 +205,10 @@ export function renderWeekSlotCellsHtml(rows = [], dayIndex = 0, mobileDay = 0, 
   }).join('');
 }
 
+export function getVisibleWeekDays(days = []) {
+  return days.filter((day, index) => index < 5 || (day.rows ?? []).length > 0);
+}
+
 export function renderWeekGridMarkup(days = [], mobileDay = 0) {
   const maxSlot = Math.max(7, ...days.flatMap((day) => (day.rows ?? []).map((row) => Number(row.slotNumber ?? row.slot_number) || 0)));
   const headings = days.map((day, index) =>
@@ -213,6 +217,11 @@ export function renderWeekGridMarkup(days = [], mobileDay = 0) {
   const labels = Array.from({ length: maxSlot }, (_, index) =>
     `<div class="week-slot-label" data-grid-column="1" data-grid-row="${index + 2}" aria-label="Урок ${index + 1}">${index + 1}</div>`
   ).join('');
-  const cells = days.map((day, index) => renderWeekSlotCellsHtml(day.rows ?? [], index, mobileDay, maxSlot)).join('');
+  const cells = days.map((day, index) => {
+    if (!(day.rows ?? []).length) {
+      return `<div class="week-day-empty ${index === mobileDay ? '' : 'is-mobile-hidden'}" data-week-day-index="${index}" data-grid-column="${index + 2}" data-grid-row="2" data-grid-row-span="${maxSlot}">${escapeHtml(day.emptyLabel || 'Канікули або уроків немає')}</div>`;
+    }
+    return renderWeekSlotCellsHtml(day.rows, index, mobileDay, maxSlot);
+  }).join('');
   return headings + labels + cells;
 }
