@@ -52,7 +52,7 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
         ${message ? `<p class="academic-notice" role="${messageRole}">${esc(message)}</p>` : ''}
         ${previewRows ? `<section class="academic-preview" aria-live="polite"><h2 data-preview-heading tabindex="-1">Прев’ю генерації уроків</h2>${previewRows.length ? `<div class="table-wrap"><table><thead><tr><th>Клас</th><th>Предмет</th><th>Нові</th><th>Є</th><th>Неробочі дні</th><th>Прибрати</th><th>Залишити з даними</th></tr></thead><tbody>${previewRows.map((row) => `<tr><td>${esc(row.classGrade)}-${esc(row.classLetter)}</td><td>${esc(row.subjectName)}</td><td>${esc(row.toCreate)}</td><td>${esc(row.alreadyExist)}</td><td>${esc(row.skippedCalendar)}</td><td>${esc(row.toRemove)}</td><td>${esc(row.keptWithData)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Для цього семестру поки немає журналів для генерації.</p>'}</section>` : ''}
         <section class="academic-card" aria-labelledby="terms-heading"><h2 id="terms-heading">Семестри</h2><p class="muted">Задайте межі двох семестрів навчального року.</p><div class="academic-term-list">${yearTerms.map((term) => termForm(term, term.number)).join("")}${missingTerms.map((number) => termForm({ schoolYear: year }, number)).join("")}
-          <button type="button" class="secondary-button" data-settings-action="add-school-year">Додати ${schoolYearLabel(Math.max(year, ...years) + 1)}</button></div></section>
+          <button type="button" class="secondary-button" data-settings-action="add-school-year" ${loadingBellSchedule ? 'disabled' : ''}>Додати ${schoolYearLabel(Math.max(year, ...years) + 1)}</button></div></section>
         <section class="academic-card" aria-labelledby="calendar-heading"><h2 id="calendar-heading">Неробочі дні</h2><form class="academic-calendar-form" data-calendar-form>
           <label>Від<input name="from" type="date" required></label><label>До (необов’язково)<input name="to" type="date"></label>
           <label>Тип<select name="kind"><option value="holiday">Свято</option><option value="break">Канікули</option><option value="other">Інше</option></select></label>
@@ -122,7 +122,11 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
   const setBusyControls = (value) => {
     app.querySelectorAll('button, input, select').forEach((control) => { control.disabled = value; });
   };
-  const focusField = (formSelector, name) => () => app.querySelector(formSelector)?.elements[name]?.focus();
+  const focusField = (formSelector, name) => () => {
+    const candidate = app.querySelector(formSelector)?.elements[name];
+    const control = candidate?.focus ? candidate : candidate?.[0] ?? candidate?.item?.(0);
+    control?.focus?.();
+  };
   const loadBellScheduleForYear = async (requestedYear, focusSelector = '[data-settings-year]') => {
     captureDrafts({ skipBell: true });
     const requestId = ++bellScheduleRequest;
@@ -193,16 +197,18 @@ export async function renderAcademicSettings({ app, repo, onBack, confirmDelete 
       busy = false; draw(focusField('[data-exception-form]', 'day'));
     });
     app.querySelectorAll('[data-settings-action]').forEach((button) => button.addEventListener('click', async () => {
-      if (busy) return;
+      if (busy || loadingBellSchedule) return;
       captureDrafts();
       const action = button.dataset.settingsAction, day = button.dataset.day;
       if (action === 'back') { onBack(); return; }
       if (action === 'add-school-year') {
         const nextYear = Math.max(year, ...terms.map((term) => Number(term.schoolYear))) + 1;
-        await loadBellScheduleForYear(nextYear);
-        message = '';
-        messageRole = 'status';
-        draw('[data-settings-year]');
+        const loaded = await loadBellScheduleForYear(nextYear);
+        if (loaded) {
+          message = '';
+          messageRole = 'status';
+          draw('[data-settings-year]');
+        }
       }
       if (action === 'delete-day') {
         if (!confirmDelete('Видалити цей неробочий день?')) return;
