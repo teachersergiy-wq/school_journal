@@ -680,7 +680,7 @@ export class MockJournalRepository {
   async generateLessonsPreview(termId) {
     if (!this.settingsTerms.some((term) => term.id === termId)) throw new Error('Семестр не знайдено.');
     return (await this.getJournals()).slice(0, 1).map((journal) => ({
-      journalId: journal.id, classGrade: Number(journal.classGrade ?? String(journal.className ?? '').match(/\\d+/)?.[0] ?? 0),
+      journalId: journal.id, classGrade: Number(journal.classGrade ?? String(journal.className ?? '').match(/\d+/)?.[0] ?? 0),
       classLetter: journal.classLetter ?? 'А', subjectName: journal.subject, toCreate: 0,
       alreadyExist: 0, skippedCalendar: 0, toRemove: 0, keptWithData: 0
     }));
