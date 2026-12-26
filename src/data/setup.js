@@ -46,3 +46,16 @@ export function parseStudentImport(input, existingNames = []) {
 export function getSchoolYearOptions(years = [], selectedYear = null) {
   return years.map((row) => ({ ...row, selected: Number(row.year) === Number(selectedYear) }));
 }
+
+export function decodeStudentCsv(input) {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    try {
+      return new TextDecoder('windows-1251').decode(bytes);
+    } catch {
+      throw new Error('Не вдалося прочитати CSV-файл у UTF-8 або Windows-1251.');
+    }
+  }
+}
