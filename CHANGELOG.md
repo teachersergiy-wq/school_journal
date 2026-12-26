@@ -1,3 +1,8 @@
+## 2026-12-26 — T-098 desktop interface (in progress)
+- Added a keyboard-accessible desktop top navigation for today, week, journals, lesson plans and replacements.
+- Added desktop width and card-layout styles for today's schedule and the seven-day week grid; mobile breakpoints are unchanged.
+- Verification is pending CI and owner browser checks at phone and desktop widths.
+
 ## 2026-12-25 — T-077 lesson-plan editor
 - Added a per-journal, per-term lesson-plan editor with topic editing, add/delete, move up/down, and work-type selection.
 - Added numbered multiline paste parsing, preview, and append-to-end without replacing existing topics.
