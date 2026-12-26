@@ -5,7 +5,7 @@ const WEEKDAYS = [{ value: 1, label: 'Понеділок', short: 'Пн' }, { va
 const schoolYear = (year) => String(year) + '-' + String(Number(year) + 1).slice(-2);
 
 export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmGenerate = (message) => globalThis.confirm(message) }) {
-  let terms = [], journals = [], term = null, from = '', bells = [], entries = [], weekendEntries = [], overflowEntries = [];
+  let terms = [], journals = [], term = null, from = '', bells = [], entries = [], weekendEntries = [], weekendRangeEntries = [], overflowEntries = [];
   let mobileDay = 1, busy = false, message = '', messageRole = 'status', previewRows = null, readiness = null, loadingToken = 0;
   const setCell = (weekday, slotNumber, value) => {
     const key = weekday + ':' + slotNumber;
@@ -38,19 +38,21 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
     validateScheduleRange(day, term.endsOn);
     const token = ++loadingToken;
     from = day;
-    entries = []; weekendEntries = []; overflowEntries = [];
+    entries = []; weekendEntries = []; weekendRangeEntries = []; overflowEntries = [];
     busy = true;
     message = 'Завантажуємо розклад…';
     messageRole = 'status';
     draw('[data-effective-from]');
     try {
-      const [loadedEntries, bellData] = await Promise.all([
+      const [loadedEntries, rangeEntries, bellData] = await Promise.all([
         repo.getWeeklyScheduleForDate(day),
+        repo.getWeeklyScheduleInRange(day, term.endsOn),
         repo.getBellScheduleForYear(term.schoolYear)
       ]);
       if (token !== loadingToken) return;
       entries = loadedEntries.filter((item) => item.weekday <= 5 && item.slotNumber <= Math.max(7, bellData.slots.length)).map((item) => ({ ...item, room: item.room ?? '' }));
       weekendEntries = loadedEntries.filter((item) => item.weekday > 5).map((item) => ({ ...item }));
+      weekendRangeEntries = rangeEntries.filter((item) => item.weekday > 5).map((item) => ({ ...item }));
       overflowEntries = loadedEntries.filter((item) => item.weekday <= 5 && item.slotNumber > Math.max(7, bellData.slots.length)).map((item) => ({ ...item }));
       bells = bellData.slots ?? [];
       readiness = null;
@@ -106,6 +108,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
               <table class="weekly-grid"><thead><tr><th scope="col">Урок</th>${WEEKDAYS.map((day) => `<th scope="col" class="${day.value === mobileDay ? '' : 'is-mobile-hidden'}" data-weekday-heading="${day.value}">${day.label}</th>`).join('')}</tr></thead><tbody>${cells}</tbody></table>
             </div>
             ${weekendEntries.length ? `<p class="weekly-preserved-note" role="status">Записи суботи й неділі (${weekendEntries.length}) буде збережено без змін.</p>` : ''}
+            ${weekendRangeEntries.some((item) => item.validFrom > from || (item.validTo && item.validTo < term?.endsOn)) ? '<p class="weekly-notice" role="alert">Записи вихідних мають різні дати дії. Збереження заблоковано, щоб не змінити їх непомітно.</p>' : ''}
             ${overflowEntries.length ? `<p class="weekly-preserved-note" role="status">Записи за слотами понад ${rowCount} (${overflowEntries.length}) буде збережено без змін.</p>` : ''}
             <section class="weekly-counts" aria-labelledby="weekly-counts-heading"><h2 id="weekly-counts-heading">Уроків на тиждень</h2><ul>${counts.map((row) => `<li>${esc(row.className)} · ${esc(row.subject)}: <strong>${row.lessonsPerWeek}</strong></li>`).join('')}</ul></section>
             <button type="submit" class="primary-button" data-weekly-save ${busy ? 'disabled' : ''}>Зберегти й перевірити готовність</button>
@@ -181,6 +184,10 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
       event.preventDefault();
       if (busy || !term) return;
       const selectedEntries = [...entries, ...weekendEntries, ...overflowEntries];
+      if (weekendRangeEntries.some((item) => item.validFrom > from || (item.validTo && item.validTo < term.endsOn))) {
+        message = 'Збереження заблоковано: спершу потрібно узгодити записи суботи й неділі з різними датами дії.';
+        messageRole = 'alert'; draw('[data-weekly-save]'); return;
+      }
       try {
         validateScheduleRange(from, term.endsOn);
         validateWeeklyScheduleEntries(selectedEntries, journals);
@@ -188,8 +195,9 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
       busy = true; message = 'Зберігаємо розклад…'; messageRole = 'status'; draw('[data-weekly-save]');
       try {
         await repo.setWeeklySchedule(from, term.endsOn, selectedEntries);
-        const [savedEntries, preview, planCounts, calendarDays, bellData] = await Promise.all([
+        const [savedEntries, rangeEntries, preview, planCounts, calendarDays, bellData] = await Promise.all([
           repo.getWeeklyScheduleForDate(from),
+          repo.getWeeklyScheduleInRange(from, term.endsOn),
           repo.generateLessonsPreview(term.id),
           repo.getLessonPlanCounts(term.id),
           repo.getCalendarDays(term.startsOn, term.endsOn),
@@ -197,6 +205,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
         ]);
         entries = savedEntries.filter((item) => item.weekday <= 5 && item.slotNumber <= Math.max(7, bellData.slots.length)).map((item) => ({ ...item, room: item.room ?? '' }));
         weekendEntries = savedEntries.filter((item) => item.weekday > 5).map((item) => ({ ...item }));
+        weekendRangeEntries = rangeEntries.filter((item) => item.weekday > 5).map((item) => ({ ...item }));
         overflowEntries = savedEntries.filter((item) => item.weekday <= 5 && item.slotNumber > Math.max(7, bellData.slots.length)).map((item) => ({ ...item }));
         previewRows = preview;
         readiness = buildReadiness({ entries, preview, planCounts, calendarDays, bells: bellData.slots ?? [] });
