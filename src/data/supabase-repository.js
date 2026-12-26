@@ -3,6 +3,7 @@ import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
 import { deriveReplacementPeriods } from './replacements.js';
 import { mapDayScheduleRows, mapWeekScheduleRows } from './schedule.js';
+import { mapWeeklyScheduleRow, validateScheduleRange, validateWeeklyScheduleEntries } from './weekly-schedule.js';
 import { expandCalendarRange, mapBellSlotRow, mapCalendarDayRow, mapTermRow, validateBellSlots, validateTerm } from './academic-settings.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
@@ -426,6 +427,49 @@ export class SupabaseJournalRepository {
     } catch {
       throw new Error('Не вдалося завантажити розклад на тиждень. Перевірте доступ і повторіть спробу.');
     }
+  }
+
+  async getWeeklyScheduleForDate(day) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата розкладу.');
+    try {
+      const rows = await this.client.get('schedule_entries', {
+        select: 'id,weekday,slot_number,journal_id,room,valid_from,valid_to',
+        valid_from: 'lte.' + day,
+        or: '(valid_to.is.null,valid_to.gte.' + day + ')',
+        order: 'weekday.asc,slot_number.asc'
+      });
+      return (rows ?? []).map(mapWeeklyScheduleRow);
+    } catch {
+      throw new Error('Не вдалося завантажити тижневий розклад. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async setWeeklySchedule(from, to, input) {
+    const range = validateScheduleRange(from, to);
+    const entries = validateWeeklyScheduleEntries(input);
+    try {
+      return await this.client.rpc('set_weekly_schedule', {
+        p_from: range.from, p_to: range.to,
+        p_entries: entries.map((entry) => ({
+          weekday: entry.weekday, slot_number: entry.slotNumber,
+          journal_id: entry.journalId, ...(entry.room ? { room: entry.room } : {})
+        }))
+      });
+    } catch (error) {
+      if (error?.code === '23P01') throw new Error('Дати розкладу перетинаються з іншим записом цього вчителя.');
+      if (error?.code === '23505') throw new Error('У цьому класі вже є інший урок у вибраному слоті.');
+      throw new Error(error?.message || 'Не вдалося зберегти тижневий розклад. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async getLessonPlanCounts(termId) {
+    if (!termId) throw new Error('Оберіть семестр.');
+    const rows = await this.client.get('lesson_plan_items', {
+      select: 'journal_id', term_id: 'eq.' + termId
+    });
+    const counts = {};
+    for (const row of rows ?? []) counts[row.journal_id] = (counts[row.journal_id] ?? 0) + 1;
+    return counts;
   }
 
   async getBellSlots(day) {
