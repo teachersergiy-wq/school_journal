@@ -347,3 +347,44 @@ test('adding year 2027 loads its bell schedule and switching back restores 2026 
   await pending;
   assert.match(app.innerHTML, /value="08:30"/);
 });
+
+
+test('failed new school-year load keeps the error visible', async () => {
+  const app = new App();
+  const repo = makeRepo({
+    async getTerms() { return termRows.filter((term) => term.schoolYear === 2026); },
+    async getBellScheduleForYear(year) {
+      if (year === 2027) throw new Error('Тестова помилка нового року');
+      return { terms: [], slots: slot('08:30', '09:15') };
+    }
+  });
+  await render(app, repo);
+  const addYear = app.buttons.find((button) => button.dataset.settingsAction === 'add-school-year');
+  await addYear.listeners.get('click')[0]({ currentTarget: addYear, target: addYear });
+  assert.match(app.innerHTML, /Тестова помилка нового року/);
+  assert.match(app.innerHTML, /role="alert"/);
+});
+
+test('adding a school year cannot be repeated while its bell schedule is loading', async () => {
+  const app = new App();
+  let resolveSchedule;
+  const requests = [];
+  const repo = makeRepo({
+    async getTerms() { return termRows.filter((term) => term.schoolYear === 2026); },
+    getBellScheduleForYear(year) {
+      requests.push(year);
+      if (year === 2027) return new Promise((resolve) => { resolveSchedule = resolve; });
+      return Promise.resolve({ terms: [], slots: slot('08:30', '09:15') });
+    }
+  });
+  await render(app, repo);
+  const addYear = app.buttons.find((button) => button.dataset.settingsAction === 'add-school-year');
+  const click = addYear.listeners.get('click')[0];
+  const pending = click({ currentTarget: addYear, target: addYear });
+  await Promise.resolve();
+  await click({ currentTarget: addYear, target: addYear });
+  assert.deepEqual(requests, [2027]);
+  resolveSchedule({ terms: [], slots: slot('09:00', '09:45') });
+  await pending;
+  assert.equal(app.querySelector('[data-settings-year]').value, '2027');
+});
