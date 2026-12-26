@@ -92,3 +92,57 @@ test('room change does not redraw the screen or detach the save control', async 
   await app.querySelector('[data-weekly-form]').fire('change',{target:room});
   assert.equal(app.renders,renders); assert.equal(app.querySelector('[data-weekly-save]'),save);
 });
+
+test('effective date waits for blur or Enter instead of reloading on every change', async () => {
+  let loads = 0;
+  const app = await screen(baseRepo({ async getWeeklyScheduleForDate(date) { loads++; return [row(1, date)]; } }));
+  const input = app.querySelector('[data-effective-from]');
+  const renders = app.renders;
+  input.value = '2026-10-01';
+  await input.fire('change');
+  assert.equal(loads, 1);
+  assert.equal(app.renders, renders);
+  await input.fire('blur');
+  assert.equal(loads, 2);
+  assert.equal(app.querySelector('[data-effective-from]').value, '2026-10-01');
+  const next = app.querySelector('[data-effective-from]');
+  next.value = '2026-10-02';
+  let prevented = false;
+  await next.fire('keydown', { key: 'Enter', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(loads, 3);
+  assert.equal(app.querySelector('[data-effective-from]').value, '2026-10-02');
+});
+
+test('a schedule ending on semester end shows no replacement warning or confirmation', async () => {
+  let confirmations = 0, saves = 0;
+  const app = await screen(baseRepo({
+    async getWeeklyScheduleInRange() { return [{ ...row(1, term.startsOn), validTo: term.endsOn }]; },
+    async setWeeklySchedule() { saves++; }
+  }), { confirmReplace() { confirmations++; return true; } });
+  assert.doesNotMatch(app.html, /потрібно підтвердити заміну/);
+  await app.querySelector('[data-weekly-form]').fire('submit');
+  assert.equal(saves, 1);
+  assert.equal(confirmations, 0);
+});
+
+test('saving refreshes weekday range state before the next save', async () => {
+  let rangeCalls = 0, confirmations = 0, saves = 0;
+  const app = await screen(baseRepo({
+    async getWeeklyScheduleInRange() {
+      rangeCalls++;
+      return rangeCalls === 1
+        ? [row(1, term.startsOn), row(2, '2026-10-01')]
+        : [{ ...row(1, term.startsOn), validTo: term.endsOn }];
+    },
+    async setWeeklySchedule() { saves++; }
+  }), { confirmReplace() { confirmations++; return true; } });
+  assert.match(app.html, /2026-10-01/);
+  await app.querySelector('[data-weekly-form]').fire('submit');
+  assert.equal(confirmations, 1);
+  assert.doesNotMatch(app.html, /2026-10-01/);
+  assert.doesNotMatch(app.html, /потрібно підтвердити заміну/);
+  await app.querySelector('[data-weekly-form]').fire('submit');
+  assert.equal(saves, 2);
+  assert.equal(confirmations, 1);
+});
