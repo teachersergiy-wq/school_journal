@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderAcademicSettings } from '../src/academic-settings-ui.js';
 
-const attrs = (html) => Object.fromEntries([...html.matchAll(/([a-zA-Z][\w-]*)="([^"]*)"/g)].map((match) => [match[1], match[2]]));
+const attrs = (html) => {
+  const result = Object.fromEntries([...html.matchAll(/([a-zA-Z][\w-]*)="([^"]*)"/g)].map((match) => [match[1], match[2]]));
+  for (const match of html.matchAll(/(?:^|\s)(data-[\w-]+)(?=\s|$)/g)) result[match[1]] ??= '';
+  return result;
+};
 const dataset = (values) => Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith('data-')).map(([key, value]) => [key.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
 
 class Control {
