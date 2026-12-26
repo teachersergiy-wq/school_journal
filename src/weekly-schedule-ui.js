@@ -1,4 +1,4 @@
-import { countLessonsPerJournal, validateScheduleRange, validateWeeklyScheduleEntries } from './data/weekly-schedule.js';
+import { buildWeeklyReadiness, countLessonsPerJournal, validateScheduleRange, validateWeeklyScheduleEntries } from './data/weekly-schedule.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const WEEKDAYS = [{ value: 1, label: 'Понеділок', short: 'Пн' }, { value: 2, label: 'Вівторок', short: 'Вт' }, { value: 3, label: 'Середа', short: 'Ср' }, { value: 4, label: 'Четвер', short: 'Чт' }, { value: 5, label: "П’ятниця", short: 'Пт' }];
@@ -208,7 +208,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
         weekendRangeEntries = rangeEntries.filter((item) => item.weekday > 5).map((item) => ({ ...item }));
         overflowEntries = savedEntries.filter((item) => item.weekday <= 5 && item.slotNumber > Math.max(7, bellData.slots.length)).map((item) => ({ ...item }));
         previewRows = preview;
-        readiness = buildReadiness({ entries, preview, planCounts, calendarDays, bells: bellData.slots ?? [] });
+        readiness = buildWeeklyReadiness({ entries, preview, planCounts, calendarDays, bells: bellData.slots ?? [] });
         message = 'Розклад збережено. Перевірте готовність перед генерацією уроків.';
         messageRole = 'status';
       } catch (error) {
@@ -230,20 +230,6 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, confirmG
     });
     if (focusSelector) app.querySelector(focusSelector)?.focus();
     if (busy) app.querySelectorAll('button, input, select').forEach((control) => { control.disabled = true; });
-  }
-
-  function buildReadiness({ entries: configured, preview, planCounts, calendarDays, bells: bellSlots }) {
-    const warnings = [];
-    if (!configured.some((entry) => entry.weekday <= 5)) warnings.push('Для семестру ще не задано тижневий розклад.');
-    if (!bellSlots.length) warnings.push('Для цього навчального року не задано дзвінки.');
-    if (!calendarDays.length) warnings.push('Для семестру не внесено неробочі дні.');
-    for (const row of preview) {
-      const topicCount = Number(planCounts[row.journalId] ?? 0);
-      const lessonCount = Number(row.toCreate ?? 0) + Number(row.alreadyExist ?? 0);
-      if (topicCount < lessonCount) warnings.push(`${row.classGrade}-${row.classLetter} · ${row.subjectName}: тем (${topicCount}) менше, ніж уроків (${lessonCount}).`);
-      if (topicCount > lessonCount) warnings.push(`${row.classGrade}-${row.classLetter} · ${row.subjectName}: тем (${topicCount}) більше, ніж уроків (${lessonCount}).`);
-    }
-    return { warnings, lessonCount: preview.reduce((total, row) => total + Number(row.toCreate ?? 0), 0) };
   }
 
   function renderReadiness(result, preview) {
