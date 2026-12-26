@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MockJournalRepository } from '../src/data.js';
-import { buildWeeklyReadiness, countLessonsPerJournal, validateScheduleRange, validateWeeklyScheduleEntries } from '../src/data/weekly-schedule.js';
+import { buildWeeklyReadiness, countLessonsPerJournal, getScheduleChangeDates, validateEffectiveDate, validateScheduleRange, validateWeeklyScheduleEntries } from '../src/data/weekly-schedule.js';
 
 const journals = [
   { id: 'journal-a', classId: 'class-a', className: '8-А', subject: 'Алгебра' },
@@ -75,4 +75,19 @@ test('readiness lists missing schedule, bells, calendar days, and topic count mi
   assert.ok(result.warnings.some((warning) => warning.includes('неробочі дні')));
   assert.ok(result.warnings.some((warning) => warning.includes('тем (7) більше')));
   assert.ok(result.warnings.some((warning) => warning.includes('тем (1) менше')));
+});
+
+test('validates effective date against the selected semester and lists weekday version boundaries', () => {
+  const selected = { startsOn: '2027-01-11', endsOn: '2027-05-28' };
+  assert.equal(validateEffectiveDate(selected, '2027-02-03'), '2027-02-03');
+  assert.throws(() => validateEffectiveDate(selected, '2027-01-10'), /межах обраного семестру/);
+  assert.throws(() => validateEffectiveDate(selected, '2027-05-29'), /межах обраного семестру/);
+  assert.deepEqual(getScheduleChangeDates([
+    { validFrom: '2027-01-11', validTo: null },
+    { validFrom: '2027-03-02', validTo: null },
+    { validFrom: '2027-01-11', validTo: '2027-05-28' }
+  ], '2027-01-11', '2027-05-28'), [
+    '2027-03-02 — початок версії',
+    '2027-05-28 — останній день версії'
+  ]);
 });
