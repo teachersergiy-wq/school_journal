@@ -26,8 +26,25 @@ const assessmentKindLabels = {
   board: 'біля дошки'
 };
 
+function desktopNav() {
+  const active = s.screen === 'home' ? 'home'
+    : s.screen === 'week' ? 'week'
+    : s.screen === 'plan-editor' ? 'plan-editor'
+    : s.screen === 'replacements' ? 'replacements'
+    : 'journals';
+  const item = (screen, action, icon, label) =>
+    `<button type="button" class="nav-item ${active === screen ? 'active' : ''}" data-action="${action}" ${active === screen ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span><small>${label}</small></button>`;
+  return '<nav class="desktop-nav" aria-label="Головна навігація">'
+    + item('home', 'home', '⌂', 'Сьогодні')
+    + item('week', 'week', '▦', 'Тиждень')
+    + item('journals', 'journals', '▤', 'Журнали')
+    + item('plan-editor', 'lesson-plan', '▧', 'План уроків')
+    + item('replacements', 'replacements', '↔', 'Заміни')
+    + '</nav>';
+}
+
 function header(title, back = true) {
-  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? '<button class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}</header>`;
+  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? desktopNav() : ''}${s.user ? '<button class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}</header>`;
 }
 
 function nav() {
@@ -1369,7 +1386,10 @@ document.addEventListener('click', (e) => {
   }
   if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null);
   if (b.dataset.action === 'grid') openJournalGrid();
-  if (b.dataset.action === 'lesson-plan') openLessonPlanEditor();
+  if (b.dataset.action === 'lesson-plan') {
+    if (s.journal) openLessonPlanEditor();
+    else { s.nav = navigateTo(s.nav, 'journals'); s.screen = 'journals'; render(); }
+  }
   if (b.dataset.action === 'plan-add') { s.planEditorItems.push({ id: null, topic: '', workType: null, inUse: false }); s.planEditorPastePreview = null; render(); app.querySelector('[data-plan-topic="' + (s.planEditorItems.length - 1) + '"]')?.focus(); }
   if (b.dataset.action === 'plan-delete') { const index = Number(b.dataset.index); if (!s.planEditorItems[index]?.inUse) { s.planEditorItems.splice(index, 1); render(); } }
   if (b.dataset.action === 'plan-move') { const index = Number(b.dataset.index), next = index + Number(b.dataset.offset); if (next >= 0 && next < s.planEditorItems.length) { [s.planEditorItems[index], s.planEditorItems[next]] = [s.planEditorItems[next], s.planEditorItems[index]]; render(); app.querySelector('[data-plan-topic="' + next + '"]')?.focus(); } }
