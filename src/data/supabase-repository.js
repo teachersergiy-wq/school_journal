@@ -3,6 +3,7 @@ import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
 import { deriveReplacementPeriods } from './replacements.js';
 import { mapDayScheduleRows, mapWeekScheduleRows } from './schedule.js';
+import { expandCalendarRange, mapBellSlotRow, mapCalendarDayRow, mapTermRow, validateBellSlots, validateTerm } from './academic-settings.js';
 
 const relation = (value) => Array.isArray(value) ? value[0] ?? null : value ?? null;
 const toArray = (value) => {
@@ -769,4 +770,78 @@ export class SupabaseJournalRepository {
       students
     };
   }
+  async getTerms() {
+    const rows = await this.client.get('terms', { select: 'id,school_year,number,name,starts_on,ends_on', order: 'school_year.asc,number.asc' });
+    return (rows ?? []).map(mapTermRow);
+  }
+  async saveTerm(values) {
+    const term = validateTerm(values, await this.getTerms());
+    const row = { school_year: term.schoolYear, number: term.number, name: term.name, starts_on: term.startsOn, ends_on: term.endsOn };
+    const rows = term.id ? await this.client.patch('terms', { id: 'eq.' + term.id }, row) : await this.client.insert('terms', row);
+    return mapTermRow(rows?.[0] ?? { id: term.id, ...row });
+  }
+  async getCalendarDays(from = null, to = null) {
+    const query = { select: 'day,kind,name', order: 'day.asc' };
+    if (from && to) query.and = '(day.gte.' + from + ',day.lte.' + to + ')';
+    else if (from) query.day = 'gte.' + from;
+    else if (to) query.day = 'lte.' + to;
+    return (await this.client.get('calendar_days', query) ?? []).map(mapCalendarDayRow);
+  }
+  async saveCalendarDaysRange(values) {
+    const rows = expandCalendarRange(values);
+    await this.client.upsert('calendar_days', rows, { on_conflict: 'day' });
+    return rows.map(mapCalendarDayRow);
+  }
+  async deleteCalendarDay(day) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата.');
+    return this.client.delete('calendar_days', { day: 'eq.' + day });
+  }
+  async getBellScheduleForYear(schoolYear) {
+    const terms = (await this.getTerms()).filter((term) => term.schoolYear === Number(schoolYear)).sort((a, b) => a.number - b.number);
+    if (!terms.length) return { terms, slots: [] };
+    const rows = await this.client.get('bell_slots', { select: 'term_id,slot_number,starts_at,ends_at', term_id: 'in.(' + terms.map((term) => term.id).join(',') + ')', order: 'slot_number.asc' });
+    const byTerm = new Map();
+    for (const row of rows ?? []) { if (!byTerm.has(row.term_id)) byTerm.set(row.term_id, []); byTerm.get(row.term_id).push(mapBellSlotRow(row)); }
+    return { terms, slots: byTerm.get(terms[0].id) ?? [] };
+  }
+  async saveBellScheduleForYear(schoolYear, values) {
+    const slots = validateBellSlots(values);
+    const terms = (await this.getTerms()).filter((term) => term.schoolYear === Number(schoolYear));
+    if (terms.length !== 2 || !terms.some((term) => term.number === 1) || !terms.some((term) => term.number === 2)) throw new Error('Спершу створіть обидва семестри навчального року.');
+    const rows = terms.flatMap((term) => slots.map((slot) => ({ term_id: term.id, slot_number: slot.number, starts_at: slot.startsAt, ends_at: slot.endsAt })));
+    await this.client.upsert('bell_slots', rows, { on_conflict: 'term_id,slot_number' });
+    await this.client.delete('bell_slots', { term_id: 'in.(' + terms.map((term) => term.id).join(',') + ')', slot_number: 'gt.' + slots.length });
+    return slots;
+  }
+  async getBellExceptions(from = null, to = null) {
+    const query = { select: 'day,name', order: 'day.asc' };
+    if (from && to) query.and = '(day.gte.' + from + ',day.lte.' + to + ')';
+    else if (from) query.day = 'gte.' + from;
+    else if (to) query.day = 'lte.' + to;
+    const rows = await this.client.get('bell_day_exceptions', query);
+    if (!rows?.length) return [];
+    const days = rows.map((row) => row.day);
+    const slots = await this.client.get('bell_day_exception_slots', { select: 'day,slot_number,starts_at,ends_at', day: 'in.(' + days.join(',') + ')', order: 'slot_number.asc' });
+    return rows.map((row) => ({ day: row.day, name: row.name ?? '', slots: (slots ?? []).filter((slot) => slot.day === row.day).map(mapBellSlotRow) }));
+  }
+  async saveBellException(values) {
+    const day = String(values.day ?? ''), name = String(values.name ?? '').trim();
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)) throw new Error('Вкажіть дату скороченого дня.');
+    if (name.length > 100) throw new Error('Назва має містити до 100 символів.');
+    const slots = validateBellSlots(values.slots);
+    await this.client.upsert('bell_day_exceptions', { day, name: name || null }, { on_conflict: 'day' });
+    await this.client.upsert('bell_day_exception_slots', slots.map((slot) => ({ day, slot_number: slot.number, starts_at: slot.startsAt, ends_at: slot.endsAt })), { on_conflict: 'day,slot_number' });
+    await this.client.delete('bell_day_exception_slots', { day: 'eq.' + day, slot_number: 'gt.' + slots.length });
+    return { day, name, slots };
+  }
+  async deleteBellException(day) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(day ?? ''))) throw new Error('Некоректна дата.');
+    return this.client.delete('bell_day_exceptions', { day: 'eq.' + day });
+  }
+  async generateLessonsPreview(termId) {
+    if (!termId) throw new Error('Оберіть семестр для попереднього перегляду.');
+    const rows = await this.client.rpc('generate_lessons_preview', { p_term_id: termId });
+    return (rows ?? []).map((row) => ({ journalId: row.journal_id, classGrade: Number(row.class_grade), classLetter: row.class_letter, subjectName: row.subject_name, toCreate: Number(row.to_create ?? 0), alreadyExist: Number(row.already_exist ?? 0), skippedCalendar: Number(row.skipped_calendar ?? 0), toRemove: Number(row.to_remove ?? 0), keptWithData: Number(row.kept_with_data ?? 0) }));
+  }
+
 }
