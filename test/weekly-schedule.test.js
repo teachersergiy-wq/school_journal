@@ -24,7 +24,7 @@ test('validation catches a teacher slot clash and invalid weekdays before saving
   assert.throws(() => validateWeeklyScheduleEntries([
     { weekday: 1, slotNumber: 2, journalId: 'journal-a' },
     { weekday: 1, slotNumber: 2, journalId: 'journal-b' }
-  ], journals), /дні й номер уроку/);
+  ], journals), /дні й номері уроку/);
   assert.throws(() => validateWeeklyScheduleEntries([{ weekday: 8, slotNumber: 1, journalId: 'journal-a' }], journals), /День тижня/);
 });
 
