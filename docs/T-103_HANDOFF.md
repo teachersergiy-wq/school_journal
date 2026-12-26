@@ -10,8 +10,8 @@ CHANGED:
 
 VERIFIED:
 - Local npm test: 166/166 passed. npm run check passed.
-- CI verification is pending.
-- Responsive layout is implemented with native controls and a desktop grid. Manual browser checks at 360px and 1024px remain pending.
+- CI run 52020883074 passed at 70e62f5: 166/166 tests, static checks, build, and Pages subpath.
+- Responsive layout uses native controls and a desktop grid. Manual browser checks at 360px and 1024px remain pending.
 
 DECISIONS:
 - No schema changes. A non-working day entry indicates calendar setup because the existing data has no explicit completion flag.
