@@ -60,3 +60,17 @@ export function countLessonsPerJournal(entries = [], journals = []) {
   }
   return journals.map((journal) => ({ journalId: journal.id, className: journal.className, subject: journal.subject, lessonsPerWeek: counts.get(journal.id) ?? 0 }));
 }
+
+export function buildWeeklyReadiness({ entries = [], preview = [], planCounts = {}, calendarDays = [], bells = [] }) {
+  const warnings = [];
+  if (!entries.some((entry) => entry.weekday <= 5)) warnings.push('Для семестру ще не задано тижневий розклад.');
+  if (!bells.length) warnings.push('Для цього навчального року не задано дзвінки.');
+  if (!calendarDays.length) warnings.push('Для семестру не внесено неробочі дні.');
+  for (const row of preview) {
+    const topicCount = Number(planCounts[row.journalId] ?? 0);
+    const lessonCount = Number(row.toCreate ?? 0) + Number(row.alreadyExist ?? 0);
+    if (topicCount < lessonCount) warnings.push(`${row.classGrade}-${row.classLetter} · ${row.subjectName}: тем (${topicCount}) менше, ніж уроків (${lessonCount}).`);
+    if (topicCount > lessonCount) warnings.push(`${row.classGrade}-${row.classLetter} · ${row.subjectName}: тем (${topicCount}) більше, ніж уроків (${lessonCount}).`);
+  }
+  return { warnings, lessonCount: preview.reduce((total, row) => total + Number(row.toCreate ?? 0), 0) };
+}
