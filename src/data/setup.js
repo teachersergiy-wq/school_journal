@@ -24,6 +24,7 @@ export function parseStudentImport(input, existingNames = []) {
   const existing = new Set(existingNames.map((name) => normalizeStudentName(name).toLocaleLowerCase('uk')));
   return lines.map((line, index) => {
     const raw = line.trim();
+    if (index === 0 && /^(full_name|name|піп|прізвище та ім.?я)$/i.test(raw.replace(/^\uFEFF/, ''))) return { line: index + 1, name: raw, status: 'header', message: 'Заголовок CSV' };
     if (!raw) return { line: index + 1, name: '', status: 'empty', message: 'Порожній рядок' };
     let name = raw;
     if (raw.includes(',')) {
