@@ -1,3 +1,8 @@
+## 2026-12-26 — T-100 class and journal setup
+- Added class creation and editing, student add/rename/deactivation, and a duplicate-aware student import preview with confirmation and one batch request.
+- Added subject and journal creation with duplicate-friendly validation in the mock and Supabase repositories.
+- Added responsive setup forms and validation/import tests; no database schema changes.
+
 ## 2026-12-25 — T-077 lesson-plan editor
 - Added a per-journal, per-term lesson-plan editor with topic editing, add/delete, move up/down, and work-type selection.
 - Added numbered multiline paste parsing, preview, and append-to-end without replacing existing topics.
