@@ -109,15 +109,20 @@ export async function renderAcademicSettings({ app, repo, onBack }) {
       if (action === 'cancel-exception-edit') { editingException = null; draw(); }
       if (action === 'add-slot') {
         const group = button.dataset.slotGroup;
-        const list = app.querySelector(group === 'bell' ? '[data-bell-form] .academic-slot-list' : '[data-exception-form] .academic-slot-list');
-        const values = slotsFrom(list.closest('form'));
+        const form = button.closest('form');
+        const values = slotsFrom(form);
         if (values.length < 10) values.push({ number: values.length + 1, startsAt: '', endsAt: '' });
-        list.innerHTML = timeInputs(values, group); bind(); list.querySelector('input:last-of-type')?.focus();
+        if (group === 'bell') schedule = values;
+        else editingException = { day: form.elements.day.value, name: form.elements.name.value, slots: values };
+        draw();
+        app.querySelector(group === 'bell' ? '[data-bell-form] .academic-slot-row:last-child input' : '[data-exception-form] .academic-slot-row:last-child input')?.focus();
       }
       if (action === 'remove-slot') {
         const group = button.dataset.slotGroup, form = button.closest('form'), values = slotsFrom(form);
         if (values.length > 1) values.splice(Number(button.dataset.slotIndex), 1);
-        form.querySelector('.academic-slot-list').innerHTML = timeInputs(values, group); bind();
+        if (group === 'bell') schedule = values;
+        else editingException = { day: form.elements.day.value, name: form.elements.name.value, slots: values };
+        draw();
       }
       if (action === 'preview') {
         busy = true; message = 'Завантажую прев’ю…'; messageRole = 'status'; draw();
