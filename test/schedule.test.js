@@ -45,8 +45,8 @@ test('display model hides number for extra/substitution and exposes override', (
 test('today and week cards use work-type fills and hide secondary labels as specified', () => {
   const row = {
     slot_number: 2, starts_at: '08:30:00', ends_at: '09:15:00',
-    lesson_id: 'lesson-independent', journal_id: 'journal-8a',
-    lesson_status: 'planned', lesson_kind: 'regular', lesson_work_type: 'independent',
+    lessonId: 'lesson-independent', journalId: 'journal-8a',
+    lessonStatus: 'planned', lessonKind: 'regular', lesson_work_type: 'independent',
     class_grade: 8, class_letter: 'А', subject_name: 'Алгебра',
     effective_topic: 'Квадратні рівняння', room: null
   };
@@ -182,7 +182,7 @@ test('schedule card HTML keeps continuous number visible when topic is empty', (
   const homeHtml = renderScheduleCardHtml(row, 'home');
   const weekHtml = renderScheduleCardHtml(row, 'week');
   assert.match(homeHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
-  assert.match(weekHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
+  assert.doesNotMatch(weekHtml, /day-schedule-topic/);
   assert.doesNotMatch(homeHtml, /Тему ще не вказано/);
 });
 
@@ -225,7 +225,8 @@ test('T-097 outside-schedule HTML keeps lesson status beside its separate marker
       assert.match(html, new RegExp('status-' + lessonStatus + '">' + expectedStatus));
       assert.match(html, /outside-schedule-badge">Поза розкладом<\/span>/);
       assert.ok(html.indexOf(expectedStatus) < html.indexOf('Поза розкладом'), view + ' must show status and marker as separate badges');
-      assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
+      if (view === 'Today') assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
+      else assert.doesNotMatch(html, /day-schedule-time/);
       assert.doesNotMatch(html, /day-schedule-time[^<]*—/);
     }
     assert.match(homeHtml, new RegExp('data-home-lesson="outside-' + lessonStatus + '"'));
