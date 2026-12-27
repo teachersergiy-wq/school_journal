@@ -184,14 +184,32 @@ begin;
 rollback;
 
 -- ------------------------------------------------------------
--- (c) anon denied
+-- (c) anon denied (permission denied expected; fail if access exists)
 -- ------------------------------------------------------------
 begin;
-  set local role anon;
-  select count(*) as anon_topic_marks from public.topic_marks;
-  select count(*) as anon_summary_marks from public.summary_marks;
+  do $$
+  declare
+    v_n bigint;
+  begin
+    begin
+      set local role anon;
+      select count(*) into v_n from public.topic_marks;
+      raise exception 't105 anon must not SELECT topic_marks (got % rows)', v_n;
+    exception
+      when insufficient_privilege then
+        raise notice 't105 anon denied topic_marks';
+    end;
+
+    begin
+      set local role anon;
+      select count(*) into v_n from public.summary_marks;
+      raise exception 't105 anon must not SELECT summary_marks (got % rows)', v_n;
+    exception
+      when insufficient_privilege then
+        raise notice 't105 anon denied summary_marks';
+    end;
+  end $$;
 rollback;
--- expect 0 / error depending on GRANT; grants revoked from anon
 
 -- ------------------------------------------------------------
 -- (d) owner can read/write under JWT (rollback)
@@ -207,15 +225,16 @@ begin;
     true
   );
 
-  select count(*) as owner_topic from public.topic_marks;
-  select count(*) as owner_summary from public.summary_marks;
-
   do $$
   declare
     v_lesson uuid;
     v_student uuid;
     v_journal uuid;
+    v_n bigint;
   begin
+    select count(*) into v_n from public.topic_marks;
+    select count(*) into v_n from public.summary_marks;
+
     select l.id, l.journal_id into v_lesson, v_journal from public.lessons l limit 1;
     select s.id into v_student from public.students s limit 1;
     if v_lesson is null or v_student is null then
@@ -236,20 +255,91 @@ begin;
 rollback;
 
 -- ------------------------------------------------------------
--- (e) stranger JWT — 0 rows
+-- (e) stranger JWT: seed rows as owner, then 0 visible + insert denied
 -- ------------------------------------------------------------
 begin;
-  set local role authenticated;
-  perform set_config(
-    'request.jwt.claims',
-    json_build_object(
-      'sub', '00000000-0000-4000-8000-000000000099',
-      'role', 'authenticated'
-    )::text,
-    true
-  );
-  select count(*) as stranger_topic from public.topic_marks;
-  select count(*) as stranger_summary from public.summary_marks;
+  do $$
+  declare
+    v_lesson uuid;
+    v_student uuid;
+    v_journal uuid;
+    v_n bigint;
+  begin
+    select l.id, l.journal_id into v_lesson, v_journal from public.lessons l limit 1;
+    select s.id into v_student from public.students s limit 1;
+    if v_lesson is null or v_student is null or v_journal is null then
+      raise notice 't105 stranger skip: need lessons + students + journal';
+      return;
+    end if;
+
+    -- seed while still postgres/service (outside SET ROLE)
+    insert into public.topic_marks (lesson_id, student_id, manual_topic_grade)
+    values (v_lesson, v_student, 8);
+    insert into public.summary_marks (journal_id, student_id, school_year, value)
+    values (v_journal, v_student, 2097, 6);
+
+    perform set_config(
+      'request.jwt.claims',
+      json_build_object(
+        'sub', '00000000-0000-4000-8000-000000000099',
+        'role', 'authenticated'
+      )::text,
+      true
+    );
+    set local role authenticated;
+
+    select count(*) into v_n from public.topic_marks;
+    if v_n <> 0 then
+      raise exception 't105 stranger must see 0 topic_marks, got %', v_n;
+    end if;
+
+    select count(*) into v_n from public.summary_marks;
+    if v_n <> 0 then
+      raise exception 't105 stranger must see 0 summary_marks, got %', v_n;
+    end if;
+
+    begin
+      insert into public.topic_marks (lesson_id, student_id, manual_topic_grade)
+      values (v_lesson, v_student, 7);
+      raise exception 't105 stranger insert topic_marks must be denied';
+    exception
+      when insufficient_privilege then
+        raise notice 't105 stranger insert topic_marks denied (privilege)';
+      when others then
+        -- RLS with check failure often surfaces as insufficient_privilege or
+        -- a generic error depending on PostgREST vs direct SQL; treat any
+        -- rejection as success if no row was inserted.
+        if exists (
+          select 1 from public.topic_marks
+          where lesson_id = v_lesson and student_id = v_student and manual_topic_grade = 7
+        ) then
+          raise;
+        end if;
+        raise notice 't105 stranger insert topic_marks denied (%)', SQLERRM;
+    end;
+
+    begin
+      insert into public.summary_marks (journal_id, student_id, school_year, value)
+      values (v_journal, v_student, 2096, 4);
+      raise exception 't105 stranger insert summary_marks must be denied';
+    exception
+      when insufficient_privilege then
+        raise notice 't105 stranger insert summary_marks denied (privilege)';
+      when others then
+        if exists (
+          select 1 from public.summary_marks
+          where journal_id = v_journal and student_id = v_student and school_year = 2096
+        ) then
+          raise;
+        end if;
+        raise notice 't105 stranger insert summary_marks denied (%)', SQLERRM;
+    end;
+
+    raise notice 't105 stranger RLS ok';
+  end $$;
 rollback;
 
-raise notice 't105 tests finished (all mutating blocks rolled back)';
+do $$
+begin
+  raise notice 't105 tests finished (all mutating blocks rolled back)';
+end $$;

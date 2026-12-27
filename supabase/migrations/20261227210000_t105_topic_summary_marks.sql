@@ -56,7 +56,7 @@ create trigger topic_marks_updated_at
   for each row execute function public.set_updated_at();
 
 alter table public.topic_marks enable row level security;
-revoke all on table public.topic_marks from public, anon;
+revoke all on table public.topic_marks from public, anon, authenticated;
 grant select, insert, update, delete on table public.topic_marks to authenticated;
 
 drop policy if exists topic_marks_select on public.topic_marks;
@@ -159,7 +159,7 @@ create trigger summary_marks_updated_at
   for each row execute function public.set_updated_at();
 
 alter table public.summary_marks enable row level security;
-revoke all on table public.summary_marks from public, anon;
+revoke all on table public.summary_marks from public, anon, authenticated;
 grant select, insert, update, delete on table public.summary_marks to authenticated;
 
 drop policy if exists summary_marks_select on public.summary_marks;
