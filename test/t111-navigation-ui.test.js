@@ -66,6 +66,7 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
   globalThis.window = { SCHOOL_JOURNAL_CONFIG: {}, matchMedia: () => ({ matches: true, addEventListener() {} }),
     addEventListener() {}, confirm: () => true, alert: (message) => { throw Error(message); } };
   globalThis.location = { protocol: 'file:' };
+  if (!('navigator' in globalThis)) globalThis.navigator = {};
   const NativeFormData = globalThis.FormData;
   globalThis.FormData = class {
     constructor(form) { this.values = form.formValues ?? { email: 'teacher@example.test', password: 'demo' }; }
