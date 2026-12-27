@@ -2,7 +2,7 @@ import { loadSetupReadiness } from './data/setup-readiness.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
-export async function renderSetupWizard({ app, repo, termId, journalId, today, onBack, onOpen }) {
+export async function renderSetupWizard({ app, repo, termId, journalId, today, focusStep, onBack, onOpen }) {
   let data = null, error = '', request = 0, selectedTerm = termId ?? '', selectedJournal = journalId ?? '';
   async function load(restoreFocus = false) {
     const token = ++request;
@@ -38,4 +38,10 @@ export async function renderSetupWizard({ app, repo, termId, journalId, today, o
     app.querySelectorAll('[data-wizard-step]').forEach((button) => button.addEventListener('click', () => onOpen(button.dataset.wizardStep, selectedTerm, selectedJournal)));
   }
   await load();
+  if (focusStep) {
+    const step = app.querySelector(`[data-wizard-step="${focusStep}"]`);
+    const fallback = app.querySelector('.setup-wizard h1');
+    if (step && !step.disabled) step.focus();
+    else if (fallback) { fallback.setAttribute('tabindex', '-1'); fallback.focus(); }
+  }
 }
