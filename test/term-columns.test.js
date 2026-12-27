@@ -70,3 +70,9 @@ test('data API maps summary marks and writes the proper exclusive scope', async 
   assert.equal(calls[1][2].school_year, 'eq.2026');
   assert.equal(calls[1][2].term_id, 'is.null');
 });
+
+test('summary scopes require a known term or school year', () => {
+  assert.throws(() => summaryScope('term', null, 2026));
+  assert.throws(() => summaryScope('year', first, null));
+  assert.deepEqual(summaryScope('term', first, 2026), { termId: 't1', schoolYear: null });
+});
