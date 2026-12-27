@@ -1,7 +1,7 @@
 -- T-109 tests: lesson_work_type inherits from plan item on get_day/week_schedule.
 -- Synthetic data; begin…rollback. Prefer owner JWT via set_config.
--- NOT RUN against live by Grok (no SQL executor).
--- Fixtures use topic/plan text '[ДЕМО] T-109%' to avoid clashing with seed.
+-- Avoid 23505: pick a free (journal, date, number) inside the term, or reuse/clear one row.
+-- Fixtures marked '[ДЕМО] T-109%'.
 
 begin;
 
@@ -10,9 +10,9 @@ declare
   v_owner text;
   v_teacher uuid;
   v_journal uuid;
-  v_class uuid;
-  v_subject uuid;
   v_term uuid;
+  v_term_from date;
+  v_term_to date;
   v_fail text := '';
   v_wt public.work_type;
   v_lid uuid;
@@ -21,8 +21,11 @@ declare
   v_weekday smallint;
   v_day date;
   v_orphan_day date;
+  v_orphan_slot smallint := 9;
   v_week_start date;
   v_n int;
+  v_d date;
+  v_found boolean;
 begin
   select id::text, id into v_owner, v_teacher
   from public.profiles where role = 'owner' limit 1;
@@ -30,9 +33,14 @@ begin
     raise exception 'T-109: no owner profile';
   end if;
 
-  select j.id, j.class_id, j.subject_id into v_journal, v_class, v_subject
+  select j.id into v_journal
   from public.journals j where j.teacher_id = v_teacher limit 1;
-  select t.id into v_term from public.terms t where t.name like '[ДЕМО]%' order by t.starts_on limit 1;
+  select t.id, t.starts_on, t.ends_on
+    into v_term, v_term_from, v_term_to
+  from public.terms t
+  where t.name like '[ДЕМО]%'
+  order by t.starts_on
+  limit 1;
   if v_journal is null or v_term is null then
     raise exception 'T-109: need journal and demo term';
   end if;
@@ -46,45 +54,128 @@ begin
     into v_slot, v_weekday
   from public.schedule_entries se
   where se.journal_id = v_journal
+    and se.valid_from <= v_term_to
+    and (se.valid_to is null or se.valid_to >= v_term_from)
   order by se.valid_from
   limit 1;
 
   if v_slot is null then
     v_slot := 4;
-    v_weekday := 3; -- Wednesday
+    v_weekday := 3;
   end if;
 
-  -- Weekday matching schedule, inside demo term, away from early-September seed lessons
-  v_day := date '2026-09-16';
-  while extract(isodow from v_day)::int <> v_weekday loop
-    v_day := v_day + 1;
+  -- Free on-schedule day inside term: schedule weekday, no lesson at (journal, day, slot)
+  v_found := false;
+  v_d := greatest(v_term_from, date '2026-09-01');
+  while v_d <= least(v_term_to, date '2026-12-20') loop
+    if extract(isodow from v_d)::int = v_weekday
+       and not exists (
+         select 1 from public.lessons l
+         where l.journal_id = v_journal
+           and l.lesson_date = v_d
+           and l.lesson_number = v_slot
+       )
+       and not exists (select 1 from public.calendar_days c where c.day = v_d)
+    then
+      v_day := v_d;
+      v_found := true;
+      exit;
+    end if;
+    v_d := v_d + 1;
   end loop;
-  v_orphan_day := v_day + 1;
-  if extract(isodow from v_orphan_day)::int = v_weekday then
-    v_orphan_day := v_day + 2;
-  end if;
-  v_week_start := v_day - ((extract(isodow from v_day)::int) - 1);
 
-  -- Plan item with control work type (high position to avoid colliding with real plan)
+  -- Fallback: reuse existing lesson on that weekday+slot (update in this tx only)
+  if not v_found then
+    select l.id, l.lesson_date
+      into v_lid, v_day
+    from public.lessons l
+    where l.journal_id = v_journal
+      and l.lesson_number = v_slot
+      and l.lesson_date between v_term_from and v_term_to
+      and extract(isodow from l.lesson_date)::int = v_weekday
+    order by l.lesson_date
+    limit 1;
+    if v_lid is null then
+      -- Last resort: delete one conflicting seed row for a chosen day (rolled back)
+      v_day := v_term_from;
+      while extract(isodow from v_day)::int <> v_weekday loop
+        v_day := v_day + 1;
+      end loop;
+      if v_day > v_term_to then
+        raise exception 'T-109: cannot place schedule fixture inside term';
+      end if;
+      delete from public.lessons
+      where journal_id = v_journal
+        and lesson_date = v_day
+        and lesson_number = v_slot;
+    end if;
+  end if;
+
+  -- Free orphan day+slot: not matching this journal's effective schedule slot on that day
+  v_found := false;
+  v_d := greatest(v_term_from, date '2026-09-01');
+  while v_d <= least(v_term_to, date '2026-12-20') loop
+    if v_d is distinct from v_day
+       and not exists (
+         select 1 from public.lessons l
+         where l.journal_id = v_journal
+           and l.lesson_date = v_d
+           and l.lesson_number = v_orphan_slot
+       )
+    then
+      -- Prefer a day where slot 9 is not an effective schedule row for this journal
+      v_orphan_day := v_d;
+      v_found := true;
+      exit;
+    end if;
+    v_d := v_d + 1;
+  end loop;
+  if not v_found then
+    v_orphan_day := least(v_term_to, v_day + 3);
+    delete from public.lessons
+    where journal_id = v_journal
+      and lesson_date = v_orphan_day
+      and lesson_number = v_orphan_slot;
+  end if;
+
+  v_week_start := v_orphan_day - ((extract(isodow from v_orphan_day)::int) - 1);
+
+  -- Isolated plan item (unique position; unique plan_item_id on lessons)
+  delete from public.lesson_plan_items
+  where journal_id = v_journal and term_id = v_term and position = 9901;
+
   insert into public.lesson_plan_items (journal_id, term_id, position, topic, work_type)
   values (v_journal, v_term, 9901, '[ДЕМО] T-109 plan control', 'control')
   returning id into v_item;
 
-  -- Lesson A: no own work_type, fixed to plan item → expect control
-  insert into public.lessons (
-    journal_id, lesson_date, lesson_number, status, kind, work_type, topic, plan_item_id
-  ) values (
-    v_journal, v_day, v_slot, 'planned', 'regular', null, null, v_item
-  ) returning id into v_lid;
+  -- Schedule-row lesson: insert or update
+  if v_lid is null then
+    insert into public.lessons (
+      journal_id, lesson_date, lesson_number, status, kind, work_type, topic, plan_item_id
+    ) values (
+      v_journal, v_day, v_slot, 'planned', 'regular', null, null, v_item
+    ) returning id into v_lid;
+  else
+    update public.lessons
+    set status = 'planned',
+        kind = 'regular',
+        work_type = null,
+        topic = null,
+        plan_item_id = v_item,
+        lesson_date = v_day,
+        lesson_number = v_slot
+    where id = v_lid;
+  end if;
 
+  -- 1) inherit from plan
   select g.lesson_work_type into v_wt
   from public.get_day_schedule(v_day, v_teacher) g
   where g.lesson_id = v_lid;
   if v_wt is distinct from 'control'::public.work_type then
-    v_fail := v_fail || format(' inherit-from-plan got %s; ', v_wt);
+    v_fail := v_fail || format(' inherit-from-plan got %s (day=%s slot=%s); ', v_wt, v_day, v_slot);
   end if;
 
-  -- Own type wins over plan
+  -- 2) own type wins
   update public.lessons set work_type = 'independent' where id = v_lid;
   select g.lesson_work_type into v_wt
   from public.get_day_schedule(v_day, v_teacher) g
@@ -93,7 +184,7 @@ begin
     v_fail := v_fail || format(' own-wins got %s; ', v_wt);
   end if;
 
-  -- Clear own → back to plan
+  -- 3) clear own → plan again
   update public.lessons set work_type = null where id = v_lid;
   select g.lesson_work_type into v_wt
   from public.get_day_schedule(v_day, v_teacher) g
@@ -102,8 +193,12 @@ begin
     v_fail := v_fail || format(' clear-own-restores-plan got %s; ', v_wt);
   end if;
 
-  -- No plan, no own → null
-  update public.lessons set plan_item_id = null, work_type = null, topic = '[ДЕМО] T-109 manual' where id = v_lid;
+  -- 4) neither → null (manual topic, no plan, no own work_type)
+  update public.lessons
+  set plan_item_id = null,
+      work_type = null,
+      topic = '[ДЕМО] T-109 manual'
+  where id = v_lid;
   select g.lesson_work_type into v_wt
   from public.get_day_schedule(v_day, v_teacher) g
   where g.lesson_id = v_lid;
@@ -111,12 +206,22 @@ begin
     v_fail := v_fail || format(' neither-null got %s; ', v_wt);
   end if;
 
-  -- Orphan (outside schedule) inherits from plan
+  -- 5) orphan outside schedule inherits from plan
+  -- Move same row to free orphan key (delete any leftover on target first)
+  delete from public.lessons
+  where journal_id = v_journal
+    and lesson_date = v_orphan_day
+    and lesson_number = v_orphan_slot
+    and id is distinct from v_lid;
+
   update public.lessons
   set lesson_date = v_orphan_day,
+      lesson_number = v_orphan_slot,
       plan_item_id = v_item,
       work_type = null,
-      topic = null
+      topic = null,
+      status = 'planned',
+      kind = 'regular'
   where id = v_lid;
 
   select g.lesson_work_type into v_wt
@@ -124,10 +229,10 @@ begin
   where g.lesson_id = v_lid
     and g.schedule_entry_id is null;
   if v_wt is distinct from 'control'::public.work_type then
-    v_fail := v_fail || format(' orphan-inherit got %s; ', v_wt);
+    v_fail := v_fail || format(' orphan-inherit got %s (day=%s slot=%s); ', v_wt, v_orphan_day, v_orphan_slot);
   end if;
 
-  -- Week schedule returns the same for that day
+  -- 6) week schedule same value
   select count(*) into v_n
   from public.get_week_schedule(v_week_start, v_teacher) w
   where w.day = v_orphan_day
@@ -141,7 +246,7 @@ begin
     raise exception 'T-109 FAIL: %', v_fail;
   end if;
 
-  raise notice 'T-109 PASS';
+  raise notice 'T-109 PASS day=% slot=% orphan_day=% orphan_slot=%', v_day, v_slot, v_orphan_day, v_orphan_slot;
 end;
 $$;
 
