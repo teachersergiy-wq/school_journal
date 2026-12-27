@@ -15,6 +15,11 @@
     try { root.localStorage.setItem(key, theme); } catch {}
     return theme;
   }
-  root.SchoolJournalTheme = { themes, normalize, restore, set };
+  function cycle() {
+    const current = normalize(root.document?.documentElement?.dataset?.theme);
+    const index = themes.indexOf(current);
+    return set(themes[(index + 1) % themes.length]);
+  }
+  root.SchoolJournalTheme = { themes, normalize, restore, set, cycle };
   if (root.document) restore();
 })(globalThis);

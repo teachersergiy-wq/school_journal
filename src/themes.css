@@ -363,18 +363,24 @@
 }
 /* Settings and theme controls */
 :root {
+  --schedule-independent-bg:#fff7d6;
+  --schedule-control-bg:#fde8e7;
   --settings-surface:#fff;
   --settings-text:#19364a;
   --settings-border:#dce4e9;
   --settings-focus:#268d83;
 }
 :root[data-theme="dark"] {
+  --schedule-independent-bg:#443820;
+  --schedule-control-bg:#4b3034;
   --settings-surface:#213341;
   --settings-text:#dce9f2;
   --settings-border:#627b8c;
   --settings-focus:#80d9cd;
 }
 :root[data-theme="color"] {
+  --schedule-independent-bg:#fff3bd;
+  --schedule-control-bg:#f9dedc;
   --settings-surface:#f0eefb;
   --settings-text:#393368;
   --settings-border:#b9b6d9;

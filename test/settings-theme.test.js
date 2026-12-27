@@ -22,6 +22,9 @@ test('theme applies before rendering, persists per device and handles unavailabl
   assert.equal(themeEnvironment(storage).document.documentElement.dataset.theme, 'color');
   first.SchoolJournalTheme.set('invalid');
   assert.equal(first.document.documentElement.dataset.theme, 'light');
+  assert.equal(first.SchoolJournalTheme.cycle(), 'dark');
+  assert.equal(first.SchoolJournalTheme.cycle(), 'color');
+  assert.equal(first.SchoolJournalTheme.cycle(), 'light');
   const broken = themeEnvironment({ getItem() { throw Error('blocked'); }, setItem() { throw Error('blocked'); } });
   assert.equal(broken.document.documentElement.dataset.theme, 'light');
   broken.SchoolJournalTheme.set('dark');
@@ -31,6 +34,11 @@ test('theme applies before rendering, persists per device and handles unavailabl
 test('gear opens settings and each settings link opens its destination and returns', () => {
   let navigation = createNavigationState('home');
   assert.match(settingsGearButton(), /aria-label="Налаштування"/);
+  assert.match(settingsGearButton(3), /aria-label="Налаштування, невиконаних кроків: 3"/);
+  assert.match(settingsGearButton(3), /setup-count-badge/);
+  assert.match(renderSettingsContent(3), /Майстер налаштування, невиконаних кроків: 3/);
+  assert.match(renderSettingsContent(3), /setup-count-badge/);
+  assert.doesNotMatch(renderSettingsContent(0), /setup-count-badge/);
   activateSettingsGear({ current: 'home', dirty: false, navigate(screen) { navigation = navigateTo(navigation, screen); } });
   assert.equal(navigation.current.screen, 'settings');
   assert.equal(activateSettingsGear({ current: 'home', dirty: true, confirm: () => false,

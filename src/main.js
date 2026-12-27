@@ -41,8 +41,6 @@ const assessmentKindLabels = {
 function desktopNav() {
   const active = s.screen === 'home' ? 'home'
     : s.screen === 'week' ? 'week'
-    : s.screen === 'plan-editor' ? 'plan-editor'
-    : s.screen === 'replacements' ? 'replacements'
     : ['settings', 'topic-picker'].includes(s.screen) ? null : 'journals';
   const item = (screen, action, icon, label) =>
     `<button type="button" class="nav-item ${active === screen ? 'active' : ''}" data-action="${action}" ${active === screen ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span><small>${label}</small></button>`;
@@ -50,13 +48,11 @@ function desktopNav() {
     + item('home', 'home', '⌂', 'Сьогодні')
     + item('week', 'week', '▦', 'Тиждень')
     + item('journals', 'journals', '▤', 'Журнали')
-    + item('plan-editor', 'lesson-plan', '▧', 'План уроків')
-    + item('replacements', 'replacements', '↔', 'Заміни')
     + '</nav>';
 }
 
 function header(title, back = true) {
-  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? desktopNav() : ''}${s.user && s.screen === 'home' ? '<button type="button" class="icon-button theme-trigger" data-action="theme-menu" aria-label="Тема" title="Тема">◐ <span>Тема</span></button>' : ''}${s.user && s.screen !== 'home' ? '<button type="button" class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}${s.user ? settingsGearButton() : ''}</header>`;
+  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? desktopNav() : ''}${s.user && s.screen === 'home' ? '<button type="button" class="icon-button theme-trigger" data-action="theme-cycle" aria-label="Змінити тему" title="Змінити тему">◐ <span>Тема</span></button>' : ''}${s.user && s.screen !== 'home' ? '<button type="button" class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}${s.user ? settingsGearButton(setupMissingCount()) : ''}</header>`;
 }
 
 function nav() {
@@ -180,18 +176,44 @@ function openWizardStep(step, termId, journalId) {
   }
 }
 
-function homeSetupReminder() {
-  if (!homeSetupStatus && !homeSetupLoading) {
-    homeSetupLoading = true;
-    loadSetupReadiness(repo, null, localIsoDate()).then((result) => {
-      homeSetupStatus = { missing: result.steps.filter((step) => !step.complete).length };
-    }).catch((error) => { homeSetupStatus = { error: error.message || 'Не вдалося перевірити готовність.' }; })
-      .finally(() => { homeSetupLoading = false; if (s.screen === 'home') render(); });
+function setupMissingCount() {
+  return homeSetupStatus && !homeSetupStatus.error ? Math.max(0, Number(homeSetupStatus.missing) || 0) : 0;
+}
+
+function updateSetupBadges() {
+  const count = setupMissingCount();
+  const label = count ? `Налаштування, невиконаних кроків: ${count}` : 'Налаштування';
+  const gear = app.querySelector('.settings-gear');
+  if (gear) {
+    gear.setAttribute('aria-label', label);
+    gear.title = count ? `Невиконаних кроків: ${count}` : 'Налаштування';
+    gear.innerHTML = '⚙' + (count ? `<span class="setup-count-badge" aria-hidden="true">${count}</span>` : '');
   }
-  if (!homeSetupStatus) return '';
-  if (homeSetupStatus.error) return `<section class="info-banner" role="status"><p>${esc(homeSetupStatus.error)}</p><button type="button" class="secondary-button" data-action="setup-retry">Повторити</button></section>`;
-  if (!homeSetupStatus.missing) return '';
-  return `<section class="info-banner setup-reminder" role="status"><p>Підготовку семестру ще не завершено. Бракує кроків: ${homeSetupStatus.missing}.</p><button type="button" class="secondary-button" data-action="setup-wizard">Відкрити майстер</button></section>`;
+  const wizard = app.querySelector('[data-settings-link="setup-wizard"]');
+  if (wizard) {
+    wizard.setAttribute('aria-label', count ? `Майстер налаштування, невиконаних кроків: ${count}` : 'Майстер налаштування');
+    wizard.innerHTML = 'Майстер налаштування'
+      + (count ? `<span class="setup-count-badge" aria-hidden="true">${count}</span>` : '')
+      + '<span aria-hidden="true">›</span>';
+  }
+}
+
+function ensureSetupStatus() {
+  if (!s.user || homeSetupStatus || homeSetupLoading) return;
+  homeSetupLoading = true;
+  loadSetupReadiness(repo, null, localIsoDate())
+    .then((result) => { homeSetupStatus = { missing: result.steps.filter((step) => !step.complete).length }; })
+    .catch((error) => { homeSetupStatus = { error: error.message || 'Не вдалося перевірити готовність.' }; })
+    .finally(() => {
+      homeSetupLoading = false;
+      updateSetupBadges();
+      if (s.screen === 'home') render();
+    });
+}
+
+function homeSetupReminder() {
+  if (!homeSetupStatus?.error) return '';
+  return `<section class="info-banner" role="status"><p>${esc(homeSetupStatus.error)}</p><button type="button" class="secondary-button" data-action="setup-retry">Повторити</button></section>`;
 }
 
 function home() {
@@ -202,10 +224,6 @@ function home() {
   const cards = renderDayScheduleSlotsHtml(rows, 'home');
   app.innerHTML = `${header('Сьогодні', false)}<main class="page-content home-schedule-page">
     <section class="welcome-row"><div><p class="eyebrow">РОБОЧИЙ ДЕНЬ</p><h1>Мій розклад</h1><p class="muted">Уроки, класи та теми на обраний день.</p></div><div class="welcome-icon" aria-hidden="true">✦</div></section>
-    ${s.themeMenu ? '<section class="theme-choices" aria-label="Тема"><h2>Тема</h2>' +
-      [['light','Світла'],['dark','Темна'],['color','Кольорова']].map(([value,label]) =>
-        '<button type="button" class="secondary-button" data-action="theme-choice" data-theme-choice="' + value +
-        '" aria-pressed="' + (document.documentElement.dataset.theme === value) + '">' + label + '</button>').join('') + '</section>' : ''}
     ${homeSetupReminder()}
     <section class="home-date-toolbar" aria-label="Навігація датами">
       <button type="button" class="secondary-button" data-action="home-day-shift" data-offset="-1" aria-label="Попередній день">←</button>
@@ -217,7 +235,6 @@ function home() {
     ${loading || (!loaded && !s.homeScheduleError) ? '<div class="home-schedule-state" role="status">Завантажуємо розклад…</div>' : ''}
     ${loaded && rows.length ? `<section class="day-schedule-list" aria-label="Уроки за слотами">${cards}</section>` : ''}
     ${loaded && !rows.length && !s.homeScheduleError ? `<div class="home-schedule-empty"><span aria-hidden="true">☀</span><strong>${day === localIsoDate() ? 'Сьогодні уроків немає' : 'На цей день уроків немає'}</strong><p>Вихідний, канікули або на цей день не заплановано занять.</p></div>` : ''}
-    <section class="home-quick-links"><button class="journal-card" data-action="week"><span class="subject-icon violet">▦</span><span class="journal-main"><strong>Тижневий розклад</strong><span>Уроки на тиждень</span></span><span class="card-chevron">›</span></button><button class="journal-card" data-action="journals"><span class="subject-icon">▤</span><span class="journal-main"><strong>Журнали</strong><span>Класи та предмети</span></span><span class="card-chevron">›</span></button><button class="journal-card" data-action="replacements"><span class="subject-icon violet">↔</span><span class="journal-main"><strong>Заміни</strong><span>Кого замінював і хто замінював мене</span></span><span class="card-chevron">›</span></button></section>
   </main>${nav()}`;
   app.querySelectorAll('[data-home-lesson]').forEach((button) => button.addEventListener('click', () => openScheduleLesson(button.dataset.homeLesson, button.dataset.homeJournal)));
   if (!loaded && !loading && !s.homeScheduleError) {
@@ -1545,11 +1562,12 @@ function lessonWindow() {
 }
 function render() {
   if (!s.user) return signIn();
+  ensureSetupStatus();
   if (s.screen === 'home') return home();
   if (s.screen === 'week') return weekSchedule();
   if (s.screen === 'journals') return journals();
   if (s.screen === 'settings') {
-    app.innerHTML = header('Налаштування') + renderSettingsContent() + nav();
+    app.innerHTML = header('Налаштування') + renderSettingsContent(setupMissingCount()) + nav();
     bindSettingsLinks(app, openSettingsLink);
     return;
   }
@@ -1643,14 +1661,12 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.action === 'settings-topics') {
     s.nav = navigateTo(s.nav, 'topic-picker'); s.screen = 'topic-picker'; render(); return;
   }
-  if (b.dataset.action === 'theme-menu') {
-    s.themeMenu = !s.themeMenu; render();
-    app.querySelector(s.themeMenu ? '[data-theme-choice][aria-pressed="true"]' : '[data-action="theme-menu"]')?.focus();
+  if (b.dataset.action === 'theme-cycle') {
+    const theme = globalThis.SchoolJournalTheme.cycle();
+    const labels = { light: 'світла', dark: 'темна', color: 'кольорова' };
+    b.setAttribute('aria-label', `Змінити тему: ${labels[theme]}`);
+    b.title = `Тема: ${labels[theme]}`;
     return;
-  }
-  if (b.dataset.action === 'theme-choice') {
-    globalThis.SchoolJournalTheme.set(b.dataset.themeChoice); s.themeMenu = false; render();
-    app.querySelector('[data-action="theme-menu"]')?.focus(); return;
   }
   if (b.dataset.action === 'sign-out') {
     await signOutFromSettings(); return;

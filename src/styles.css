@@ -340,3 +340,12 @@ button.day-schedule-card:hover{border-color:var(--tone-edge-9ccbc5,#9ccbc5)}
 @media (min-width: 1024px) {
   .wizard-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
 }
+
+/* T-110: setup progress badges and schedule work-type fills. */
+.setup-count-badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--tone-bg-a9433d,#a9433d);color:var(--tone-fg-fff,#fff);font-size:11px;font-weight:850;line-height:1;font-variant-numeric:tabular-nums}
+.settings-gear{position:relative}
+.settings-gear .setup-count-badge{position:absolute;top:-5px;right:-6px;box-shadow:0 0 0 2px var(--tone-bg-fff,#fff)}
+.settings-link .setup-count-badge{margin-left:auto;flex:0 0 auto}
+.settings-link .setup-count-badge+span{margin-left:0}
+.day-schedule-card.work-type-independent{background:var(--schedule-independent-bg,#fff7d6)}
+.day-schedule-card.work-type-control{background:var(--schedule-control-bg,#fde8e7)}
