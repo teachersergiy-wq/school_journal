@@ -148,6 +148,11 @@
 - Added persistent light, dark and color themes with a palette proposal for owner review.
 
 
+## 2026-12-28 — T-115 held lessons in topic calculations
+
+- Count only held lessons attended by the student in topic calculations. Future lessons do not contribute grades.
+- Synchronize held statuses before loading journal inputs. Manual topic values remain available.
+
 ## 2026-12-28 — T-114 touch quick entry
 
 - Added a phone quick-entry panel for grades, absence and clearing, with automatic movement down the lesson column.
