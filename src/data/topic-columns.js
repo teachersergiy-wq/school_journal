@@ -49,7 +49,7 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
   const mark = normalizeTopicMark(manual);
   const control = range.control;
   const attended = range.lessons.map((lesson) => ({ lesson, record: records[lesson.id + ':' + studentId] ?? {} }))
-    .filter(({ record }) => !record.isAbsent);
+    .filter(({ lesson, record }) => lesson.status === 'held' && !record.isAbsent);
   const n = attended.length;
   let notebook = 0, writing = 0, homework = 0, quiet = 0, sum = 0, count = 0;
   for (const { lesson, record } of attended) {
@@ -65,8 +65,9 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
   }
   const controlRecord = records[control.id + ':' + studentId] ?? {};
   const controls = (controlRecord.assessments ?? []).filter((a) => a.kind === 'control');
-  const original = (controls.find((a) => a.inJournal) ?? controls[0])?.value ?? null;
-  const controlGrade = mark.makeupGrade ?? original;
+  const original = control.status === 'held' && !controlRecord.isAbsent
+    ? (controls.find((a) => a.inJournal) ?? controls[0])?.value ?? null : null;
+  const controlGrade = control.status === 'held' ? mark.makeupGrade ?? original : null;
   const weight = Number(control.controlWeight ?? 1.5);
   const average = !n ? null : controlGrade != null ? tenth((weight * controlGrade + sum) / (weight + count))
     : count ? tenth(sum / count) : null;
