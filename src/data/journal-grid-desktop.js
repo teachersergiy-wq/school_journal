@@ -28,7 +28,7 @@ export function desktopJournalCell(grid, lesson, studentId, today) {
   return { value: cell?.isAbsent ? 'н' : cell?.mark ?? '', absent: Boolean(cell?.isAbsent) };
 }
 
-export function renderDesktopJournalTable(grid, { today, focusLessonId, escape }) {
+export function renderDesktopJournalTable(grid, { today, focusLessonId, escape, quickMode = false }) {
   const lessons = grid.lessons;
   const e = escape;
   const header = lessons.map((lesson) => {
@@ -39,7 +39,7 @@ export function renderDesktopJournalTable(grid, { today, focusLessonId, escape }
   const rows = grid.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${e(student.fullName)}</th>${lessons.map((lesson) => {
     const cell = desktopJournalCell(grid, lesson, student.id, today);
     const name = `${student.fullName}, ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}, ${cell.value || 'порожньо'}`;
-    return `<td class="${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === focusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.absent ? 'is-absent' : ''}" data-grid-cell="${e(lesson.id)}" data-grid-student="${e(student.id)}" aria-label="${e(name)}">${e(cell.value)}</button></td>`;
+    return `<td class="${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === focusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.absent ? 'is-absent' : ''}" data-grid-cell="${e(lesson.id)}" data-grid-student="${e(student.id)}" aria-label="${e(name)}" ${quickMode && lesson.date > today ? 'disabled' : ''}>${e(cell.value)}</button></td>`;
   }).join('')}</tr>`).join('');
   const numbers = lessons.map((lesson) => `<td class="${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.highlighted ? 'is-highlighted' : ''}" aria-label="${lesson.continuousNumber == null ? 'Без номера' : 'Номер ' + lesson.continuousNumber}">${lesson.continuousNumber ?? '—'}</td>`).join('');
   return `<div class="journal-grid-scroll journal-grid-compact" role="region" aria-label="Таблиця класного журналу за семестр" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head" scope="col">Учні</th>${header}</tr></thead><tbody>${rows}</tbody><tfoot><tr><th class="journal-grid-student" scope="row">Номер уроку</th>${numbers}</tr></tfoot></table></div>`;

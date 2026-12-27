@@ -17,6 +17,22 @@ const toArray = (value) => {
     return [];
   }
 };
+const mapWindowStudent = (row) => {
+  const assessments = toArray(row.assessments).map((assessment) => ({
+    id: assessment.id, value: Number(assessment.value), kind: String(assessment.kind),
+    inJournal: Boolean(assessment.in_journal) || Boolean(assessment.id && assessment.id === row.journal_assessment_id)
+  }));
+  const hasRecord = Boolean(row.record_id) || assessments.length > 0 || Boolean(row.journal_assessment_id);
+  const record = hasRecord ? {
+    id: row.record_id ?? null, isAbsent: Boolean(row.is_absent), homework: row.homework,
+    hasNotebook: row.has_notebook, hasTextbook: row.has_textbook, notTakingNotes: row.not_taking_notes,
+    boardRefused: row.board_refused, lateMinutes: row.late_minutes,
+    behavior: toArray(row.behavior_codes), exits: toArray(row.exit_reasons).map((reason) => ({ reason })),
+    assessments, journalAssessmentId: row.journal_assessment_id ?? null,
+    journalValue: row.journal_value ?? null, journalKind: row.journal_kind ?? null
+  } : null;
+  return { id: row.student_id, fullName: row.full_name, isActive: row.is_active, record };
+};
 const validateLesson = ({ date, number, topic, kind = 'regular' }) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) || !Number.isInteger(Number(number)) || Number(number) < 1 || Number(number) > 10) {
     throw new Error('Вкажіть дату й номер уроку від 1 до 10.');
@@ -46,6 +62,16 @@ export class SupabaseJournalRepository {
 
   async signOut() {
     return this.client.signOut();
+  }
+
+  async getQuickJournalRecord(journalId, lessonId, studentId) {
+    const rows = await this.client.get('v_lesson_window', {
+      select: 'lesson_date,lesson_number,lesson_status,student_id,full_name,is_active,record_id,is_absent,homework,has_notebook,has_textbook,not_taking_notes,board_refused,late_minutes,behavior_codes,exit_reasons,assessments,journal_assessment_id,journal_value,journal_kind',
+      journal_id: 'eq.' + journalId, lesson_id: 'eq.' + lessonId, student_id: 'eq.' + studentId
+    });
+    const row = rows?.[0];
+    if (!row || row.is_active === false) throw new Error('Учня або урок не знайдено.');
+    return { date: row.lesson_date, number: Number(row.lesson_number), status: row.lesson_status, record: mapWindowStudent(row).record };
   }
 
   async saveLessonRecord(lessonId, studentId, values, behaviorMarks = []) {
@@ -781,32 +807,7 @@ export class SupabaseJournalRepository {
       ...(mark.id ? { uuid: mark.id } : {}),
       label: mark.label
     }));
-    const students = (rows ?? []).map((row) => {
-      const assessments = toArray(row.assessments).map((assessment) => ({
-        id: assessment.id,
-        value: Number(assessment.value),
-        kind: String(assessment.kind),
-        inJournal: Boolean(assessment.in_journal) || assessment.id === row.journal_assessment_id
-      }));
-      const hasRecord = Boolean(row.record_id) || assessments.length > 0 || Boolean(row.journal_assessment_id);
-      const record = hasRecord ? {
-        id: row.record_id ?? null,
-        isAbsent: Boolean(row.is_absent),
-        homework: row.homework,
-        hasNotebook: row.has_notebook,
-        hasTextbook: row.has_textbook,
-        notTakingNotes: row.not_taking_notes,
-        boardRefused: row.board_refused,
-        lateMinutes: row.late_minutes,
-        behavior: toArray(row.behavior_codes),
-        exits: toArray(row.exit_reasons).map((reason) => ({ reason })),
-        assessments,
-        journalAssessmentId: row.journal_assessment_id ?? null,
-        journalValue: row.journal_value ?? null,
-        journalKind: row.journal_kind ?? null
-      } : null;
-      return { id: row.student_id, fullName: row.full_name, isActive: row.is_active, record };
-    });
+    const students = (rows ?? []).map(mapWindowStudent);
     const sequenceLesson = Array.isArray(sequenceRows) ? sequenceRows.find((row) => row.lesson_id === lessonId) : null;
     const windowLesson = (rows ?? [])[0];
     return {
