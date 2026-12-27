@@ -1,3 +1,11 @@
+## 2026-12-27 — T-111 journal list and desktop grid
+
+- Replaced class and subject selection with a two-column list of individual journals, sorted by numeric grade, class letter, and Ukrainian subject name; each card opens its journal grid directly.
+- Added a «Уроки і план» action above the grid that opens the existing lesson screen, preserving its plan and replacement tools and a predictable back path.
+- Increased desktop journal grid dimensions and typography by 50% while leaving mobile sizing unchanged; retained sticky student names and date headers.
+- Darkened grid lines in the light theme only; dark and colour themes are unchanged.
+- Added focused sorting, navigation, desktop sizing, and theme regression tests.
+
 ## 2026-12-27 — T-110 start screen and week view
 
 - Simplified the top navigation and Today screen; added a dynamic setup-progress badge and a one-tap theme cycle.

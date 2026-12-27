@@ -1,5 +1,5 @@
 /* App-shell service worker. Paths relative to registration scope (GitHub Pages subpath safe). */
-const CACHE = 'school-journal-shell-v20261227-t110-r1';
+const CACHE = 'school-journal-shell-v20261227-t111-rework';
 const SHELL_FILES = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   './src/settings-ui.js',
   './src/data/settings-draft.js',
   './src/data/journal-grid-desktop.js',
+  './src/data/journals.js',
   './src/data/quick-journal.js',
   './src/data/lesson-work-type.js',
   './src/quick-journal-ui.js',

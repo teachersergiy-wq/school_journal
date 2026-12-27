@@ -6,6 +6,7 @@ import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCs
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
 import { selectJournalTerm, getJournalGridAnchor, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
+import { sortJournals } from './data/journals.js';
 import { createQuickJournalQueue } from './data/quick-journal.js';
 import { bindQuickJournal } from './quick-journal-ui.js';
 import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
@@ -361,13 +362,13 @@ async function journalsSetup() {
   app.querySelector('#journal-create-form')?.addEventListener('submit', async (event) => { event.preventDefault(); if (s.setupBusy) return; s.setupBusy = true; const submit = event.currentTarget.querySelector('button'); if (submit) submit.disabled = true; const form = new FormData(event.currentTarget); try { await repo.createJournal(form.get('classId'), form.get('subjectId')); s.journals = await repo.getJournals(); s.setupBusy = false; if (['setup-wizard', 'settings'].includes(s.nav.history.at(-1)?.screen)) { returnFromSetupScreen(); return; } s.nav = navigateTo(s.nav, 'journals'); s.screen = 'journals'; render(); } catch (error) { s.setupBusy = false; alert(error.message); } });
 }
 function journals() {
-  const classes = [...new Map(s.journals.map((j) => [j.classId, j])).values()];
-  app.innerHTML = `${header('Журнали')}<main class="page-content"><div class="crumb">НАВЧАЛЬНИЙ ПРОЦЕС <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><div><h1>Оберіть клас</h1><p class="muted">${classes.length} класи</p></div></div><div class="replacement-shortcuts"><button class="secondary-button" data-action="replacements">Заміни</button><button class="primary-button" data-action="add-substitution">Додати заміну</button></div><section class="journal-list">${classes.map((j) => `<button class="journal-card" data-class="${esc(j.classId)}"><span class="subject-icon">▦</span><span class="journal-main"><strong>${esc(j.className)} клас</strong><span>${journalsForClass(s.journals, j.classId).length} предмети</span></span><span class="card-chevron">›</span></button>`).join('')}</section>${s.journals.length ? '' : '<p class="muted">Журналів поки немає.</p>'}<div class="info-banner"><span class="info-icon">i</span><p>${repo.mode === 'mock' ? 'Демонстраційний журнал. Усі учні та записи — вигадані.' : 'Дані доступні лише в межах прав поточного користувача.'}</p></div></main>${nav()}`;
-  app.querySelectorAll('[data-class]').forEach((button) => button.addEventListener('click', () => {
-    s.selectedClassId = button.dataset.class;
-    s.nav = navigateTo(s.nav, 'subjects', { classId: s.selectedClassId });
-    s.screen = 'subjects';
-    render();
+  const items = sortJournals(s.journals);
+  app.innerHTML = `${header('Журнали')}<main class="page-content"><div class="crumb">НАВЧАЛЬНИЙ ПРОЦЕС <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><h1>Журнали</h1></div><section class="journal-list journal-list-grid" aria-label="Список журналів">${items.map((journal) => `<button type="button" class="journal-card journal-pair-card" data-journal="${esc(journal.id)}"><span class="journal-pair-class">${esc(journal.className)} клас</span><span class="journal-pair-subject">${esc(journal.subject)}</span><span class="card-chevron" aria-hidden="true">›</span></button>`).join('')}</section>${items.length ? '' : '<p class="muted">Журналів поки немає.</p>'}<div class="info-banner"><span class="info-icon">i</span><p>${repo.mode === 'mock' ? 'Демонстраційний журнал. Усі учні та записи — вигадані.' : 'Дані доступні лише в межах прав поточного користувача.'}</p></div></main>${nav()}`;
+  app.querySelectorAll('[data-journal]').forEach((button) => button.addEventListener('click', async () => {
+    s.journal = s.journals.find((journal) => String(journal.id) === button.dataset.journal) ?? null;
+    if (!s.journal) return;
+    try { await openJournalGrid(); }
+    catch (error) { alert(error.message || 'Не вдалося відкрити журнал.'); }
   }));
 }
 
@@ -968,14 +969,20 @@ async function loadJournalGrid(month, focusLessonId = null, selectedTermId = nul
   const [year, number] = month.split('-').map(Number);
   const range = desktop && term ? { from: term.startsOn, to: term.endsOn }
     : { from: month + '-01', to: month + '-' + String(new Date(year, number, 0).getDate()).padStart(2, '0') };
-  const data = await repo.getJournalGrid({ journalId, ...range });
+  const [data, lessons] = await Promise.all([
+    repo.getJournalGrid({ journalId, ...range }),
+    repo.getLessons(journalId)
+  ]);
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   Object.assign(s, { gridMonth: month, gridFocusLessonId: focusLessonId, gridDesktop: desktop,
-    gridTerms: terms, gridTermId: term?.id ?? null, gridRange: range, gridData: data });
+    gridTerms: terms, gridTermId: term?.id ?? null, gridRange: range, gridData: data,
+    lessons, gridLoading: false, gridError: '' });
   return true;
 }
 async function openJournalGrid(month = null, focusLessonId = null) {
   if (!s.journal) return;
+  s.gridLoading = false;
+  s.gridError = '';
   s.lessons = await repo.getLessons(s.journal.id);
   const focused = s.lessons.find((lesson) => lesson.id === focusLessonId);
   const latest = [...s.lessons].sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -985,13 +992,46 @@ async function openJournalGrid(month = null, focusLessonId = null) {
   s.screen = 'grid';
   render();
 }
+
+async function refreshJournalGridOnReturn() {
+  if (!s.journal || !s.gridMonth || s.gridLoading) return;
+  const journalId = s.journal.id;
+  const request = s.gridRequest + 1;
+  s.gridLoading = true;
+  s.gridError = '';
+  render();
+  try {
+    await loadJournalGrid(s.gridMonth, s.gridFocusLessonId, s.gridTermId);
+  } catch (error) {
+    if (s.gridRequest === request && s.journal?.id === journalId) {
+      s.gridError = error.message || 'Не вдалося оновити журнал.';
+    }
+  } finally {
+    if (s.gridRequest === request && s.journal?.id === journalId) {
+      s.gridLoading = false;
+      if (s.screen === 'grid') render();
+    }
+  }
+}
 desktopGridMedia.addEventListener('change', async () => {
   if (s.screen !== 'grid' || !s.journal) return;
+  const request = s.gridRequest + 1;
   try {
     if (await loadJournalGrid(s.gridMonth, s.gridFocusLessonId, s.gridTermId)) render();
-  } catch (error) { alert(error.message || 'Не вдалося оновити журнал.'); }
+  } catch (error) {
+    if (request !== s.gridRequest || s.screen !== 'grid') return;
+    s.gridLoading = false;
+    s.gridError = error.message || 'Не вдалося оновити журнал.';
+    render();
+  }
 });
 function journalGrid() {
+  if (s.gridLoading || s.gridError) {
+    app.innerHTML = header('Класний журнал') + '<main class="page-content">' +
+      (s.gridLoading ? '<p role="status">Завантажуємо журнал…</p>' :
+        '<p role="alert">' + esc(s.gridError) + '</p><button data-action="grid-reload">Повторити</button>') + '</main>' + nav();
+    return;
+  }
   const g = s.gridData ?? { lessons: [], students: [], cells: {} };
   const label = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(new Date(s.gridMonth + '-01T12:00:00'));
   const monthTitle = label.charAt(0).toLocaleUpperCase('uk') + label.slice(1);
@@ -1009,9 +1049,10 @@ function journalGrid() {
     const kindLabel = lesson.kind === 'extra' ? 'дод.' : lesson.kind === 'substitution' ? 'зам.' : '';
     const numberLabel = lesson.continuousNumber == null ? '—' : '№' + lesson.continuousNumber;
     const slotLabel = lesson.number ? lesson.number + ' ур.' : '';
-    const accessibleName = lesson.continuousNumber == null
+    const topicLabel = lesson.effectiveTopic || lesson.topic || '';
+    const accessibleName = (lesson.continuousNumber == null
       ? `Відкрити урок ${day}, без номера, ${lesson.kind === 'extra' ? 'додатковий урок' : 'заміна за ' + (lesson.otherTeacherName || 'іншого вчителя')}${type ? ', ' + type : ''}`
-      : `Відкрити урок ${day}, ${numberLabel}${type ? ', ' + type : ''}`;
+      : `Відкрити урок ${day}, ${numberLabel}${type ? ', ' + type : ''}`) + (topicLabel ? ', ' + topicLabel : '');
     return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="${esc(accessibleName)}"><span>${day}</span><strong>${numberLabel}</strong><small>${slotLabel}</small>${kindLabel ? '<em class="grid-kind-badge">' + kindLabel + '</em>' : ''}</button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
   }).join('')}</tr></thead><tbody>${g.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${esc(student.fullName)}</th>${lessons.map((lesson) => {
     const cell = g.cells[`${lesson.id}:${student.id}`] ?? { isAbsent: false, mark: null };
@@ -1019,7 +1060,7 @@ function journalGrid() {
     const aria = `${student.fullName}, ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}, ${value || 'порожньо'}`;
     return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
   }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div>${s.gridDesktop && s.gridTerms.length ? `<div class="journal-grid-term"><label>Семестр <select data-grid-term>${s.gridTerms.map((term) => `<option value="${esc(term.id)}" ${term.id === s.gridTermId ? 'selected' : ''}>${esc(term.name)}</option>`).join('')}</select></label></div>` : `<div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div>`}${s.gridDesktop && s.gridTermId ? '' : `<label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label>`}${s.gridDesktop && s.gridTermId ? `<section class="quick-journal-controls"><label><input type="checkbox" data-quick-toggle ${quickMode ? 'checked' : ''}> Швидке введення</label>${quickMode ? '<p>Оберіть клітинку. Введіть 1–12 або «н» / Y. Enter, стрілки й Tab зберігають та переміщують, Delete очищає, Escape скасовує введення.</p><p data-quick-status role="status" aria-live="polite"></p>' : ''}</section>` : ''}<details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${exportFrom}"></label><label>До<input type="date" name="to" required value="${exportTo}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">${s.gridDesktop && s.gridTermId ? 'Наскрізний номер уроку внизу таблиці. Меню уроку відкривається правою кнопкою або Shift+F10.' : 'Під датою: № — наскрізний номер, дрібним — урок за розкладом.'} Додаткові уроки й заміни без номера позначені пунктиром. Жовтим — самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><button type="button" class="secondary-button journal-grid-lessons" data-action="lessons">Уроки і план</button>${s.gridDesktop && s.gridTerms.length ? `<div class="journal-grid-term"><label>Семестр <select data-grid-term>${s.gridTerms.map((term) => `<option value="${esc(term.id)}" ${term.id === s.gridTermId ? 'selected' : ''}>${esc(term.name)}</option>`).join('')}</select></label></div>` : `<div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div>`}${s.gridDesktop && s.gridTermId ? '' : `<label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label>`}${s.gridDesktop && s.gridTermId ? `<section class="quick-journal-controls"><label><input type="checkbox" data-quick-toggle ${quickMode ? 'checked' : ''}> Швидке введення</label>${quickMode ? '<p>Оберіть клітинку. Введіть 1–12 або «н» / Y. Enter, стрілки й Tab зберігають та переміщують, Delete очищає, Escape скасовує введення.</p><p data-quick-status role="status" aria-live="polite"></p>' : ''}</section>` : ''}<details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${exportFrom}"></label><label>До<input type="date" name="to" required value="${exportTo}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">${s.gridDesktop && s.gridTermId ? 'Наскрізний номер уроку внизу таблиці. Меню уроку відкривається правою кнопкою або Shift+F10.' : 'Під датою: № — наскрізний номер, дрібним — урок за розкладом.'} Додаткові уроки й заміни без номера позначені пунктиром. Жовтим — самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
   if (s.gridRestoreScroll) {
     const scroll = app.querySelector('.journal-grid-scroll');
     if (scroll) { scroll.scrollLeft = s.gridScrollLeft; scroll.scrollTop = s.gridScrollTop; }
@@ -1731,6 +1772,7 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.action === 'back') {
     s.nav = navigateBack(s.nav);
     s.screen = s.nav.current.screen;
+    if (s.screen === 'grid') { void refreshJournalGridOnReturn(); return; }
     if (s.screen === 'home' || s.screen === 'setup-wizard') homeSetupStatus = null;
     if (s.screen === 'home' || s.screen === 'week') invalidateScheduleCache(s);
     if (s.screen === 'lessons') {
@@ -1739,7 +1781,16 @@ document.addEventListener('click', async (e) => {
     }
     render();
   }
+  if (b.dataset.action === 'grid-reload') { void refreshJournalGridOnReturn(); return; }
   if (b.dataset.action === 'lessons') {
+    if (s.screen === 'grid') {
+      const scroll = app.querySelector('.journal-grid-scroll');
+      s.gridScrollLeft = scroll?.scrollLeft ?? 0;
+      s.gridScrollTop = scroll?.scrollTop ?? 0;
+      s.gridRestoreScroll = true;
+      s.gridRestoreFocus = null;
+    }
+    s.nav = navigateTo(s.nav, 'lessons', { journalId: s.journal?.id ?? null });
     s.screen = 'lessons';
     render();
   }

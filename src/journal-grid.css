@@ -141,3 +141,38 @@
   .journal-grid-compact .journal-grid-table tfoot th { font-size: 11px; font-weight: 700; }
   .journal-grid-compact button:focus-visible { outline:2px solid var(--tone-edge-268d83,#268d83); outline-offset: -2px; }
 }
+
+
+/* T-111: two-column journal picker and a clear route from the grid to lesson tools. */
+.journal-list-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.journal-pair-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;min-width:0;min-height:88px;padding:14px 34px 14px 14px}
+.journal-pair-class{font-size:15px;font-weight:800;line-height:1.25;color:var(--tone-fg-1a3548,#1a3548);overflow-wrap:anywhere}
+.journal-pair-subject{font-size:13px;line-height:1.35;color:var(--tone-fg-687d8c,#687d8c);overflow-wrap:anywhere}
+.journal-pair-card .card-chevron{position:absolute;right:10px;top:50%;transform:translateY(-50%)}
+.journal-grid-lessons{width:100%;margin:0 0 14px;justify-content:center}
+@media(max-width:380px){.journal-pair-card{min-height:82px;padding:11px 28px 11px 11px}.journal-pair-class{font-size:14px}.journal-pair-subject{font-size:12px}}
+
+/* T-111: desktop journal grid scales by 1.5; mobile rules above remain unchanged. */
+@media(min-width:1024px){
+  .journal-grid-compact .journal-grid-table{font-size:18px}
+  .journal-grid-compact .journal-grid-table th,
+  .journal-grid-compact .journal-grid-table td{height:33px;line-height:31px}
+  .journal-grid-compact .journal-grid-table .journal-grid-student,
+  .journal-grid-compact .journal-grid-table .journal-grid-student-head{
+    width:315px;min-width:315px;max-width:315px;padding:0 9px
+  }
+  .journal-grid-compact .journal-grid-table .journal-grid-student{font-size:18px}
+  .journal-grid-compact .journal-grid-table .journal-grid-student span{font-size:16px}
+  .journal-grid-compact .journal-grid-table th.compact-date,
+  .journal-grid-compact .journal-grid-table td{width:33px;min-width:33px;max-width:33px}
+  .journal-grid-compact .journal-grid-table th.compact-date{height:78px}
+  .journal-grid-compact .compact-date button{width:33px;min-width:33px;height:75px;min-height:75px;font-size:17px}
+  .journal-grid-compact .journal-grid-cell{width:33px;min-width:33px;height:33px;min-height:33px;font-size:18px;line-height:32px}
+  .journal-grid-compact .journal-grid-table tfoot td,
+  .journal-grid-compact .journal-grid-table tfoot th{font-size:16px}
+  .quick-journal-controls{font-size:18px}
+  .quick-journal-controls input{width:27px;height:27px}
+  .quick-journal-controls p{font-size:18px}
+}
+:root[data-theme="light"] .journal-grid-table th,
+:root[data-theme="light"] .journal-grid-table td{border-right-color:#b9c5cc;border-bottom-color:#b9c5cc}
