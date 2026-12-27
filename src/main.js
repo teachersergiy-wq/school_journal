@@ -984,7 +984,13 @@ async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId 
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   const terms = (await repo.getTerms()).filter((item) => s.journal.schoolYear == null || Number(item.schoolYear) === Number(s.journal.schoolYear));
   const term = terms.find((item) => item.id === selectedTermId) ?? selectJournalTerm(terms, s.journal.schoolYear, anchorDate);
-  if (!term) throw new Error('Для цього навчального року немає семестрів.');
+  if (!term) {
+    if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
+    Object.assign(s, { gridMonth: anchorDate.slice(0, 7), gridFocusLessonId: focusLessonId,
+      gridTerms: terms, gridTermId: null, gridRange: null, gridData: null, gridTopics: null,
+      gridSummary: null, gridTopicError: '', gridSummaryError: '', gridLoading: false, gridError: '' });
+    return true;
+  }
   const range = { from: term.startsOn, to: term.endsOn };
   const [data, lessons] = await Promise.all([
     repo.getJournalGrid({ journalId, ...range }), repo.getLessons(journalId)
@@ -1058,6 +1064,12 @@ function journalGrid() {
     app.innerHTML = header('Класний журнал') + '<main class="page-content">' +
       (s.gridLoading ? '<p role="status">Завантажуємо журнал…</p>' :
         '<p role="alert">' + esc(s.gridError) + '</p><button data-action="grid-reload">Повторити</button>') + '</main>' + nav();
+    return;
+  }
+  if (!s.gridTerms.length) {
+    app.innerHTML = header('Класний журнал') + '<main class="page-content"><div class="journal-grid-empty">' +
+      '<strong>Для цього навчального року немає семестрів</strong><p>Перейдіть до уроків і плану або додайте семестри в налаштуваннях.</p>' +
+      '<button type="button" class="secondary-button" data-action="lessons">Уроки і план</button></div></main>' + nav();
     return;
   }
   const g = s.gridData ?? { lessons: [], students: [], cells: {} };
