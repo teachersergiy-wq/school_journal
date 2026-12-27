@@ -1,4 +1,6 @@
 import { settingsGearButton, renderSettingsContent, renderTopicJournalPicker, hasUnsavedSettingsWork, bindSettingsLinks, setupReturnTarget, settingsScreenFor, runSettingsSignOut, activateSettingsGear } from './settings-ui.js';
+import { topicRanges } from './data/topic-columns.js';
+import { bindTopicColumns } from './topic-columns-ui.js';
 import { createRepository } from './data.js';
 import { decodeStudentCsv, getSchoolYearOptions, parseStudentImport, validateSubjectName } from './data/setup.js';
 import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
@@ -973,10 +975,19 @@ async function loadJournalGrid(month, focusLessonId = null, selectedTermId = nul
     repo.getJournalGrid({ journalId, ...range }),
     repo.getLessons(journalId)
   ]);
+  let topics = null, topicError = '';
+  if (desktop && term) {
+    try {
+      const topicData = await repo.getTopicJournalData(journalId, lessons);
+      topics = { ranges: topicRanges(lessons), data: topicData };
+    } catch (error) {
+      topicError = error.message || 'Не вдалося завантажити підсумки тем.';
+    }
+  }
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   Object.assign(s, { gridMonth: month, gridFocusLessonId: focusLessonId, gridDesktop: desktop,
     gridTerms: terms, gridTermId: term?.id ?? null, gridRange: range, gridData: data,
-    lessons, gridLoading: false, gridError: '' });
+    lessons, gridLoading: false, gridError: '', gridTopics: topics, gridTopicError: topicError });
   return true;
 }
 async function openJournalGrid(month = null, focusLessonId = null) {
@@ -1042,7 +1053,8 @@ function journalGrid() {
   const exportFrom = s.gridDesktop && s.gridTermId ? s.gridRange.from : s.gridMonth + '-01';
   const exportTo = s.gridDesktop && s.gridTermId ? s.gridRange.to : s.gridMonth + '-' + String(new Date(Number(s.gridMonth.slice(0, 4)), Number(s.gridMonth.slice(5, 7)), 0).getDate()).padStart(2, '0');
   const body = lessons.length && g.students.length && s.gridDesktop && s.gridTermId
-    ? renderDesktopJournalTable(g, { today, focusLessonId: s.gridFocusLessonId, escape: esc, quickMode })
+    ? renderDesktopJournalTable(g, { today, focusLessonId: s.gridFocusLessonId, escape: esc, quickMode,
+      topics: s.gridTopics, expanded: s.topicExpanded ??= new Set() })
     : lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
     const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
     const type = workTypeLabel(lesson.workType);
@@ -1098,6 +1110,28 @@ function journalGrid() {
   });
   app.querySelectorAll('[data-month-shift]').forEach((button) => button.addEventListener('click', () => openJournalGrid(monthShift(s.gridMonth, Number(button.dataset.monthShift)))));
   app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.gridLesson)));
+  if (s.gridDesktop && s.gridTopics) {
+    bindTopicColumns({ root: app, expanded: s.topicExpanded ??= new Set(), data: s.gridTopics.data,
+      ranges: s.gridTopics.ranges, repo, redraw: (focus) => {
+        const scroll = app.querySelector('.journal-grid-scroll');
+        s.gridScrollLeft = scroll?.scrollLeft ?? 0; s.gridScrollTop = scroll?.scrollTop ?? 0;
+        s.gridRestoreScroll = true; s.gridRestoreFocus = null; render();
+        const target = focus.toggle
+          ? [...app.querySelectorAll('[data-topic-toggle]')].find((el) => el.dataset.topicToggle === focus.toggle)
+          : [...app.querySelectorAll('[data-topic-edit]')].find((el) => el.dataset.topicLesson === focus.lessonId &&
+            el.dataset.topicStudent === focus.studentId && el.dataset.topicEdit === focus.field);
+        target?.focus({ preventScroll: true });
+      } });
+  }
+  if (s.gridTopicError && s.gridDesktop) {
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'alert'); notice.textContent = s.gridTopicError;
+    app.querySelector('main')?.prepend(notice);
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.textContent = 'Повторити завантаження підсумків';
+    retry.addEventListener('click', () => void refreshJournalGridOnReturn());
+    notice.append(retry);
+  }
   quickBinding = null;
   if (quickMode) {
     quickBinding = bindQuickJournal({ root: app, grid: g, repo, queue: quickQueue, journalId: s.journal.id,

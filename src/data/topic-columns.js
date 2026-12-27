@@ -1,0 +1,110 @@
+export const topicFields = {
+  notebook: 'manualNotebookGrade',
+  behavior: 'manualBehaviorGrade',
+  homework: 'manualHomeworkGrade',
+  topic: 'manualTopicGrade',
+  makeup: 'makeupGrade'
+};
+
+export function validateTopicGrade(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 12) throw Error('Введіть цілу оцінку від 1 до 12.');
+  return n;
+}
+
+export function validateControlWeight(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0 || n > 99.9 || Math.abs(n * 10 - Math.round(n * 10)) > 1e-8)
+    throw Error('Вага має бути більшою за 0, до 99,9, з однією десятковою цифрою.');
+  return n;
+}
+
+export function normalizeTopicMark(mark = {}) {
+  return Object.fromEntries(Object.values(topicFields).map((field) => [field, validateTopicGrade(mark[field])]));
+}
+
+export function hasTopicMark(mark) {
+  return Object.values(topicFields).some((field) => mark?.[field] != null);
+}
+
+const whole = (n) => Math.max(1, Math.floor(n + 0.5 + 1e-9));
+const tenth = (n) => Math.floor(n * 10 + 0.5 + 1e-9) / 10;
+
+export function topicRanges(lessons) {
+  const regular = lessons.filter((l) => l.kind === 'regular' && ['planned', 'held'].includes(l.status))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number || a.id.localeCompare(b.id));
+  const ranges = new Map();
+  let start = 0;
+  regular.forEach((lesson, index) => {
+    if (lesson.workType !== 'control') return;
+    ranges.set(lesson.id, { control: lesson, lessons: regular.slice(start, index + 1) });
+    start = index + 1;
+  });
+  return ranges;
+}
+
+export function calculateTopic(range, studentId, records = {}, manual = {}) {
+  const mark = normalizeTopicMark(manual);
+  const control = range.control;
+  const attended = range.lessons.map((lesson) => ({ lesson, record: records[lesson.id + ':' + studentId] ?? {} }))
+    .filter(({ record }) => !record.isAbsent);
+  const n = attended.length;
+  let notebook = 0, writing = 0, homework = 0, quiet = 0, sum = 0, count = 0;
+  for (const { lesson, record } of attended) {
+    notebook += record.hasNotebook === false ? 0 : 1;
+    writing += record.notTakingNotes === true ? 0 : 1;
+    homework += record.homework === 'not_done' ? 0 : record.homework === 'partial' ? 0.5 : 1;
+    quiet += (record.behavior?.length || record.boardRefused) ? 0 : 1;
+    const selected = record.assessments?.find((a) => a.inJournal);
+    const grade = selected?.value ?? record.journalValue;
+    if (grade != null && selected?.kind !== 'control' && record.journalKind !== 'control') {
+      sum += Number(grade); count++;
+    }
+  }
+  const controlRecord = records[control.id + ':' + studentId] ?? {};
+  const controls = (controlRecord.assessments ?? []).filter((a) => a.kind === 'control');
+  const original = (controls.find((a) => a.inJournal) ?? controls[0])?.value ?? null;
+  const controlGrade = mark.makeupGrade ?? original;
+  const weight = Number(control.controlWeight ?? 1.5);
+  const average = !n ? null : controlGrade != null ? tenth((weight * controlGrade + sum) / (weight + count))
+    : count ? tenth(sum / count) : null;
+  const calculated = {
+    notebook: n ? whole(4 * (notebook + writing + homework) / n) : null,
+    behavior: n ? whole(12 * quiet / n) : null,
+    homework: n ? whole(12 * homework / n) : null,
+    average,
+    topic: average == null ? null : whole(average)
+  };
+  const values = { ...calculated };
+  for (const key of ['notebook', 'behavior', 'homework', 'topic'])
+    values[key] = mark[topicFields[key]] ?? calculated[key];
+  return { calculated, values, manual: mark, n };
+}
+
+export function mapTopicMark(row) {
+  return {
+    manualNotebookGrade: row?.manual_notebook_grade ?? null,
+    manualBehaviorGrade: row?.manual_behavior_grade ?? null,
+    manualHomeworkGrade: row?.manual_homework_grade ?? null,
+    manualTopicGrade: row?.manual_topic_grade ?? null,
+    makeupGrade: row?.makeup_grade ?? null
+  };
+}
+
+export function topicMarkRow(mark) {
+  const m = normalizeTopicMark(mark);
+  return { manual_notebook_grade: m.manualNotebookGrade, manual_behavior_grade: m.manualBehaviorGrade,
+    manual_homework_grade: m.manualHomeworkGrade, manual_topic_grade: m.manualTopicGrade, makeup_grade: m.makeupGrade };
+}
+
+export function topicWindowRecord(row) {
+  const assessments = typeof row.assessments === 'string' ? JSON.parse(row.assessments) : row.assessments ?? [];
+  return { isAbsent: Boolean(row.is_absent), homework: row.homework, hasNotebook: row.has_notebook,
+    notTakingNotes: row.not_taking_notes, boardRefused: row.board_refused,
+    behavior: Array.isArray(row.behavior_codes) ? row.behavior_codes : [],
+    journalValue: row.journal_value, journalKind: row.journal_kind,
+    assessments: assessments.map((a) => ({ value: Number(a.value), kind: a.kind,
+      inJournal: Boolean(a.in_journal || (a.id && a.id === row.journal_assessment_id)) })) };
+}

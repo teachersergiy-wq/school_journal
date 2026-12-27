@@ -1,4 +1,5 @@
 import { resolveLessonWorkType } from './lesson-work-type.js';
+import { hasTopicMark, mapTopicMark, normalizeTopicMark, topicMarkRow, topicRanges, topicWindowRecord, validateControlWeight } from './topic-columns.js';
 import { normalizeStudentName, validateClass, validateSubjectName } from './setup.js';
 import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
@@ -765,6 +766,52 @@ export class SupabaseJournalRepository {
       if (error?.message?.startsWith('Урок не знайдено')) throw error;
       throw new Error('Не вдалося змінити тип уроку. Перевірте дані та права доступу.');
     }
+  }
+
+  async getTopicJournalData(journalId, lessons) {
+    const controls = [...topicRanges(lessons).keys()];
+    const records = {}, marks = {}, weights = {};
+    if (!controls.length) return { records, marks, weights };
+    for (let offset = 0; ; offset += 1000) {
+      const rows = await this.client.get('v_lesson_window', {
+        select: 'lesson_id,student_id,is_absent,homework,has_notebook,not_taking_notes,board_refused,behavior_codes,assessments,journal_assessment_id,journal_value,journal_kind',
+        journal_id: 'eq.' + journalId, order: 'lesson_id.asc,student_id.asc', limit: 1000, offset
+      });
+      for (const row of rows ?? []) records[row.lesson_id + ':' + row.student_id] = topicWindowRecord(row);
+      if (!Array.isArray(rows) || rows.length < 1000) break;
+    }
+    for (let i = 0; i < controls.length; i += 100) {
+      const ids = 'in.(' + controls.slice(i, i + 100).join(',') + ')';
+      const lessons = await this.client.get('lessons', { select: 'id,control_weight', id: ids });
+      for (let offset = 0; ; offset += 1000) {
+        const rows = await this.client.get('topic_marks', {
+          select: 'lesson_id,student_id,manual_notebook_grade,manual_behavior_grade,manual_homework_grade,manual_topic_grade,makeup_grade',
+          lesson_id: ids, order: 'lesson_id.asc,student_id.asc', limit: 1000, offset
+        });
+        for (const row of rows ?? []) marks[row.lesson_id + ':' + row.student_id] = mapTopicMark(row);
+        if (!Array.isArray(rows) || rows.length < 1000) break;
+      }
+      for (const row of lessons ?? []) weights[row.id] = row.control_weight == null ? null : Number(row.control_weight);
+    }
+    return { records, marks, weights };
+  }
+
+  async saveTopicMark(lessonId, studentId, input) {
+    const mark = normalizeTopicMark(input);
+    if (!hasTopicMark(mark)) {
+      await this.client.delete('topic_marks', { lesson_id: 'eq.' + lessonId, student_id: 'eq.' + studentId });
+    } else {
+      await this.client.upsert('topic_marks', { lesson_id: lessonId, student_id: studentId, ...topicMarkRow(mark) },
+        { on_conflict: 'lesson_id,student_id' });
+    }
+    return mark;
+  }
+
+  async saveControlWeight(lessonId, value) {
+    const controlWeight = validateControlWeight(value);
+    const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, { control_weight: controlWeight });
+    if (!rows?.length) throw Error('Не вдалося зберегти вагу контрольної.');
+    return controlWeight;
   }
 
   async getJournalGrid({ journalId, from, to }) {

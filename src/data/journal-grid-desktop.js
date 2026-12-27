@@ -1,3 +1,5 @@
+import { topicCell, topicColumnDescriptors, topicHeader } from '../topic-columns-ui.js';
+
 export function selectJournalTerm(terms, schoolYear, date) {
   const candidates = terms.filter((term) => schoolYear == null || Number(term.schoolYear) === Number(schoolYear))
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
@@ -28,20 +30,21 @@ export function desktopJournalCell(grid, lesson, studentId, today) {
   return { value: cell?.isAbsent ? 'н' : cell?.mark ?? '', absent: Boolean(cell?.isAbsent) };
 }
 
-export function renderDesktopJournalTable(grid, { today, focusLessonId, escape, quickMode = false }) {
+export function renderDesktopJournalTable(grid, { today, focusLessonId, escape, quickMode = false, topics = null, expanded = new Set() }) {
   const lessons = grid.lessons;
   const e = escape;
+  const columns = (id) => topicColumnDescriptors(id, topics?.ranges, expanded);
   const header = lessons.map((lesson) => {
     const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
     const topic = lesson.effectiveTopic || lesson.topic || '';
     const name = `Відкрити урок ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}${topic ? ', ' + topic : ''}`;
-    return `<th scope="col" class="compact-date ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.highlighted ? 'is-highlighted' : ''}"><div data-lesson-menu-target="${e(lesson.id)}"><button type="button" data-grid-lesson="${e(lesson.id)}" aria-label="${e(name)}" aria-haspopup="menu">${day}</button></div></th>`;
+    return `<th scope="col" class="compact-date ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.highlighted ? 'is-highlighted' : ''}"><div data-lesson-menu-target="${e(lesson.id)}"><button type="button" data-grid-lesson="${e(lesson.id)}" aria-label="${e(name)}" aria-haspopup="menu">${day}</button></div></th>` + columns(lesson.id).map((c) => topicHeader(c, expanded)).join('');
   }).join('');
   const rows = grid.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${e(student.fullName)}</th>${lessons.map((lesson) => {
     const cell = desktopJournalCell(grid, lesson, student.id, today);
     const name = `${student.fullName}, ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}, ${cell.value || 'порожньо'}`;
-    return `<td class="${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === focusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.absent ? 'is-absent' : ''}" data-grid-cell="${e(lesson.id)}" data-grid-student="${e(student.id)}" aria-label="${e(name)}" ${quickMode && lesson.date > today ? 'disabled' : ''}>${e(cell.value)}</button></td>`;
+    return `<td class="${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.id === focusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.absent ? 'is-absent' : ''}" data-grid-cell="${e(lesson.id)}" data-grid-student="${e(student.id)}" aria-label="${e(name)}" ${quickMode && lesson.date > today ? 'disabled' : ''}>${e(cell.value)}</button></td>` + columns(lesson.id).map((c) => topicCell(c, student.id, topics.ranges, topics.data)).join('');
   }).join('')}</tr>`).join('');
-  const numbers = lessons.map((lesson) => `<td class="${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.highlighted ? 'is-highlighted' : ''}" aria-label="${lesson.continuousNumber == null ? 'Без номера' : 'Номер ' + lesson.continuousNumber}">${lesson.continuousNumber ?? '—'}</td>`).join('');
+  const numbers = lessons.map((lesson) => `<td class="${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.highlighted ? 'is-highlighted' : ''}" aria-label="${lesson.continuousNumber == null ? 'Без номера' : 'Номер ' + lesson.continuousNumber}">${lesson.continuousNumber ?? '—'}</td>` + columns(lesson.id).map(() => '<td class="topic-column-cell"></td>').join('')).join('');
   return `<div class="journal-grid-scroll journal-grid-compact" role="region" aria-label="Таблиця класного журналу за семестр" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head" scope="col">Учні</th>${header}</tr></thead><tbody>${rows}</tbody><tfoot><tr><th class="journal-grid-student" scope="row">Номер уроку</th>${numbers}</tr></tfoot></table></div>`;
 }

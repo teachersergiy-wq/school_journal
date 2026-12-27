@@ -1,4 +1,5 @@
 import { resolveLessonWorkType } from './data/lesson-work-type.js';
+import { hasTopicMark, normalizeTopicMark, topicRanges, validateControlWeight } from './data/topic-columns.js';
 import { SupabaseJournalRepository } from './data/supabase-repository.js';
 import { buildJournalGrid } from './data/journal-grid-model.js';
 import { deriveReplacementPeriods } from './data/replacements.js';
@@ -655,6 +656,36 @@ export class MockJournalRepository {
   async clearJournalMark(lessonId, studentId) {
     const record = records[lessonId]?.[studentId];
     for (const assessment of record?.assessments ?? []) assessment.inJournal = false;
+  }
+  async getTopicJournalData(journalId, lessons) {
+    const allowed = new Set(lessons.map((lesson) => lesson.id));
+    const result = { records: {}, marks: {}, weights: {} };
+    for (const [lessonId, students] of Object.entries(records)) {
+      if (!allowed.has(lessonId)) continue;
+      for (const [studentId, record] of Object.entries(students))
+        result.records[lessonId + ':' + studentId] = structuredClone(record);
+    }
+    for (const [key, mark] of this.topicMarks ?? []) if (allowed.has(key.split(':')[0])) result.marks[key] = { ...mark };
+    for (const [id, weight] of this.topicWeights ?? []) if (allowed.has(id)) result.weights[id] = weight;
+    return result;
+  }
+  async saveTopicMark(lessonId, studentId, input) {
+    const mark = normalizeTopicMark(input);
+    if (!Object.keys(lessons).some((id) => topicRanges(this.getNumberedLessons(id)).has(lessonId)))
+      throw Error('Оберіть контрольний урок.');
+    this.topicMarks ??= new Map();
+    const key = lessonId + ':' + studentId;
+    if (hasTopicMark(mark)) this.topicMarks.set(key, { ...mark });
+    else this.topicMarks.delete(key);
+    return mark;
+  }
+  async saveControlWeight(lessonId, value) {
+    const weight = validateControlWeight(value);
+    if (!Object.keys(lessons).some((id) => topicRanges(this.getNumberedLessons(id)).has(lessonId)))
+      throw Error('Оберіть контрольний урок.');
+    this.topicWeights ??= new Map();
+    this.topicWeights.set(lessonId, weight);
+    return weight;
   }
   async getJournalGrid({ journalId, from, to }) {
     const items = this.getNumberedLessons(journalId).filter((lesson) => lesson.date >= from && lesson.date <= to && ['planned', 'held'].includes(lesson.status));
