@@ -1,6 +1,6 @@
 import { normalizeQuickValue, saveQuickJournalEntry } from './data/quick-journal.js';
 
-export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday, onDetachedError = () => {} }) {
+export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday, failures = new Map(), onDetachedError = () => {}, onIdle = () => {} }) {
   const scroll = root.querySelector('.journal-grid-compact');
   const status = root.querySelector('[data-quick-status]');
   if (!scroll || !status) return null;
@@ -11,6 +11,20 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
   const confirmed = new Map(), revisions = new Map();
   let selected = null, draft = null, pending = 0, lastError = '';
   const key = (button) => button.dataset.gridCell + ':' + button.dataset.gridStudent;
+  const markFailure = (button, message) => {
+    button.setAttribute('aria-invalid', 'true');
+    button.setAttribute('title', message);
+    button.setAttribute('aria-description', message);
+  };
+  const clearFailure = (button) => {
+    button.removeAttribute('aria-invalid');
+    button.removeAttribute('title');
+    button.removeAttribute('aria-description');
+  };
+  for (const button of all) {
+    const failure = failures.get(key(button));
+    if (failure) markFailure(button, failure.message);
+  }
   const read = (button) => {
     const cell = grid.cells[key(button)];
     return cell?.isAbsent ? 'н' : String(cell?.mark ?? '');
@@ -25,7 +39,9 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
     button.setAttribute('aria-label', `${student.fullName}, ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}, ${value || 'порожньо'}`);
   };
   const report = () => {
-    status.textContent = [pending ? `Збереження: ${pending}.` : '', lastError || (!pending ? 'Готово до введення.' : '')].filter(Boolean).join(' ');
+    const failed = [...failures.values()].map((failure) => failure.label + ': ' + failure.message);
+    status.textContent = [pending ? `Збереження: ${pending}.` : '', lastError, ...failed,
+      !pending && !lastError && !failed.length ? 'Готово до введення.' : ''].filter(Boolean).join(' ');
   };
   const commit = (button, raw) => {
     let value;
@@ -37,27 +53,28 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
     const revision = (revisions.get(k) ?? 0) + 1;
     revisions.set(k, revision);
     paint(button, value);
-    button.removeAttribute('aria-invalid');
-    button.removeAttribute('title');
-    button.removeAttribute('aria-description');
+    clearFailure(button);
     lastError = ''; pending++; report();
     queue.enqueue(() => saveQuickJournalEntry(repo, { journalId, lessonId: button.dataset.gridCell,
       studentId: button.dataset.gridStudent, value, today: getToday() }))
-      .then(() => { confirmed.set(k, value); })
+      .then(() => {
+        confirmed.set(k, value);
+        if (revisions.get(k) === revision) failures.delete(k);
+      })
       .catch((error) => {
         if (revisions.get(k) === revision) {
           paint(button, confirmed.get(k) ?? '');
           if (selected === button && draft != null) button.textContent = draft;
-          button.setAttribute('aria-invalid', 'true');
-          button.setAttribute('title', error.message || 'Не вдалося зберегти.');
-          button.setAttribute('aria-description', error.message || 'Не вдалося зберегти.');
+          const message = error.message || 'Не вдалося зберегти.';
+          failures.set(k, { message, label: button.getAttribute('aria-label') || k });
+          markFailure(button, message);
         }
-        lastError = `${button.getAttribute('aria-label')}: ${error.message || 'Не вдалося зберегти.'}`;
-        if (!status.isConnected) onDetachedError(lastError);
+        if (!status.isConnected) onDetachedError(`${button.getAttribute('aria-label')}: ${error.message || 'Не вдалося зберегти.'}`);
       }).finally(() => {
         pending--;
         if (revisions.get(k) === revision) revisions.delete(k);
         report();
+        if (!pending) onIdle();
       });
     return true;
   };
@@ -66,6 +83,7 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
     const value = draft;
     if (!commit(selected, value)) return false;
     draft = null;
+    if (!pending) onIdle();
     return true;
   };
   const reveal = (button) => {
@@ -110,7 +128,7 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
     }
     if (k === 'escape') {
       event.preventDefault();
-      if (draft != null) { button.textContent = read(button); draft = null; }
+      if (draft != null) { button.textContent = read(button); draft = null; if (!pending) onIdle(); }
       lastError = ''; report(); return;
     }
     if (k === 'delete') {
@@ -132,5 +150,5 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
   });
   report();
   return { focusFirst() { if (buttons[0]) reveal(buttons[0]); }, finish,
-    get hasDraft() { return draft != null; }, get hasError() { return Boolean(lastError); } };
+    get hasDraft() { return draft != null; }, get hasError() { return Boolean(lastError || failures.size); } };
 }

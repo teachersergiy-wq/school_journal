@@ -1,3 +1,18 @@
+## 2026-12-27 — T-105 quick-entry refresh
+
+- Reload topic and semester summaries when the quick-entry queue becomes idle, preserving the grid position, focus and entry mode.
+
+## 2026-12-27 — T-105 semester and year columns
+
+- Added desktop semester attendance and manual semester/year grades. Semester/year averages remain empty until formulas are provided.
+- Added summary mark storage and matching mock behavior. Mobile and CSV remain unchanged.
+
+## 2026-12-27 — T-105 topic columns
+
+- Added collapsible desktop topic columns after effective control lessons, with fixed formulas across semester boundaries.
+- Added manual grades, make-up grades and control weights, with matching mock storage and save-error handling.
+- Updated the app-shell cache and added formula, range and repository tests. Mobile layout and CSV remain unchanged.
+
 ## 2026-12-27 — T-111 journal list and desktop grid
 
 - Replaced class and subject selection with a two-column list of individual journals, sorted by numeric grade, class letter, and Ukrainian subject name; each card opens its journal grid directly.

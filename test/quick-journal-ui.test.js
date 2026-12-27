@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { bindQuickJournal } from '../src/quick-journal-ui.js';
 import { createQuickJournalQueue } from '../src/data/quick-journal.js';
 
-function fixture() {
+function fixture(onIdle = () => {}, failures = new Map(), cells = {}) {
   const lessons = [{ id: 'a', date: '2026-11-09', continuousNumber: 1 },
     { id: 'b', date: '2027-01-11', continuousNumber: 2 }];
   const students = [1, 2, 3].map((n) => ({ id: 's' + n, fullName: 'Учень ' + n }));
-  const grid = { lessons, students, cells: {} }, handlers = {}, values = new Map();
+  const grid = { lessons, students, cells: { ...cells } }, handlers = {}, values = new Map();
   const status = { textContent: '', isConnected: true };
   const scroll = {
     scrollLeft: 0, scrollTop: 0,
@@ -20,8 +20,10 @@ function fixture() {
   let focused;
   const buttons = students.flatMap((student) => lessons.map((lesson) => {
     const attributes = new Map(), classes = new Set();
+    const cell = grid.cells[lesson.id + ':' + student.id];
     return {
-      dataset: { gridCell: lesson.id, gridStudent: student.id }, disabled: lesson.id === 'b', textContent: '',
+      dataset: { gridCell: lesson.id, gridStudent: student.id }, disabled: lesson.id === 'b',
+      textContent: cell?.isAbsent ? 'н' : String(cell?.mark ?? ''),
       classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), toggle(c, on) { on ? classes.add(c) : classes.delete(c); } },
       closest() { return this; }, setAttribute: (k, v) => attributes.set(k, v),
       getAttribute: (k) => attributes.get(k), removeAttribute: (k) => attributes.delete(k),
@@ -35,6 +37,7 @@ function fixture() {
       if (this.fail) throw Error('offline');
       return { date: '2026-11-09', status: 'held', record: values.get(l + ':' + s) ?? null };
     },
+    async saveLessonRecord(lessonId, studentId, record) { values.set(lessonId + ':' + studentId, record); },
     async createAssessment({ lessonId, studentId, value, kind }) {
       const id = lessonId + ':' + studentId;
       values.set(id, { assessments: [{ id, value, kind, inJournal: false }] });
@@ -46,7 +49,7 @@ function fixture() {
   };
   const queue = createQuickJournalQueue();
   const binding = bindQuickJournal({ root: { querySelector: (s) => s.includes('compact') ? scroll : status },
-    grid, repo, queue, journalId: 'j', getToday: () => '2026-12-27' });
+    grid, repo, queue, journalId: 'j', getToday: () => '2026-12-27', failures, onIdle });
   const key = (key, shiftKey = false) => {
     let prevented = false;
     handlers.keydown({ target: focused, key, shiftKey, preventDefault() { prevented = true; } });
@@ -55,6 +58,18 @@ function fixture() {
   return { buttons, binding, key, queue, grid, repo, status, values, focused: () => focused };
 }
 const settle = async (queue) => { await queue.whenIdle(); await new Promise((resolve) => setImmediate(resolve)); };
+
+test('notifies after the final quick save so summaries can refresh', async () => {
+  let idle = 0;
+  const f = fixture(() => { idle++; });
+  f.binding.focusFirst();
+  f.key('8'); f.key('Enter');
+  f.key('9'); f.key('Enter');
+  assert.equal(idle, 0);
+  await settle(f.queue);
+  assert.equal(idle, 1);
+  assert.equal(f.values.size, 2);
+});
 
 test('keyboard fills a whole column, skips future cells, and cancels drafts', async () => {
   const f = fixture();
@@ -80,4 +95,31 @@ test('failed saves restore the previous cell and show the reason', async () => {
   assert.equal(f.buttons[0].getAttribute('aria-invalid'), 'true');
   assert.match(f.status.textContent, /offline/);
   assert.equal(f.focused(), f.buttons[2]);
+});
+
+test('failed absence and grade remain marked after summary redraw until each retry succeeds', async () => {
+  const failures = new Map();
+  const first = fixture(() => {}, failures);
+  first.grid.cells['a:s1'] = { mark: 7, isAbsent: false };
+  first.repo.fail = true;
+  first.binding.focusFirst();
+  first.key('y'); first.key('Enter');
+  first.key('9'); first.key('Enter');
+  await settle(first.queue);
+  assert.equal(failures.size, 2);
+
+  const redrawn = fixture(() => {}, failures, first.grid.cells);
+  assert.match(redrawn.status.textContent, /offline/);
+  assert.doesNotMatch(redrawn.status.textContent, /Готово до введення/);
+  for (const button of redrawn.buttons.slice(0, 3).filter((b) => !b.disabled)) {
+    assert.equal(button.getAttribute('aria-invalid'), 'true');
+    assert.equal(button.getAttribute('title'), 'offline');
+  }
+  assert.equal(redrawn.buttons[0].textContent, '7');
+  redrawn.binding.focusFirst();
+  redrawn.key('y'); redrawn.key('Enter');
+  await settle(redrawn.queue);
+  assert.equal(failures.size, 1);
+  assert.match(redrawn.status.textContent, /offline/);
+  assert.equal(redrawn.buttons[2].getAttribute('aria-invalid'), 'true');
 });
