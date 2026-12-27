@@ -56,7 +56,11 @@ function header(title, back = true) {
 }
 
 function nav() {
-  return '<nav class="bottom-nav"><button class="nav-item ' + (s.screen === 'journals' ? 'active' : '') + '" data-action="journals"><span>▤</span><small>Журнали</small></button><button class="nav-item ' + (s.screen === 'settings' ? 'active' : '') + '" data-action="settings"><span aria-hidden="true">⚙</span><small>Налаштування</small></button></nav>';
+  return '<nav class="bottom-nav" aria-label="Нижня навігація">'
+    + '<button class="nav-item ' + (s.screen === 'journals' ? 'active' : '') + '" data-action="journals"><span>▤</span><small>Журнали</small></button>'
+    + '<button class="nav-item ' + (s.screen === 'week' ? 'active' : '') + '" data-action="week"><span>▦</span><small>Тиждень</small></button>'
+    + '<button class="nav-item ' + (s.screen === 'settings' ? 'active' : '') + '" data-action="settings"><span aria-hidden="true">⚙</span><small>Налаштування</small></button>'
+    + '</nav>';
 }
 
 function signIn(message = '') {
