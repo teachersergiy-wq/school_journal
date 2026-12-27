@@ -147,3 +147,8 @@
 - Centralized setup links and account actions in settings.
 - Added persistent light, dark and color themes with a palette proposal for owner review.
 
+
+## 2026-12-28 — T-114 touch quick entry
+
+- Added a phone quick-entry panel for grades, absence and clearing, with automatic movement down the lesson column.
+- Reused the desktop save queue, error indicators and future-lesson restrictions. Made topic headers vertical on phones.

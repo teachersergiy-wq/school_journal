@@ -12,7 +12,7 @@ import { getLessonImpact } from './data/lesson-impact.js';
 import { selectJournalTerm, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
 import { sortJournals } from './data/journals.js';
 import { createQuickJournalQueue } from './data/quick-journal.js';
-import { bindQuickJournal } from './quick-journal-ui.js';
+import { bindQuickJournal, renderTouchQuickPanel } from './quick-journal-ui.js';
 import { positionJournalAtPlannedLesson } from './data/journal-grid-position.js';
 import { getLessonStatusActions, getLessonWorkTypePresentation, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
 import { runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
@@ -1049,14 +1049,12 @@ desktopGridMedia.addEventListener('change', async () => {
     if (quickBinding?.hasDraft && !quickBinding.finish()) return;
     await quickQueue.whenIdle();
     if (quickBinding?.hasError) return;
-    s.gridQuickMode = false;
   }
   const scroll = app.querySelector('.journal-grid-scroll');
   s.gridScrollLeft = scroll?.scrollLeft ?? 0;
   s.gridScrollTop = scroll?.scrollTop ?? 0;
   s.gridRestoreScroll = true;
   s.gridRestoreFocus = null;
-  if (!desktopGridMedia.matches && !quickQueue.pending && !quickBinding?.hasDraft) s.gridQuickMode = false;
   render();
 });
 function journalGrid() {
@@ -1074,7 +1072,7 @@ function journalGrid() {
   }
   const g = s.gridData ?? { lessons: [], students: [], cells: {} };
   const today = localIsoDate();
-  const quickMode = Boolean(desktopGridMedia.matches && s.gridTermId && s.gridQuickMode);
+  const quickMode = Boolean(s.gridTermId && s.gridQuickMode);
   const emptyState = getDesktopJournalEmptyState(g);
   const exportFrom = s.gridRange?.from ?? today;
   const exportTo = s.gridRange?.to ?? today;
@@ -1082,13 +1080,13 @@ function journalGrid() {
     ? renderDesktopJournalTable(g, { today, focusLessonId: s.gridFocusLessonId, escape: esc, quickMode,
       topics: s.gridTopics, expanded: s.topicExpanded ??= new Set(), summary: s.gridSummary })
     : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content">
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content journal-grid-page ${quickMode ? 'has-touch-quick' : ''}">
     <div class="journal-grid-heading"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div>
     ${s.gridTerms.length ? `<label class="journal-grid-term">Семестр <select data-grid-term>${s.gridTerms.map((term) => `<option value="${esc(term.id)}" ${term.id === s.gridTermId ? 'selected' : ''}>${esc(term.name)}</option>`).join('')}</select></label>` : ''}
     <label class="journal-quick-icon" title="Швидке введення"><input type="checkbox" data-quick-toggle aria-label="Швидке введення" ${quickMode ? 'checked' : ''}><span aria-hidden="true">✎</span></label>
     <details class="journal-export"><summary aria-label="Експорт CSV" title="Експорт CSV">⇩</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${exportFrom}"></label><label>До<input type="date" name="to" required value="${exportTo}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details></div>
     <button type="button" class="secondary-button journal-grid-lessons" data-action="lessons">Уроки і план</button>
-    ${quickMode ? '<section class="quick-journal-controls"><p>Оберіть клітинку. Введіть 1–12 або «н» / Y. Enter, стрілки й Tab зберігають та переміщують, Delete очищає, Escape скасовує введення.</p><p data-quick-status role="status" aria-live="polite"></p></section>' : ''}${body}</main>${nav()}`;
+    ${quickMode ? `<section class="quick-journal-controls"><p class="quick-desktop-help">Оберіть клітинку. Введіть 1–12 або «н» / Y. Enter, стрілки й Tab зберігають та переміщують, Delete очищає, Escape скасовує введення.</p>${renderTouchQuickPanel()}<p data-quick-status role="status" aria-live="polite"></p></section>` : ''}${body}</main>${nav()}`;
   if (s.gridAutoPosition) {
     positionJournalAtPlannedLesson(app.querySelector('.journal-grid-scroll'), g.lessons);
     s.gridAutoPosition = false;
@@ -1170,32 +1168,35 @@ function journalGrid() {
     if (!quickFailures.has(s.journal.id)) quickFailures.set(s.journal.id, new Map());
     quickBinding = bindQuickJournal({ root: app, grid: g, repo, queue: quickQueue, journalId: s.journal.id,
       failures: quickFailures.get(s.journal.id),
-      getToday: localIsoDate, onDetachedError: (message) => alert(message),
+      getToday: localIsoDate, touchMode: () => !desktopGridMedia.matches, onDetachedError: (message) => alert(message),
       onIdle: () => void refreshQuickSummaries() });
   } else {
     app.querySelectorAll('[data-grid-cell]').forEach((button) => button.addEventListener('click', () =>
       openStudentLesson(button.dataset.gridCell, button.dataset.gridStudent)
     ));
   }
-  app.querySelector('[data-quick-toggle]')?.addEventListener('change', async (event) => {
-    if (quickBinding && !quickBinding.finish()) { event.currentTarget.checked = true; return; }
+  const changeQuickMode = async (nextMode, toggle) => {
+    if (quickBinding && !quickBinding.finish()) { if (toggle) toggle.checked = true; return; }
     const scroll = app.querySelector('.journal-grid-scroll');
     const left = scroll?.scrollLeft ?? 0, top = scroll?.scrollTop ?? 0;
-    const toggle = event.currentTarget, nextMode = toggle.checked;
     if (quickQueue.pending) {
-      toggle.disabled = true;
+      if (toggle) toggle.disabled = true;
       if (scroll) scroll.inert = true;
       await quickQueue.whenIdle();
       if (scroll) scroll.inert = false;
-      toggle.disabled = false;
-      if (quickBinding?.hasError) { toggle.checked = s.gridQuickMode; toggle.focus(); return; }
+      if (toggle) toggle.disabled = false;
+      if (quickBinding?.hasError) { if (toggle) { toggle.checked = s.gridQuickMode; toggle.focus(); } return; }
     }
     s.gridQuickMode = nextMode;
     render();
     const next = app.querySelector('.journal-grid-scroll');
     if (next) { next.scrollLeft = left; next.scrollTop = top; }
     app.querySelector('[data-quick-toggle]')?.focus({ preventScroll: true });
-  });
+  };
+  app.querySelector('[data-quick-toggle]')?.addEventListener('change', (event) =>
+    void changeQuickMode(event.currentTarget.checked, event.currentTarget));
+  app.querySelector('[data-quick-close]')?.addEventListener('click', () =>
+    void changeQuickMode(false, app.querySelector('[data-quick-toggle]')));
   bindLessonContextTargets();
   app.querySelector('#journal-export-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();

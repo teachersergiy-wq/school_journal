@@ -11,9 +11,10 @@ export function topicColumnDescriptors(lessonId, ranges, expanded) {
 }
 
 export function topicHeader({ lessonId, field }, expanded) {
+  const text = `<span class="topic-heading-label">${labels[field]}</span>`;
   const label = field === 'topic'
-    ? `<button type="button" data-topic-toggle="${escapeHtml(lessonId)}" aria-expanded="${Boolean(expanded?.has(lessonId))}" aria-label="Тема, показати або сховати підсумки">${labels[field]}</button>`
-    : labels[field];
+    ? `<button type="button" data-topic-toggle="${escapeHtml(lessonId)}" aria-expanded="${Boolean(expanded?.has(lessonId))}" aria-label="Тема, показати або сховати підсумки">${text}</button>`
+    : text;
   return `<th scope="col" class="topic-column-head">${label}</th>`;
 }
 
