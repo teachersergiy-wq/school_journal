@@ -1,5 +1,7 @@
 # Data contract — T-105 decisions (supplement to `DATA_CONTRACT.md` section 14)
 
+> Перенесено до v1.5 (ACCEPTED 2026-12-27).
+
 Owner's answers, 2026-12-27. **Where this file differs from section 14 or 4.21–4.23, this file wins.**
 
 ## Closed questions of 14.6
