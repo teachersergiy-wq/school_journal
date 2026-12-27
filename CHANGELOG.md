@@ -1,3 +1,8 @@
+## 2026-12-27 — T-106 quick journal entry
+
+- Added a desktop quick-entry switch with keyboard navigation, ordered saves, and cell-level error recovery.
+- Quick entry changes the journal selection or absence while preserving other lesson marks. Future lessons are not editable.
+
 ## 2026-12-26 — T-104 compact desktop journal
 
 - Display a full semester in a compact desktop journal grid with sticky student names and keyboard-accessible lesson actions.

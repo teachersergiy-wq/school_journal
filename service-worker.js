@@ -1,11 +1,13 @@
 /* App-shell service worker. Paths relative to registration scope (GitHub Pages subpath safe). */
-const CACHE = 'school-journal-shell-v20261226-compact-grid';
+const CACHE = 'school-journal-shell-v20261227-quick-journal';
 const SHELL_FILES = [
   './',
   './index.html',
   './src/styles.css',
   './src/journal-grid.css',
   './src/data/journal-grid-desktop.js',
+  './src/data/quick-journal.js',
+  './src/quick-journal-ui.js',
   './src/main.js',
   './src/setup-wizard-ui.js',
   './src/data/setup-readiness.js',
