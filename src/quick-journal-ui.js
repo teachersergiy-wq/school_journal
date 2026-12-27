@@ -1,8 +1,19 @@
 import { normalizeQuickValue, saveQuickJournalEntry } from './data/quick-journal.js';
 
-export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday, failures = new Map(), onDetachedError = () => {}, onIdle = () => {} }) {
+export function renderTouchQuickPanel() {
+  const grades = Array.from({ length: 12 }, (_, i) =>
+    `<button type="button" data-quick-value="${i + 1}" disabled>${i + 1}</button>`).join('');
+  return `<div class="quick-touch-panel" data-quick-panel aria-label="Панель швидкого введення">
+    <div class="quick-touch-values">${grades}<button type="button" data-quick-value="н" disabled>н</button>
+    <button type="button" data-quick-value="" disabled>Очистити</button>
+    <button type="button" data-quick-close>Закрити</button></div></div>`;
+}
+
+export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday, failures = new Map(), onDetachedError = () => {}, onIdle = () => {}, touchMode = () => false }) {
   const scroll = root.querySelector('.journal-grid-compact');
   const status = root.querySelector('[data-quick-status]');
+  const panel = root.querySelector('[data-quick-panel]');
+  const choices = [...(panel?.querySelectorAll('[data-quick-value]') ?? [])];
   if (!scroll || !status) return null;
   const buttons = [...scroll.querySelectorAll('[data-grid-cell]')].filter((button) => !button.disabled);
   const columns = grid.lessons.length;
@@ -94,13 +105,41 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
     if (cell.right > box.right) scroll.scrollLeft += cell.right - box.right;
     const header = scroll.querySelector('thead')?.getBoundingClientRect().height ?? 0;
     if (cell.top < box.top + header) scroll.scrollTop -= box.top + header - cell.top;
-    if (cell.bottom > box.bottom) scroll.scrollTop += cell.bottom - box.bottom;
+    const bottom = touchMode() && panel ? Math.min(box.bottom, panel.getBoundingClientRect().top) : box.bottom;
+    if (cell.bottom > bottom) scroll.scrollTop += cell.bottom - bottom;
+    if (touchMode() && panel && button.getBoundingClientRect().bottom > panel.getBoundingClientRect().top) {
+      const overlap = button.getBoundingClientRect().bottom - panel.getBoundingClientRect().top;
+      globalThis.window?.scrollBy?.({ top: overlap + 8, behavior: 'auto' });
+    }
   };
   const select = (button) => {
     selected?.classList.remove('is-quick-selected');
     selected = button;
     selected?.classList.add('is-quick-selected');
+    for (const choice of choices) choice.disabled = !button;
   };
+  if (panel) {
+    scroll.addEventListener('click', (event) => {
+      if (!touchMode()) return;
+      const button = event.target.closest('[data-grid-cell]');
+      if (!button || button.disabled) return;
+      if (selected !== button && !finish()) return;
+      select(button);
+      reveal(button);
+    });
+    for (const choice of choices) choice.addEventListener('click', () => {
+      if (!touchMode() || !selected || selected.disabled) return;
+      if (!commit(selected, choice.dataset.quickValue)) return;
+      draft = null;
+      const index = positions.get(selected);
+      let next = index + columns;
+      while (next < all.length && all[next].disabled) next += columns;
+      if (next < all.length && all[next].dataset.gridCell === selected.dataset.gridCell) {
+        select(all[next]);
+        reveal(all[next]);
+      } else reveal(selected);
+    });
+  }
   scroll.addEventListener('focusin', (event) => {
     const button = event.target.closest('[data-grid-cell]');
     if (!button || button.disabled || button === selected) return;
