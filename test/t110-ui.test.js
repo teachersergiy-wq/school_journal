@@ -31,6 +31,13 @@ test('today schedule time is stacked and cannot overlap the class title', () => 
   assert.match(styles, /\.day-schedule-time span\{display:block\}/);
 });
 
+test('mobile week cards use the full content width without an empty time column', () => {
+  const mobileStyles = styles.slice(styles.indexOf('@media(max-width:700px)'), styles.indexOf('/* T-097: stack every lesson'));
+  assert.match(mobileStyles, /\.week-slot-cell \.day-schedule-card\{grid-template-columns:minmax\(0,1fr\) 18px/);
+  assert.doesNotMatch(mobileStyles, /grid-template-columns:70px|minmax\(0,1fr\) 18px 70px/);
+  assert.match(mobileStyles, /\.week-slot-cell \.day-schedule-chevron\{display:block\}/);
+});
+
 test('theme control cycles directly without opening a theme picker', () => {
   assert.match(main, /data-action="theme-cycle"/);
   assert.match(main, /dataset\.action === 'theme-cycle'/);
