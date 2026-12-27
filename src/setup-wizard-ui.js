@@ -1,3 +1,4 @@
+import { settingsGearButton } from './settings-ui.js';
 import { loadSetupReadiness } from './data/setup-readiness.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -23,7 +24,7 @@ export async function renderSetupWizard({ app, repo, termId, journalId, today, f
     if (restoreFocus) app.querySelector('[data-wizard-term]')?.focus?.();
   }
   function draw() {
-    app.innerHTML = `<header class="topbar"><button type="button" class="icon-button" data-wizard-back aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАЛАШТУВАННЯ</span><strong>Майстер налаштування</strong></div></header>
+    app.innerHTML = `<header class="topbar"><button type="button" class="icon-button" data-wizard-back aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАЛАШТУВАННЯ</span><strong>Майстер налаштування</strong></div>${settingsGearButton()}</header>
       <main class="page-content setup-wizard"><div class="section-heading"><div><h1>Підготовка семестру</h1><p class="muted">Виконайте кроки по черзі. Після повернення готовність буде перевірено знову.</p></div></div>
       ${error ? `<p role="alert">${esc(error)}</p><button type="button" class="secondary-button" data-wizard-retry>Повторити</button>` : ''}
       ${data ? `<label class="plan-term-select">Семестр<select data-wizard-term>${data.terms.map((item) => `<option value="${esc(item.id)}" ${item.id === selectedTerm ? 'selected' : ''}>${esc(item.name)} · ${esc(item.schoolYear)}–${String(Number(item.schoolYear) + 1).slice(-2)}</option>`).join('')}</select></label>

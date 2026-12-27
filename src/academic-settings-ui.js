@@ -1,3 +1,4 @@
+import { settingsGearButton } from './settings-ui.js';
 import { validateBellSlots } from './data/academic-settings.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -46,7 +47,7 @@ export async function renderAcademicSettings({ app, repo, onBack, initialTermId 
     const selectedSchedule = schedule.length ? schedule : [{ number: 1, startsAt: '08:30', endsAt: '09:15' }, { number: 2, startsAt: '09:25', endsAt: '10:10' }, { number: 3, startsAt: '10:20', endsAt: '11:05' }, { number: 4, startsAt: '11:15', endsAt: '12:00' }, { number: 5, startsAt: '12:10', endsAt: '12:55' }, { number: 6, startsAt: '13:05', endsAt: '13:50' }, { number: 7, startsAt: '14:00', endsAt: '14:45' }];
     const exceptionSlots = drafts.exception?.slots ?? editingException?.slots ?? selectedSchedule;
     app.innerHTML = `
-      <header class="topbar"><button class="icon-button" type="button" data-settings-action="back" aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАВЧАЛЬНИЙ РІК</span><strong>Календар і дзвінки</strong></div></header>
+      <header class="topbar"><button class="icon-button" type="button" data-settings-action="back" aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАВЧАЛЬНИЙ РІК</span><strong>Календар і дзвінки</strong></div>${settingsGearButton()}</header>
       <main class="page-content academic-settings">
         <div class="crumb">НАЛАШТУВАННЯ <span>/</span> КАЛЕНДАР</div>
         <div class="section-heading"><div><h1>Налаштування семестру</h1><p class="muted">Дати, неробочі дні та час уроків.</p></div></div>

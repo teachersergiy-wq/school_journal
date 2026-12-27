@@ -1,3 +1,4 @@
+import { settingsGearButton } from './settings-ui.js';
 import { buildWeeklyReadiness, countLessonsPerJournal, getScheduleChangeDates, validateEffectiveDate, validateScheduleRange, validateWeeklyScheduleEntries } from './data/weekly-schedule.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -91,7 +92,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
       }).join('')}</tr>`;
     }).join('');
     app.innerHTML = `
-      <header class="topbar"><button type="button" class="icon-button" data-weekly-action="back" aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАЛАШТУВАННЯ</span><strong>Тижневий розклад</strong></div></header>
+      <header class="topbar"><button type="button" class="icon-button" data-weekly-action="back" aria-label="Назад">←</button><div class="topbar-title"><span class="eyebrow">НАЛАШТУВАННЯ</span><strong>Тижневий розклад</strong></div>${settingsGearButton()}</header>
       <main class="page-content weekly-settings">
         <div class="crumb">НАЛАШТУВАННЯ <span>/</span> ТИЖНЕВИЙ РОЗКЛАД</div>
         <div class="section-heading"><div><h1>Тижневий розклад</h1><p class="muted">П’ять навчальних днів, до десяти уроків на день.</p></div></div>
