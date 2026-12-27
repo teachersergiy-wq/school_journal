@@ -3,6 +3,7 @@
 - Use the semester grid on phones and desktops, including topic and semester/year columns.
 - Align the first planned lesson at the right edge on entry or semester change, and restore scrolling on return.
 - Move semester and export controls into the journal heading. Hide quick entry on phones pending T-114.
+- Apply topic and semester styling on phones and show a lessons link when no semesters exist.
 
 ## 2026-12-27 — T-105 quick-entry refresh
 
