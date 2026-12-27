@@ -176,6 +176,10 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
       for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
       assert.ok(page.find('[data-action="lessons"]'), 'Resize completes the grid refresh');
       assert.doesNotMatch(page.app.innerHTML, /Завантажуємо журнал/);
+      assert.ok(page.find('[data-grid-term]'), 'Phone keeps semester selection');
+      assert.ok(page.find('.journal-grid-compact'), 'Phone keeps the shared table');
+      assert.equal(page.find('[data-month-shift]'), null);
+      assert.equal(page.find('[data-show-future]'), null);
     } finally {
       release();
       MockJournalRepository.prototype.getJournalGrid = original;
