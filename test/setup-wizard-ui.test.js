@@ -46,3 +46,26 @@ test('failed loading offers a retry without reporting completion', async () => {
   await app.nodes.get('retry').listeners.click();
   assert.match(app.html, /Бракує/);
 });
+
+test('returning to the wizard restores focus to the originating step', async () => {
+  const app = new App();
+  const query = app.querySelector.bind(app);
+  let focused = false;
+  app.querySelector = (selector) => selector === '[data-wizard-step="classes"]'
+    ? { focus() { focused = true; } } : query(selector);
+  await renderSetupWizard({ app, repo: repo(), today: '2027-01-11', focusStep: 'classes', onBack() {}, onOpen() {} });
+  assert.equal(focused, true);
+});
+
+test('returning to an unavailable step focuses the heading', async () => {
+  const app = new App();
+  const query = app.querySelector.bind(app);
+  let focused = false, tabIndex;
+  app.querySelector = (selector) => selector === '[data-wizard-step="topics"]'
+    ? { disabled: true } : selector === '.setup-wizard h1'
+      ? { setAttribute(name, value) { if (name === 'tabindex') tabIndex = value; }, focus() { focused = true; } }
+      : query(selector);
+  await renderSetupWizard({ app, repo: repo(), today: '2027-01-11', focusStep: 'topics', onBack() {}, onOpen() {} });
+  assert.equal(tabIndex, '-1');
+  assert.equal(focused, true);
+});

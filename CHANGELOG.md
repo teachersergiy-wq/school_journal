@@ -1,3 +1,8 @@
+## 2026-12-26 — T-104 compact desktop journal
+
+- Display a full semester in a compact desktop journal grid with sticky student names and keyboard-accessible lesson actions.
+- Restore wizard focus, hide supplementary button labels visually, and constrain class setup on narrow screens.
+
 ## 2026-12-27 — T-103 setup wizard
 - Added a semester setup checklist and a reminder on Today, with links to the existing settings, journal, plan, and generation screens.
 - Read readiness from the selected school year and semester, including shared bells, active students, weekly schedules, topics, and generation preview.
