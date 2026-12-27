@@ -1,5 +1,5 @@
 /* App-shell service worker. Paths relative to registration scope (GitHub Pages subpath safe). */
-const CACHE = 'school-journal-shell-v20261227-t105-quick-errors';
+const CACHE = 'school-journal-shell-v20261228-t113-grid-rework';
 const SHELL_FILES = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   './src/settings-ui.js',
   './src/data/settings-draft.js',
   './src/data/journal-grid-desktop.js',
+  './src/data/journal-grid-position.js',
   './src/data/topic-columns.js',
   './src/topic-columns-ui.js',
   './src/data/term-columns.js',

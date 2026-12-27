@@ -200,3 +200,40 @@
 }
 :root[data-theme="light"] .journal-grid-table th,
 :root[data-theme="light"] .journal-grid-table td{border-right-color:#b9c5cc;border-bottom-color:#b9c5cc}
+
+.journal-grid-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:relative;margin-bottom:12px}
+.journal-grid-heading .crumb{margin:0}
+.journal-grid-heading .journal-grid-term{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:700}
+.journal-grid-heading select{width:auto;max-width:100%;min-height:38px}
+.journal-quick-icon,.journal-grid-heading .journal-export summary{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:8px;cursor:pointer;color:var(--tone-fg-1e5d76,#1e5d76);font-size:22px}
+.journal-quick-icon{position:relative}
+.journal-quick-icon input{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer}
+.journal-quick-icon:focus-within,.journal-grid-heading summary:focus-visible{outline:2px solid var(--tone-edge-268d83,#268d83)}
+.journal-quick-icon:has(input:checked){background:var(--tone-bg-d9f0ea,#d9f0ea)}
+.journal-grid-heading .journal-export{padding:0;margin:0;border:0;background:transparent}
+.journal-grid-heading .journal-export summary{list-style:none}
+.journal-grid-heading .journal-export summary::-webkit-details-marker{display:none}
+.journal-grid-heading .journal-export form{position:absolute;right:0;top:100%;z-index:6;width:min(320px,90vw);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--tone-bg-fff,#fff)}
+.journal-grid-lessons{width:auto}
+@media(max-width:1023px){
+ .journal-quick-icon{display:none}
+ .journal-grid-compact{border-radius:4px;max-height:70vh}
+ .journal-grid-compact .journal-grid-table{width:auto;min-width:0;font-size:12px}
+ .journal-grid-compact .journal-grid-table th,.journal-grid-compact .journal-grid-table td{height:30px;line-height:28px}
+ .journal-grid-compact .journal-grid-table .journal-grid-student,.journal-grid-compact .journal-grid-table .journal-grid-student-head{width:min(40vw,168px);min-width:min(40vw,168px);max-width:min(40vw,168px);padding:0 5px;white-space:normal;overflow-wrap:anywhere}
+ .journal-grid-compact .journal-grid-table th.compact-date,.journal-grid-compact .journal-grid-table td{width:30px;min-width:30px;max-width:30px}
+ .journal-grid-compact .journal-grid-table th.compact-date{height:62px}
+ .journal-grid-compact .compact-date button{display:flex;align-items:center;justify-content:center;width:29px;min-width:29px;height:60px;min-height:60px;padding:2px 0;border:0;border-radius:0;background:transparent;writing-mode:vertical-rl;transform:rotate(180deg);font-size:12px;font-weight:700;color:var(--tone-fg-37576a,#37576a)}
+ .journal-grid-compact .journal-grid-cell{display:block;width:29px;min-width:29px;height:29px;min-height:29px;padding:0;border-radius:0;font-size:14px;line-height:28px}
+ .journal-grid-compact .journal-grid-table tfoot td,.journal-grid-compact .journal-grid-table tfoot th{font-size:11px;font-weight:700}
+ .journal-grid-compact .journal-grid-table .topic-column-head,.journal-grid-compact .journal-grid-table .topic-column-cell{width:30px;min-width:30px;max-width:30px}
+ .journal-grid-compact .journal-grid-table .term-column-head,.journal-grid-compact .journal-grid-table .term-column-cell{width:56px;min-width:56px;max-width:56px}
+ .journal-grid-compact .topic-column-head,.journal-grid-compact .term-column-head{font-size:11px;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+ .journal-grid-compact .topic-column-head button,.journal-grid-compact .topic-grade{width:100%;min-height:28px;padding:1px;border:0;border-radius:0;background:transparent;font:inherit;cursor:pointer}
+ .journal-grid-compact .topic-column-head button{font-weight:700;color:inherit}
+ .journal-grid-compact .topic-grade.is-calculated{color:var(--tone-fg-687d8c,#687d8c);font-weight:400}
+ :root[data-theme="dark"] .journal-grid-compact .topic-grade.is-calculated,
+ :root[data-theme="color"] .journal-grid-compact .topic-grade.is-calculated{color:var(--tone-fg-96a4ae,#b4c7d3)}
+ .journal-grid-compact .topic-grade.is-manual{color:var(--tone-fg-172b3a,#172b3a);font-weight:800}
+ .journal-grid-compact .topic-grade:focus-visible,.journal-grid-compact .topic-column-head button:focus-visible,.journal-grid-compact .term-column-cell button:focus-visible{outline:2px solid var(--tone-edge-268d83,#268d83);outline-offset:-2px}
+}
