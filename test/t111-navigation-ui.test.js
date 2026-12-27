@@ -38,7 +38,14 @@ function createPage() {
       return this.tag === selector;
     }
     querySelectorAll(selector) { return this.children.filter((el) => selector.split(',').some((s) => el.matches(s.trim()))); }
-    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+    querySelector(selector) {
+      if ('data-record-form' in this.attrs && ['[data-add-exit]', '[data-exit-list]'].includes(selector)) {
+        this.nested ??= new Map();
+        if (!this.nested.has(selector)) this.nested.set(selector, new Element());
+        return this.nested.get(selector);
+      }
+      return this.querySelectorAll(selector)[0] ?? null;
+    }
     closest(selector) { return this.matches(selector) ? this : null; }
     addEventListener(type, fn) { this.events.set(type, [...(this.events.get(type) ?? []), fn]); }
     setAttribute(key, value) { this.attrs[key] = value; }
@@ -62,8 +69,13 @@ function createPage() {
 
 test('journal card, lessons and Back preserve the selected journal and refresh its data', async () => {
   const page = createPage();
+  const media = {
+    matches: true, listeners: [],
+    addEventListener(type, fn) { if (type === 'change') this.listeners.push(fn); },
+    async change(matches) { this.matches = matches; for (const fn of this.listeners) await fn({ matches }); }
+  };
   globalThis.document = page.document;
-  globalThis.window = { SCHOOL_JOURNAL_CONFIG: {}, matchMedia: () => ({ matches: true, addEventListener() {} }),
+  globalThis.window = { SCHOOL_JOURNAL_CONFIG: {}, matchMedia: () => media,
     addEventListener() {}, confirm: () => true, alert: (message) => { throw Error(message); } };
   globalThis.location = { protocol: 'file:' };
   if (!('navigator' in globalThis)) globalThis.navigator = {};
@@ -85,11 +97,16 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     assert.ok(page.find('[data-grid-term]'));
     assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'geo-10'));
     assert.ok(!page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'alg-01'));
+    const scroll = page.find('.journal-grid-scroll');
+    scroll.scrollLeft = 123; scroll.scrollTop = 45;
     await page.send(page.find('[data-action="lessons"]'), 'click');
     assert.match(page.app.innerHTML, /Геометрія/);
     assert.ok(page.find('#add-lesson'));
     await page.send(page.find('[data-action="back"]'), 'click');
     assert.ok(page.find('[data-grid-term]'));
+    const restoredScroll = page.find('.journal-grid-scroll');
+    assert.equal(restoredScroll.scrollLeft, 123);
+    assert.equal(restoredScroll.scrollTop, 45);
     await page.send(page.find('[data-action="back"]'), 'click');
     assert.equal(page.app.querySelectorAll('[data-journal]').length, 2);
 
@@ -119,6 +136,50 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     await page.send(page.find('[data-action="back"]'), 'click');
     assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some((el) =>
       el.attrs['aria-label'].includes('Новий тестовий урок')), 'Grid shows the added lesson');
+
+    await page.send(page.find('[data-grid-term]'), 'change', 'demo-term-2026-2');
+    await page.send(page.find('[data-action="lessons"]'), 'click');
+    await page.send(page.find('[data-action="lesson-plan"]'), 'click');
+    await page.send(page.find('#plan-editor-term'), 'change', 'demo-term-2026-2');
+    await page.send(page.find('[data-action="plan-add"]'), 'click');
+    await page.send(page.find('[data-plan-topic="0"]'), 'input', 'Тема другого семестру');
+    await page.send(page.find('[data-action="plan-save"]'), 'click');
+    await page.send(page.find('[data-action="back"]'), 'click');
+    await page.send(page.find('[data-action="planned-lessons"]'), 'click');
+    await page.send(page.find('#sequence-term'), 'change', 'demo-term-2026-2');
+    await page.send(page.find('[data-action="sequence-preview"]'), 'click');
+    await page.send(page.find('[data-action="sequence-generate"]'), 'click');
+    await page.send(page.find('[data-action="back"]'), 'click');
+    await page.send(page.find('[data-action="back"]'), 'click');
+    const generated = page.app.querySelectorAll('[data-grid-lesson]')
+      .find((el) => el.dataset.gridLesson.startsWith('demo-generated-'));
+    assert.ok(generated, 'Generated lesson date appears in the grid');
+    await page.send(generated, 'click');
+    assert.match(page.app.innerHTML, /Вікно уроку/, 'Generated date opens its lesson');
+    await page.send(page.find('[data-action="back"]'), 'click');
+    await page.send(page.find('[data-action="lessons"]'), 'click');
+    const { MockJournalRepository } = await import('../src/data.js');
+    const original = MockJournalRepository.prototype.getJournalGrid;
+    let release, started;
+    const waiting = new Promise((resolve) => { started = resolve; });
+    const gate = new Promise((resolve) => { release = resolve; });
+    let delay = true;
+    MockJournalRepository.prototype.getJournalGrid = async function (...args) {
+      if (delay) { delay = false; started(); await gate; }
+      return original.apply(this, args);
+    };
+    try {
+      await page.send(page.find('[data-action="back"]'), 'click');
+      await waiting;
+      await media.change(false);
+      release();
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+      assert.ok(page.find('[data-action="lessons"]'), 'Resize completes the grid refresh');
+      assert.doesNotMatch(page.app.innerHTML, /Завантажуємо журнал/);
+    } finally {
+      release();
+      MockJournalRepository.prototype.getJournalGrid = original;
+    }
   } finally {
     globalThis.FormData = NativeFormData;
   }

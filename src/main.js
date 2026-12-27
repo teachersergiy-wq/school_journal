@@ -969,10 +969,14 @@ async function loadJournalGrid(month, focusLessonId = null, selectedTermId = nul
   const [year, number] = month.split('-').map(Number);
   const range = desktop && term ? { from: term.startsOn, to: term.endsOn }
     : { from: month + '-01', to: month + '-' + String(new Date(year, number, 0).getDate()).padStart(2, '0') };
-  const data = await repo.getJournalGrid({ journalId, ...range });
+  const [data, lessons] = await Promise.all([
+    repo.getJournalGrid({ journalId, ...range }),
+    repo.getLessons(journalId)
+  ]);
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   Object.assign(s, { gridMonth: month, gridFocusLessonId: focusLessonId, gridDesktop: desktop,
-    gridTerms: terms, gridTermId: term?.id ?? null, gridRange: range, gridData: data });
+    gridTerms: terms, gridTermId: term?.id ?? null, gridRange: range, gridData: data,
+    lessons, gridLoading: false, gridError: '' });
   return true;
 }
 async function openJournalGrid(month = null, focusLessonId = null) {
@@ -1011,9 +1015,15 @@ async function refreshJournalGridOnReturn() {
 }
 desktopGridMedia.addEventListener('change', async () => {
   if (s.screen !== 'grid' || !s.journal) return;
+  const request = s.gridRequest + 1;
   try {
     if (await loadJournalGrid(s.gridMonth, s.gridFocusLessonId, s.gridTermId)) render();
-  } catch (error) { alert(error.message || 'Не вдалося оновити журнал.'); }
+  } catch (error) {
+    if (request !== s.gridRequest || s.screen !== 'grid') return;
+    s.gridLoading = false;
+    s.gridError = error.message || 'Не вдалося оновити журнал.';
+    render();
+  }
 });
 function journalGrid() {
   if (s.gridLoading || s.gridError) {
@@ -1773,6 +1783,13 @@ document.addEventListener('click', async (e) => {
   }
   if (b.dataset.action === 'grid-reload') { void refreshJournalGridOnReturn(); return; }
   if (b.dataset.action === 'lessons') {
+    if (s.screen === 'grid') {
+      const scroll = app.querySelector('.journal-grid-scroll');
+      s.gridScrollLeft = scroll?.scrollLeft ?? 0;
+      s.gridScrollTop = scroll?.scrollTop ?? 0;
+      s.gridRestoreScroll = true;
+      s.gridRestoreFocus = null;
+    }
     s.nav = navigateTo(s.nav, 'lessons', { journalId: s.journal?.id ?? null });
     s.screen = 'lessons';
     render();
