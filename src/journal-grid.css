@@ -116,6 +116,10 @@
     font-size: 11px; font-weight: 700; color: #37576a;
   }
   .journal-grid-compact .compact-date.is-today button { text-decoration: underline; }
+  .journal-grid-compact .compact-date.is-unnumbered {
+    border-left: 1px dashed #8296a2;
+    border-right: 1px dashed #8296a2;
+  }
   .journal-grid-compact .journal-grid-cell {
     display: block; width: 21px; min-width: 21px; height: 21px; min-height: 21px;
     padding: 0; border-radius: 0; font-size: 12px; line-height: 20px;

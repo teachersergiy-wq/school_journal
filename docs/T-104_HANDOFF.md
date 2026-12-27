@@ -32,3 +32,9 @@ school_journal · T-104 · codex/T-104
 - service-worker.js
 - test/journal-grid-desktop.test.js
 - test/setup-wizard-ui.test.js
+
+## Review 2026-12-27
+- Desktop opens the semester containing today when no explicit month or lesson is supplied. During a break it retains the last started semester.
+- Empty-state guidance refers to semesters, CSV defaults to the displayed semester range, and unnumbered columns have dashed edges.
+- Added tests for the default semester, explicit dates, empty state and unnumbered columns.
+- Local test suite: 175 passed. Build and subpath checks passed. Browser checks of this revision remain for review.

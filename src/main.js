@@ -4,7 +4,7 @@ import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
 import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCsvFilename } from './data/replacements.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
-import { selectJournalTerm, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
+import { selectJournalTerm, getJournalGridAnchor, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
 import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
 import { getLessonStatusActions, getLessonWorkTypeOptions, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
 import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
@@ -872,14 +872,14 @@ function closeStudentDialog() {
   cell?.focus({ preventScroll: true });
 }
 const desktopGridMedia = window.matchMedia('(min-width: 1024px)');
-async function loadJournalGrid(month, focusLessonId = null, selectedTermId = null) {
+async function loadJournalGrid(month, focusLessonId = null, selectedTermId = null, anchorDate = month + '-01') {
   const request = ++s.gridRequest;
   const journalId = s.journal.id;
   const desktop = desktopGridMedia.matches;
   let terms = [], term = null;
   if (desktop) {
     terms = (await repo.getTerms()).filter((item) => s.journal.schoolYear == null || Number(item.schoolYear) === Number(s.journal.schoolYear));
-    term = terms.find((item) => item.id === selectedTermId) ?? selectJournalTerm(terms, s.journal.schoolYear, month + '-01');
+    term = terms.find((item) => item.id === selectedTermId) ?? selectJournalTerm(terms, s.journal.schoolYear, anchorDate);
   }
   const [year, number] = month.split('-').map(Number);
   const range = desktop && term ? { from: term.startsOn, to: term.endsOn }
@@ -895,8 +895,8 @@ async function openJournalGrid(month = null, focusLessonId = null) {
   s.lessons = await repo.getLessons(s.journal.id);
   const focused = s.lessons.find((lesson) => lesson.id === focusLessonId);
   const latest = [...s.lessons].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const selectedMonth = month ?? focused?.date.slice(0, 7) ?? latest?.date.slice(0, 7) ?? localIsoDate().slice(0, 7);
-  if (!await loadJournalGrid(selectedMonth, focusLessonId)) return;
+  const anchor = getJournalGridAnchor({ month, focusLesson: focused, latestLesson: latest, today: localIsoDate(), desktop: desktopGridMedia.matches });
+  if (!await loadJournalGrid(anchor.slice(0, 7), focusLessonId, null, anchor)) return;
   s.nav = navigateTo(s.nav, 'grid', { journalId: s.journal.id, month: s.gridMonth, focusLessonId });
   s.screen = 'grid';
   render();
@@ -913,7 +913,9 @@ function journalGrid() {
   const monthTitle = label.charAt(0).toLocaleUpperCase('uk') + label.slice(1);
   const today = localIsoDate();
   const lessons = s.gridDesktop && s.gridTermId ? g.lessons : filterVisibleLessons(g, { today, showFuture: s.showFutureLessons }).lessons;
-  const emptyState = getJournalGridEmptyState(g, lessons);
+  const emptyState = s.gridDesktop && s.gridTermId ? getDesktopJournalEmptyState(g) : getJournalGridEmptyState(g, lessons);
+  const exportFrom = s.gridDesktop && s.gridTermId ? s.gridRange.from : s.gridMonth + '-01';
+  const exportTo = s.gridDesktop && s.gridTermId ? s.gridRange.to : s.gridMonth + '-' + String(new Date(Number(s.gridMonth.slice(0, 4)), Number(s.gridMonth.slice(5, 7)), 0).getDate()).padStart(2, '0');
   const body = lessons.length && g.students.length && s.gridDesktop && s.gridTermId
     ? renderDesktopJournalTable(g, { today, focusLessonId: s.gridFocusLessonId, escape: esc })
     : lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
@@ -932,7 +934,7 @@ function journalGrid() {
     const aria = `${student.fullName}, ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}, ${value || 'порожньо'}`;
     return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
   }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div>${s.gridDesktop && s.gridTerms.length ? `<div class="journal-grid-term"><label>Семестр <select data-grid-term>${s.gridTerms.map((term) => `<option value="${esc(term.id)}" ${term.id === s.gridTermId ? 'selected' : ''}>${esc(term.name)}</option>`).join('')}</select></label></div>` : `<div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div>`}${s.gridDesktop && s.gridTermId ? '' : `<label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label>`}<details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${s.gridMonth}-01"></label><label>До<input type="date" name="to" required value="${s.gridMonth}-${String(new Date(Number(s.gridMonth.slice(0,4)), Number(s.gridMonth.slice(5,7)), 0).getDate()).padStart(2, '0')}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">${s.gridDesktop && s.gridTermId ? 'Наскрізний номер уроку внизу таблиці. Меню уроку відкривається правою кнопкою або Shift+F10.' : 'Під датою: № — наскрізний номер, дрібним — урок за розкладом.'} Додаткові уроки й заміни без номера позначені пунктиром. Жовтим — самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div>${s.gridDesktop && s.gridTerms.length ? `<div class="journal-grid-term"><label>Семестр <select data-grid-term>${s.gridTerms.map((term) => `<option value="${esc(term.id)}" ${term.id === s.gridTermId ? 'selected' : ''}>${esc(term.name)}</option>`).join('')}</select></label></div>` : `<div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div>`}${s.gridDesktop && s.gridTermId ? '' : `<label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label>`}<details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${exportFrom}"></label><label>До<input type="date" name="to" required value="${exportTo}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">${s.gridDesktop && s.gridTermId ? 'Наскрізний номер уроку внизу таблиці. Меню уроку відкривається правою кнопкою або Shift+F10.' : 'Під датою: № — наскрізний номер, дрібним — урок за розкладом.'} Додаткові уроки й заміни без номера позначені пунктиром. Жовтим — самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
   if (s.gridRestoreScroll) {
     const scroll = app.querySelector('.journal-grid-scroll');
     if (scroll) { scroll.scrollLeft = s.gridScrollLeft; scroll.scrollTop = s.gridScrollTop; }
