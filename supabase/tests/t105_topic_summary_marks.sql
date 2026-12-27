@@ -216,7 +216,7 @@ rollback;
 -- ------------------------------------------------------------
 begin;
   set local role authenticated;
-  perform set_config(
+  select set_config(
     'request.jwt.claims',
     json_build_object(
       'sub', current_setting('app.t105_owner'),
@@ -305,17 +305,6 @@ begin;
     exception
       when insufficient_privilege then
         raise notice 't105 stranger insert topic_marks denied (privilege)';
-      when others then
-        -- RLS with check failure often surfaces as insufficient_privilege or
-        -- a generic error depending on PostgREST vs direct SQL; treat any
-        -- rejection as success if no row was inserted.
-        if exists (
-          select 1 from public.topic_marks
-          where lesson_id = v_lesson and student_id = v_student and manual_topic_grade = 7
-        ) then
-          raise;
-        end if;
-        raise notice 't105 stranger insert topic_marks denied (%)', SQLERRM;
     end;
 
     begin
@@ -325,14 +314,6 @@ begin;
     exception
       when insufficient_privilege then
         raise notice 't105 stranger insert summary_marks denied (privilege)';
-      when others then
-        if exists (
-          select 1 from public.summary_marks
-          where journal_id = v_journal and student_id = v_student and school_year = 2096
-        ) then
-          raise;
-        end if;
-        raise notice 't105 stranger insert summary_marks denied (%)', SQLERRM;
     end;
 
     raise notice 't105 stranger RLS ok';

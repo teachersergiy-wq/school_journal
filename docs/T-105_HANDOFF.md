@@ -18,6 +18,11 @@ REWORK (2026-12-27):
 3. Stranger block: insert seed rows in the same transaction, switch JWT, assert 0 rows visible and insert rejected.
 4. Migration: `revoke all … from authenticated` before grant on both new tables (default TRUNCATE bypasses RLS).
 
+REWORK 2 (2026-12-27):
+1. Block (d): bare `perform set_config` → `select set_config` (PERFORM is plpgsql-only).
+2. Block (e) stranger inserts: only `when insufficient_privilege` (removed `when others`, which could mask a successful insert).
+3. Local/live SQL run still **not** executed from Grok (no DB credentials / wait for Claude); after ACCEPTED, paste NOTICE into VERIFIED.
+
 CONTRACT:
 - DATA_CONTRACT.md v1.5 §§4.6 (control_weight), 4.21–4.22, 5, 14
 - Override file: `docs/DATA_CONTRACT_T-105.md` (no grade_formulas / 4.23 in this stage)
