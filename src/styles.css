@@ -350,3 +350,7 @@ button.day-schedule-card:hover{border-color:var(--tone-edge-9ccbc5,#9ccbc5)}
 .settings-link .setup-count-badge+span{margin-left:0}
 .day-schedule-card.work-type-independent{background:var(--schedule-independent-bg,#fff7d6)}
 .day-schedule-card.work-type-control{background:var(--schedule-control-bg,#fde8e7)}
+
+/* T-110 review: keep the Today time column self-contained at phone widths. */
+.home-schedule-page .day-schedule-time{display:grid;justify-items:start;gap:2px;min-width:0;white-space:normal;line-height:1.2}
+.home-schedule-page .day-schedule-time span{display:block}
