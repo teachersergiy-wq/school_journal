@@ -1,3 +1,4 @@
+import { resolveLessonWorkType } from './lesson-work-type.js';
 import { normalizeStudentName, validateClass, validateSubjectName } from './setup.js';
 import { createSupabaseClient } from './supabase-client.js';
 import { buildJournalGrid } from './journal-grid-model.js';
@@ -530,6 +531,7 @@ export class SupabaseJournalRepository {
     const dates = [...new Set((sequenceRows ?? []).map((row) => row.lesson_date))];
     const slotsByDate = await this.getBellSlotsForDates(dates);
     const teachers = new Map((lessonRows ?? []).map((row) => [row.id, row.other_teacher_name ?? '']));
+    const planTypes = new Map((planRows ?? []).map((row) => [row.id, row.work_type]));
     const lessons = (sequenceRows ?? []).map((row) => {
       const slot = (slotsByDate.get(row.lesson_date) ?? []).find((item) => item.number === Number(row.slot_number));
       return {
@@ -543,7 +545,7 @@ export class SupabaseJournalRepository {
         effectiveTopic: row.effective_topic ?? '',
         status: row.status ?? 'planned',
         kind: row.kind ?? 'regular',
-        workType: row.work_type ?? null,
+        ...resolveLessonWorkType(row.work_type, planTypes.get(row.plan_item_id)),
         planItemId: row.plan_item_id ?? null,
         planPosition: row.plan_position == null ? null : Number(row.plan_position),
         otherTeacherName: teachers.get(row.lesson_id) ?? ''
@@ -616,7 +618,7 @@ export class SupabaseJournalRepository {
 
   async getLessons(journalId) {
     await this.syncHeldLessons(journalId);
-    const [rows, numberRows, sequence] = await Promise.all([
+    const [rows, numberRows, sequence, planRows] = await Promise.all([
       this.client.get('lessons', {
         select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name',
         journal_id: 'eq.' + journalId,
@@ -626,8 +628,10 @@ export class SupabaseJournalRepository {
         select: 'lesson_id,continuous_number',
         journal_id: 'eq.' + journalId
       }),
-      this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null })
+      this.client.rpc('get_journal_sequence', { p_journal_id: journalId, p_term_id: null }),
+      this.client.get('lesson_plan_items', { select: 'id,work_type', journal_id: 'eq.' + journalId })
     ]);
+    const planTypes = new Map((planRows ?? []).map((row) => [row.id, row.work_type]));
     const numbers = new Map((numberRows ?? []).map((row) => [row.lesson_id, row.continuous_number]));
     const topics = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
     return (rows ?? []).filter((row) => ['planned', 'held'].includes(row.status ?? 'planned')).map((row) => {
@@ -642,7 +646,8 @@ export class SupabaseJournalRepository {
         effectiveTopic: seq?.effective_topic ?? row.topic ?? '',
         status: row.status ?? 'planned',
         kind: row.kind ?? 'regular',
-        workType: row.work_type ?? null,
+        ...resolveLessonWorkType(row.work_type, planTypes.get(seq?.plan_item_id)),
+        planItemId: seq?.plan_item_id ?? null,
         note: row.note ?? '',
         otherTeacherName: row.other_teacher_name ?? ''
       };
@@ -809,6 +814,8 @@ export class SupabaseJournalRepository {
     }));
     const students = (rows ?? []).map(mapWindowStudent);
     const sequenceLesson = Array.isArray(sequenceRows) ? sequenceRows.find((row) => row.lesson_id === lessonId) : null;
+    const planRows = sequenceLesson?.plan_item_id ? await this.client.get('lesson_plan_items', { select: 'id,work_type', id: 'eq.' + sequenceLesson.plan_item_id }) : [];
+    const planWorkType = (planRows ?? [])[0]?.work_type ?? null;
     const windowLesson = (rows ?? [])[0];
     return {
       journal: { id: lessonRow.journal_id ?? windowLesson?.journal_id ?? null },
@@ -819,7 +826,8 @@ export class SupabaseJournalRepository {
         topic: lessonRow.topic ?? '',
         effectiveTopic: sequenceLesson?.effective_topic ?? windowLesson?.effective_topic ?? lessonRow.topic ?? '',
         status: lessonRow.status ?? 'planned',
-        workType: lessonRow.work_type ?? null,
+        ...resolveLessonWorkType(lessonRow.work_type, planWorkType),
+        planItemId: sequenceLesson?.plan_item_id ?? null,
         kind: lessonRow.kind ?? 'regular',
         continuousNumber: sequenceLesson?.continuous_number == null
           ? (windowLesson?.lesson_continuous_number == null ? null : Number(windowLesson.lesson_continuous_number))

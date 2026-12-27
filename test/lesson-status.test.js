@@ -28,7 +28,7 @@ test('replaced action is unavailable for extra and substitution lessons', () => 
 
 test('work-type select offers the three contract values and selects the current one', () => {
   assert.deepEqual(getLessonWorkTypeOptions(null), [
-    { value: null, label: 'Звичайний', selected: true },
+    { value: null, label: 'Без власного типу', selected: true },
     { value: 'independent', label: 'Самостійна робота', selected: false },
     { value: 'control', label: 'Контрольна робота', selected: false }
   ]);

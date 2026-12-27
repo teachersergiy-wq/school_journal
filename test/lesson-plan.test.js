@@ -44,7 +44,7 @@ test('mock planned lesson does not lock its topic, but a held lesson does', asyn
   const plannedLesson = before.lessons.find((lesson) => lesson.id === created.id);
   assert.equal(plannedLesson.status, 'planned');
   assert.equal(plannedLesson.effectiveTopic, 'Тема плану 16');
-  assert.equal(plannedLesson.planItemId, null);
+  assert.equal(plannedLesson.planItemId, before.planItems[15].id);
   assert.equal(before.planItems[15].inUse, false);
 
   const withoutPlannedTopic = before.planItems

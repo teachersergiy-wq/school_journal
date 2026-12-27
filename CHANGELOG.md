@@ -99,3 +99,8 @@
 ## 2026-12-02 — T-061 class journal grid
 - Added a student-by-lesson journal grid with month navigation, selected journal marks, absent markers, highlighted independent/control columns, and lesson-window navigation.
 - Added mock/Supabase `getJournalGrid` support with 1000-row pagination and expanded synthetic fixtures.
+## 2026-12-27 — T-107 work types from the lesson plan
+
+- Show the effective work type in journal grids, lesson lists, and lesson windows.
+- Keep inherited plan types separate from the lesson's own type when editing.
+

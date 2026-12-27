@@ -94,7 +94,7 @@ test('Supabase planned sequence calls held sync best-effort and maps five-column
     id: 'lesson-1', date: '2026-10-05', number: 2, continuousNumber: 7,
     startsAt: '10:30:00', endsAt: '11:15:00', topic: '',
     effectiveTopic: 'Тема з плану', status: 'planned', kind: 'regular',
-    workType: null, planItemId: 'plan-1', planPosition: 3,
+    ownWorkType: null, workType: 'control', workTypeSource: 'plan', planItemId: 'plan-1', planPosition: 3,
     otherTeacherName: 'Колега Тестовий'
   });
   assert.equal(result.terms[0].name, 'I семестр');
