@@ -7,7 +7,7 @@ const nav = main.slice(main.indexOf('function desktopNav()'), main.indexOf('func
 
 test('desktop navigation no longer exposes plan or replacements and the home shortcuts are gone', () => {
   assert.doesNotMatch(nav, /План уроків|Заміни/);
-  assert.doesNotMatch(main, /home-quick-links|<strong>Тижневий розклад<\\/strong>/);
+  assert.doesNotMatch(main, /home-quick-links|<strong>Тижневий розклад<\/strong>/);
 });
 
 test('theme control cycles directly without opening a theme picker', () => {
