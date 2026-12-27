@@ -1,5 +1,8 @@
-export function settingsGearButton() {
-  return '<button type="button" class="icon-button settings-gear" data-action="settings" aria-label="Налаштування" title="Налаштування">⚙</button>';
+export function settingsGearButton(missingSteps = 0) {
+  const count = Math.max(0, Number(missingSteps) || 0);
+  const label = count ? `Налаштування, невиконаних кроків: ${count}` : 'Налаштування';
+  const badge = count ? `<span class="setup-count-badge" aria-hidden="true">${count}</span>` : '';
+  return `<button type="button" class="icon-button settings-gear" data-action="settings" aria-label="${label}" title="${label}">⚙${badge}</button>`;
 }
 
 export const settingsLinks = [
@@ -15,10 +18,16 @@ export const settingsLinks = [
   { title: 'Обліковий запис', links: [['sign-out', 'Вийти']] }
 ];
 
-export function renderSettingsContent() {
+export function renderSettingsContent(missingSteps = 0) {
+  const count = Math.max(0, Number(missingSteps) || 0);
   return '<main class="page-content settings-page"><h1>Налаштування</h1>' +
     settingsLinks.map((group) => '<section class="settings-group"><h2>' + group.title + '</h2><div>' +
-      group.links.map(([action, label]) => '<button type="button" class="settings-link" data-settings-link="' + action + '">' + label + '<span aria-hidden="true">›</span></button>').join('') +
+      group.links.map(([action, label]) => {
+        const isWizard = action === 'setup-wizard';
+        const badge = isWizard && count ? '<span class="setup-count-badge" aria-hidden="true">' + count + '</span>' : '';
+        const accessibleLabel = isWizard && count ? ' aria-label="Майстер налаштування, невиконаних кроків: ' + count + '"' : '';
+        return '<button type="button" class="settings-link" data-settings-link="' + action + '"' + accessibleLabel + '>' + label + badge + '<span aria-hidden="true">›</span></button>';
+      }).join('') +
       '</div></section>').join('') + '</main>';
 }
 

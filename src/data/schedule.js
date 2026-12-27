@@ -102,6 +102,10 @@ const KIND_LABELS = Object.freeze({
   extra: 'Додатковий',
   substitution: 'Заміна'
 });
+const WORK_TYPE_LABELS = Object.freeze({
+  independent: 'Самостійна робота',
+  control: 'Контрольна робота'
+});
 
 export function getScheduleStatusLabel(status) {
   return STATUS_LABELS[status] ?? '';
@@ -118,7 +122,9 @@ export function getScheduleCardModel(row) {
   return {
     ...display,
     title: [className, item.subjectName].filter(Boolean).join(' · ') || 'Урок за розкладом',
-    roomLabel: item.room ? 'Кабінет ' + item.room : 'Кабінет не вказано',
+    roomLabel: item.room ? 'Кабінет ' + item.room : '',
+    workType: display.workType,
+    workTypeTitle: WORK_TYPE_LABELS[display.workType] ?? '',
     statusLabel: display.statusLabel || 'Слот розкладу',
     time: item.startsAt || item.endsAt ? formatSlotTime(item.startsAt, item.endsAt) : 'Урок ' + item.slotNumber,
     topicText: !item.lessonId ? '' : (display.topic || (display.continuousNumber == null ? 'Тему ще не вказано' : ''))
@@ -131,23 +137,34 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character
 
 export function renderScheduleCardHtml(row, source = 'home') {
   const model = getScheduleCardModel(row);
-  const status = `<span class="day-schedule-badge status-${escapeHtml(row.lessonStatus || 'planned')}">${escapeHtml(model.statusLabel)}</span>`;
-  const kind = model.kindLabel ? `<span class="day-schedule-badge kind-badge">${escapeHtml(model.kindLabel)}</span>` : '';
+  const isPlanned = (row.lessonStatus ?? row.lesson_status) === 'planned';
+  const status = isPlanned ? '' : `<span class="day-schedule-badge status-${escapeHtml(row.lessonStatus ?? row.lesson_status ?? 'planned')}">${escapeHtml(model.statusLabel)}</span>`;
+  const kind = model.kindLabel && model.kindLabel !== 'Звичайний'
+    ? `<span class="day-schedule-badge kind-badge">${escapeHtml(model.kindLabel)}</span>` : '';
+  const workType = source !== 'week' && model.workTypeTitle
+    ? `<span class="day-schedule-badge work-type-badge">${escapeHtml(model.workTypeTitle)}</span>` : '';
+  const workTypeClass = model.workType === 'independent' ? 'work-type-independent'
+    : model.workType === 'control' ? 'work-type-control' : '';
   const override = model.hasDayOverride ? '<span class="day-schedule-badge override-badge">День змінено</span>' : '';
   const outsideSchedule = model.isOutsideSchedule ? '<span class="day-schedule-badge outside-schedule-badge">Поза розкладом</span>' : '';
   const number = model.continuousNumber == null ? '' : `<span class="day-schedule-number">№${escapeHtml(model.continuousNumber)}</span>`;
-  const topic = number || model.topicText
-    ? `<p class="day-schedule-topic">${number}${escapeHtml(model.topicText)}</p>`
-    : '';
+  const topic = source !== 'week' && (number || model.topicText)
+    ? `<p class="day-schedule-topic">${number}${escapeHtml(model.topicText)}</p>` : '';
   const otherTeacher = model.otherTeacherName ? `<span class="day-schedule-other">Заміна за ${escapeHtml(model.otherTeacherName)}</span>` : '';
+  const accessibleTitle = model.workTypeTitle ? `${model.title}, ${model.workTypeTitle}` : model.title;
   const tag = row.lessonId ? 'button' : 'article';
   const attrs = row.lessonId
-    ? `type="button" data-${source}-lesson="${escapeHtml(row.lessonId)}" data-${source}-journal="${escapeHtml(row.journalId)}" aria-label="Відкрити урок: ${escapeHtml(model.title)}"`
-    : '';
-  return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''}" ${attrs}>
-    <span class="day-schedule-time">${escapeHtml(model.time)}</span><span class="day-schedule-main">
-      <span class="day-schedule-title">${escapeHtml(model.title)}</span><span class="day-schedule-room">${escapeHtml(model.roomLabel)}</span>
-      ${topic}${otherTeacher}<span class="day-schedule-badges">${status}${outsideSchedule}${kind}${override}</span>
+    ? `type="button" data-${source}-lesson="${escapeHtml(row.lessonId)}" data-${source}-journal="${escapeHtml(row.journalId)}" aria-label="Відкрити урок: ${escapeHtml(accessibleTitle)}" title="${escapeHtml(accessibleTitle)}"`
+    : `aria-label="${escapeHtml(accessibleTitle)}" title="${escapeHtml(accessibleTitle)}"`;
+  const timeParts = model.time.split('–');
+  const time = source === 'week' ? '' : `<span class="day-schedule-time">${timeParts.length === 2
+    ? timeParts.map((part) => `<span>${escapeHtml(part)}</span>`).join('')
+    : escapeHtml(model.time)}</span>`;
+  const room = model.roomLabel ? `<span class="day-schedule-room">${escapeHtml(model.roomLabel)}</span>` : '';
+  return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''} ${workTypeClass}" ${attrs}>
+    ${time}<span class="day-schedule-main">
+      <span class="day-schedule-title">${escapeHtml(model.title)}</span>${room}
+      ${topic}${otherTeacher}<span class="day-schedule-badges">${status}${outsideSchedule}${kind}${workType}${override}</span>
     </span>${row.lessonId ? '<span class="day-schedule-chevron" aria-hidden="true">›</span>' : ''}
   </${tag}>`;
 }
@@ -158,6 +175,7 @@ export function getScheduleDisplayModel(row) {
     time: formatSlotTime(item.startsAt, item.endsAt),
     statusLabel: getScheduleStatusLabel(item.lessonStatus),
     kindLabel: getScheduleKindLabel(item.lessonKind),
+    workType: item.lessonWorkType,
     continuousNumber: item.lessonKind === 'regular' ? item.continuousNumber : null,
     isUnnumbered: Boolean(item.lessonId) && (item.lessonKind !== 'regular' || item.continuousNumber == null),
     topic: item.effectiveTopic || item.lessonTopic || '',

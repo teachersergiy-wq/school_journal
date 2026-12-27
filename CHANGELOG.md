@@ -1,3 +1,11 @@
+## 2026-12-27 — T-110 start screen and week view
+
+- Simplified the top navigation and Today screen; added a dynamic setup-progress badge and a one-tap theme cycle.
+- Simplified Today and Week schedule cards, including work-type colours and accessible work-type labels.
+- Added a Week destination to the phone bottom navigation so the view remains reachable on mobile.
+- Stacked lesson start/end times on Today cards to prevent overlap with the class and subject title at narrow widths.
+- Added regression tests for mobile Week navigation and stacked schedule times.
+
 ## 2026-12-27 — T-106 quick journal entry
 
 - Added a desktop quick-entry switch with keyboard navigation, ordered saves, and cell-level error recovery.

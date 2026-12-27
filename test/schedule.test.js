@@ -42,6 +42,31 @@ test('display model hides number for extra/substitution and exposes override', (
   const cancelled = getScheduleDisplayModel({ lesson_id: 'cancel-1', lesson_kind: 'regular', lesson_status: 'cancelled', continuous_number: null });
   assert.equal(cancelled.continuousNumber, null); assert.equal(cancelled.isUnnumbered, true);
 });
+test('today and week cards use work-type fills and hide secondary labels as specified', () => {
+  const row = {
+    slot_number: 2, starts_at: '08:30:00', ends_at: '09:15:00',
+    lessonId: 'lesson-independent', journalId: 'journal-8a',
+    lessonStatus: 'planned', lessonKind: 'regular', lesson_work_type: 'independent',
+    class_grade: 8, class_letter: 'А', subject_name: 'Алгебра',
+    effective_topic: 'Квадратні рівняння', room: null
+  };
+  const today = renderScheduleCardHtml(row, 'home');
+  assert.match(today, /work-type-independent/);
+  assert.match(today, /Самостійна робота/);
+  assert.doesNotMatch(today, /Заплановано|Звичайний|Кабінет не вказано/);
+
+  const week = renderScheduleCardHtml(row, 'week');
+  assert.match(week, /aria-label="Відкрити урок: 8-А · Алгебра, Самостійна робота"/);
+  assert.match(week, /title="8-А · Алгебра, Самостійна робота"/);
+  const visibleWeekContent = week.slice(week.indexOf('>') + 1);
+  assert.doesNotMatch(visibleWeekContent, /08:30|09:15|Квадратні рівняння|Самостійна робота/);
+  assert.doesNotMatch(week, /Кабінет не вказано|Заплановано|Звичайний/);
+
+  const control = renderScheduleCardHtml({ ...row, lesson_work_type: 'control' }, 'week');
+  assert.match(control, /work-type-control/);
+  assert.match(control, /Контрольна робота/);
+});
+
 test('mock getDaySchedule returns ordered synthetic rows with contract shape', async () => {
   const repository = new MockJournalRepository(), rows = await repository.getDaySchedule('2026-12-23', null);
   assert.ok(rows.length > 0);
@@ -157,7 +182,7 @@ test('schedule card HTML keeps continuous number visible when topic is empty', (
   const homeHtml = renderScheduleCardHtml(row, 'home');
   const weekHtml = renderScheduleCardHtml(row, 'week');
   assert.match(homeHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
-  assert.match(weekHtml, /<p class="day-schedule-topic"><span class="day-schedule-number">№17<\/span><\/p>/);
+  assert.doesNotMatch(weekHtml, /day-schedule-topic/);
   assert.doesNotMatch(homeHtml, /Тему ще не вказано/);
 });
 
@@ -200,7 +225,8 @@ test('T-097 outside-schedule HTML keeps lesson status beside its separate marker
       assert.match(html, new RegExp('status-' + lessonStatus + '">' + expectedStatus));
       assert.match(html, /outside-schedule-badge">Поза розкладом<\/span>/);
       assert.ok(html.indexOf(expectedStatus) < html.indexOf('Поза розкладом'), view + ' must show status and marker as separate badges');
-      assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
+      if (view === 'Today') assert.match(html, /<span class="day-schedule-time">Урок 5<\/span>/);
+      else assert.doesNotMatch(html, /day-schedule-time/);
       assert.doesNotMatch(html, /day-schedule-time[^<]*—/);
     }
     assert.match(homeHtml, new RegExp('data-home-lesson="outside-' + lessonStatus + '"'));
