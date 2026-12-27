@@ -1,4 +1,6 @@
 import { resolveLessonWorkType } from './data/lesson-work-type.js';
+import { countTermAbsences, summaryKey } from './data/term-columns.js';
+import { validateTopicGrade } from './data/topic-columns.js';
 import { hasTopicMark, normalizeTopicMark, topicRanges, validateControlWeight } from './data/topic-columns.js';
 import { SupabaseJournalRepository } from './data/supabase-repository.js';
 import { buildJournalGrid } from './data/journal-grid-model.js';
@@ -656,6 +658,27 @@ export class MockJournalRepository {
   async clearJournalMark(lessonId, studentId) {
     const record = records[lessonId]?.[studentId];
     for (const assessment of record?.assessments ?? []) assessment.inJournal = false;
+  }
+  async getSummaryJournalData(journalId, term, schoolYear) {
+    const absences = {}, marks = {};
+    const all = this.getNumberedLessons(journalId);
+    for (const student of students) {
+      const entries = {};
+      for (const lesson of all) entries[lesson.id + ':' + student.id] = records[lesson.id]?.[student.id] ?? {};
+      absences[student.id] = countTermAbsences(all, entries, student.id, term);
+    }
+    for (const [key, value] of this.summaryMarks ?? []) {
+      if (key.startsWith(journalId + ':')) marks[key.slice(journalId.length + 1)] = value;
+    }
+    return { absences, marks };
+  }
+  async saveSummaryMark(journalId, studentId, scope, input) {
+    const value = validateTopicGrade(input);
+    this.summaryMarks ??= new Map();
+    const key = journalId + ':' + summaryKey(studentId, scope);
+    if (value == null) this.summaryMarks.delete(key);
+    else this.summaryMarks.set(key, value);
+    return value;
   }
   async getTopicJournalData(journalId, lessons) {
     const allowed = new Set(lessons.map((lesson) => lesson.id));

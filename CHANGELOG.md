@@ -1,3 +1,8 @@
+## 2026-12-27 — T-105 semester and year columns
+
+- Added desktop semester attendance and manual semester/year grades. Semester/year averages remain empty until formulas are provided.
+- Added summary mark storage and matching mock behavior. Mobile and CSV remain unchanged.
+
 ## 2026-12-27 — T-105 topic columns
 
 - Added collapsible desktop topic columns after effective control lessons, with fixed formulas across semester boundaries.

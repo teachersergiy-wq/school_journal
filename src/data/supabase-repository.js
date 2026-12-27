@@ -1,4 +1,6 @@
 import { resolveLessonWorkType } from './lesson-work-type.js';
+import { mapSummaryMark, summaryKey } from './term-columns.js';
+import { validateTopicGrade } from './topic-columns.js';
 import { hasTopicMark, mapTopicMark, normalizeTopicMark, topicMarkRow, topicRanges, topicWindowRecord, validateControlWeight } from './topic-columns.js';
 import { normalizeStudentName, validateClass, validateSubjectName } from './setup.js';
 import { createSupabaseClient } from './supabase-client.js';
@@ -766,6 +768,50 @@ export class SupabaseJournalRepository {
       if (error?.message?.startsWith('Урок не знайдено')) throw error;
       throw new Error('Не вдалося змінити тип уроку. Перевірте дані та права доступу.');
     }
+  }
+
+  async getSummaryJournalData(journalId, term, schoolYear) {
+    const absences = {}, marks = {};
+    for (let offset = 0; ; offset += 1000) {
+      const rows = await this.client.get('v_lesson_window', {
+        select: 'lesson_id,student_id,is_absent,lesson_status', journal_id: 'eq.' + journalId,
+        lesson_date: 'gte.' + term.startsOn, and: '(lesson_date.lte.' + term.endsOn + ')',
+        order: 'lesson_id.asc,student_id.asc', limit: 1000, offset
+      });
+      for (const row of rows ?? []) if (row.is_absent && ['planned', 'held'].includes(row.lesson_status)) {
+        const key = row.student_id;
+        absences[key] ??= new Set(); absences[key].add(row.lesson_id);
+      }
+      if (!Array.isArray(rows) || rows.length < 1000) break;
+    }
+    for (let offset = 0; ; offset += 1000) {
+      const rows = await this.client.get('summary_marks', {
+        select: 'student_id,term_id,school_year,value', journal_id: 'eq.' + journalId,
+        or: '(term_id.eq.' + term.id + ',school_year.eq.' + schoolYear + ')',
+        order: 'student_id.asc,term_id.asc,school_year.asc', limit: 1000, offset
+      });
+      for (const row of rows ?? []) {
+        const mark = mapSummaryMark(row);
+        marks[summaryKey(mark.studentId, mark)] = mark.value;
+      }
+      if (!Array.isArray(rows) || rows.length < 1000) break;
+    }
+    return { absences: Object.fromEntries(Object.entries(absences).map(([id, set]) => [id, set.size])), marks };
+  }
+
+  async saveSummaryMark(journalId, studentId, scope, input) {
+    const value = validateTopicGrade(input);
+    const query = { journal_id: 'eq.' + journalId, student_id: 'eq.' + studentId,
+      term_id: scope.termId ? 'eq.' + scope.termId : 'is.null',
+      school_year: scope.schoolYear == null ? 'is.null' : 'eq.' + scope.schoolYear };
+    if (value == null) await this.client.delete('summary_marks', query);
+    else {
+      const existing = await this.client.get('summary_marks', { ...query, select: 'id' });
+      if (existing?.length) await this.client.patch('summary_marks', { id: 'eq.' + existing[0].id }, { value });
+      else await this.client.insert('summary_marks', { journal_id: journalId, student_id: studentId,
+        term_id: scope.termId, school_year: scope.schoolYear, value });
+    }
+    return value;
   }
 
   async getTopicJournalData(journalId, lessons) {

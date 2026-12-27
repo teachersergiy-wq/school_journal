@@ -154,6 +154,11 @@
 
 /* T-111: desktop journal grid scales by 1.5; mobile rules above remain unchanged. */
 @media(min-width:1024px){
+  .journal-grid-compact .journal-grid-table .term-column-head,
+  .journal-grid-compact .journal-grid-table .term-column-cell{
+    width:76px;min-width:76px;max-width:76px
+  }
+  .journal-grid-compact .term-column-head{font-size:13px;white-space:normal}
   .journal-grid-compact .journal-grid-table .topic-column-head,
   .journal-grid-compact .journal-grid-table .topic-column-cell{
     width:64px;min-width:64px;max-width:64px
