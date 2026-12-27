@@ -188,3 +188,34 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     globalThis.FormData = NativeFormData;
   }
 });
+
+test('a journal without semesters shows an empty state and opens lessons and plan', async () => {
+  const page = createPage();
+  globalThis.document = page.document;
+  globalThis.window = { SCHOOL_JOURNAL_CONFIG: {}, matchMedia: () => ({ matches: false, addEventListener() {} }),
+    addEventListener() {}, confirm: () => true, alert: (message) => { throw Error(message); } };
+  globalThis.location = { protocol: 'file:' };
+  if (!('navigator' in globalThis)) globalThis.navigator = {};
+  const nativeFormData = globalThis.FormData;
+  const { MockJournalRepository } = await import('../src/data.js');
+  const getTerms = MockJournalRepository.prototype.getTerms;
+  MockJournalRepository.prototype.getTerms = async () => [];
+  globalThis.FormData = class {
+    constructor() { this.values = { email: 'teacher@example.test', password: 'demo' }; }
+    get(key) { return this.values[key]; }
+    [Symbol.iterator]() { return Object.entries(this.values)[Symbol.iterator](); }
+  };
+  try {
+    await import('../src/main.js?empty-terms');
+    await page.send(page.find('#login'), 'submit');
+    await page.send(page.find('[data-action="journals"]'), 'click');
+    await page.send(page.app.querySelectorAll('[data-journal]')[0], 'click');
+    assert.match(page.app.innerHTML, /немає семестрів/);
+    assert.equal(page.find('.journal-grid-compact'), null);
+    await page.send(page.find('[data-action="lessons"]'), 'click');
+    assert.ok(page.find('#add-lesson'));
+  } finally {
+    MockJournalRepository.prototype.getTerms = getTerms;
+    globalThis.FormData = nativeFormData;
+  }
+});
