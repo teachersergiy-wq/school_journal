@@ -1,0 +1,39 @@
+# T-105 Handoff — topic / summary marks (database)
+
+PROJECT: school_journal
+
+CHANGED:
+- `supabase/migrations/20261227210000_t105_topic_summary_marks.sql`
+  - `lessons.control_weight numeric(3,1) NULL` + CHECK `> 0` (no work_type CHECK; effective control is app-side per DATA_CONTRACT_T-105)
+  - `public.topic_marks` (§4.21): unique (lesson_id, student_id); grades 1–12; makeup_grade; RLS via lessons → journal teacher / owner
+  - `public.summary_marks` (§4.22): xor term_id / school_year; partial unique indexes; value 1–12; RLS via journal_id
+  - grants: revoke public/anon; grant SIDU to authenticated; no new RPC
+- `supabase/tests/t105_topic_summary_marks.sql` — structure, CHECKs, unique, anon deny, owner JWT write, stranger 0 rows; all mutating blocks ROLLBACK
+- `docs/T-105_HANDOFF.md`
+
+CONTRACT:
+- DATA_CONTRACT.md v1.5 §§4.6 (control_weight), 4.21–4.22, 5, 14
+- Override file: `docs/DATA_CONTRACT_T-105.md` (no grade_formulas / 4.23 in this stage)
+
+VERIFIED:
+- Static review against contract and existing RLS helpers (`private.is_owner`, `private.is_journal_teacher`).
+- **SQL test: не запускався** — немає NOTICE з live SQL Editor / service role. До появи NOTICE у цьому файлі тест **не** вважається пройденим.
+- **Live apply on `jhvlgjjpwtxpxmshdqza`:** not executed from Grok (instruction: wait for Claude verdict).
+
+### Apply checklist (fill after live run)
+- Migrations after apply: previous count + 1 (`t105_topic_summary_marks`)
+- Test result: **не запускався** → after run paste NOTICE lines here
+- Expected NOTICE subset: `t105 structure OK`, `control_weight rejects 0`, `topic_marks unique ok`, `summary_marks xor ok`, `owner write under RLS ok`, `t105 tests finished`
+
+DECISIONS: none (followed closed Qs of §14.6 and T-105 supplement)
+
+TODO:
+1. Claude: review PR vs DATA_CONTRACT v1.5 + DATA_CONTRACT_T-105.md
+2. Owner/Claude: apply migration on `jhvlgjjpwtxpxmshdqza` only after ACCEPTED
+3. Owner/Claude: run `supabase/tests/t105_topic_summary_marks.sql`, paste NOTICE into VERIFIED
+4. ChatGPT/Codex: app columns (topic / semester / year / attendance) after DB ACCEPTED + applied
+
+FILES:
+- `supabase/migrations/20261227210000_t105_topic_summary_marks.sql`
+- `supabase/tests/t105_topic_summary_marks.sql`
+- `docs/T-105_HANDOFF.md`
