@@ -132,6 +132,7 @@ function openSetupWizard() {
 }
 
 function returnFromSetupScreen() {
+  if (!canLeaveSettingsDraft()) return;
   if (setupReturnTarget(s.nav) !== 'journals') {
     s.nav = navigateBack(s.nav);
     s.screen = s.nav.current.screen;
@@ -141,6 +142,18 @@ function returnFromSetupScreen() {
   }
   homeSetupStatus = null;
   render();
+}
+
+function activeSettingsDraft() {
+  return ['academic-settings', 'weekly-settings'].includes(s.screen)
+    ? app.settingsDraftState?.() ?? { busy: false, dirty: false }
+    : { busy: false, dirty: false };
+}
+
+function canLeaveSettingsDraft() {
+  const state = activeSettingsDraft();
+  if (state.busy) { window.alert('Дочекайтеся завершення операції.'); return false; }
+  return !state.dirty || window.confirm('Є незбережені зміни. Вийти без збереження?');
 }
 
 function openWizardStep(step, termId, journalId) {
@@ -1604,6 +1617,8 @@ document.addEventListener('click', (event) => {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-action]');
   if (!b) return;
+  if (['home', 'week', 'journals', 'lesson-plan', 'replacements', 'back'].includes(b.dataset.action)
+    && !canLeaveSettingsDraft()) return;
   if (!confirmPlanEditorNavigation({
     screen: s.screen,
     action: b.dataset.action,
@@ -1611,9 +1626,12 @@ document.addEventListener('click', async (e) => {
     confirm: () => window.confirm('Є незбережені зміни в плані уроків. Вийти без збереження?')
   })) return;
   if (b.dataset.action === 'settings') {
+    const draft = activeSettingsDraft();
+    if (draft.busy) { window.alert('Дочекайтеся завершення операції.'); return; }
+    const specialized = ['academic-settings', 'weekly-settings'].includes(s.screen);
     activateSettingsGear({
       current: s.screen,
-      dirty: hasUnsavedSettingsWork({ planDirty: s.screen === 'plan-editor' && planEditorDirty(),
+      dirty: specialized ? draft.dirty : hasUnsavedSettingsWork({ planDirty: s.screen === 'plan-editor' && planEditorDirty(),
         quickPending: quickQueue.pending, quickDraft: quickBinding?.hasDraft,
         controls: app.querySelectorAll('form input, form textarea, form select') }),
       confirm: () => window.confirm('Є незбережені зміни. Перейти до налаштувань?'),

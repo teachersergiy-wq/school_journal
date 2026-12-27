@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderWeeklyScheduleSettings } from '../src/weekly-schedule-ui.js';
+import { activateSettingsGear } from '../src/settings-ui.js';
 
 class Control {
   constructor(tag, attrs) {
@@ -39,6 +40,44 @@ function baseRepo(overrides = {}) {
   };
 }
 async function screen(repo, options = {}) { const app = new App(); await renderWeeklyScheduleSettings({ app, repo, onBack() {}, confirmGenerate:()=>true, confirmReplace:()=>true, ...options }); return app; }
+
+test('draft state follows unnamed grid controls and day/term copies until saved or reverted', async () => {
+  const app = await screen(baseRepo());
+  assert.equal(app.settingsDraftState().dirty, false);
+  const form = app.querySelector('[data-weekly-form]');
+  const room = app.querySelector('[data-cell-room]');
+  room.value = '204';
+  await form.fire('input', { target: room });
+  assert.equal(app.settingsDraftState().dirty, true);
+  room.value = '';
+  await form.fire('input', { target: room });
+  assert.equal(app.settingsDraftState().dirty, false);
+  const journal = app.querySelector('[data-cell-journal]');
+  journal.value = 'j2';
+  await form.fire('change', { target: journal });
+  assert.equal(app.settingsDraftState().dirty, true);
+  let navigated = false;
+  const leave = (confirm) => activateSettingsGear({ current: 'weekly-settings', ...app.settingsDraftState(),
+    confirm, navigate() { navigated = true; } });
+  assert.equal(leave(() => false), false);
+  assert.equal(navigated, false);
+  assert.equal(leave(() => true), true);
+  assert.equal(navigated, true);
+
+  const copied = await screen(baseRepo());
+  copied.querySelector('[data-copy-from]').value = '1';
+  copied.querySelector('[data-copy-to]').value = '2';
+  await copied.querySelector('[data-weekly-action="copy-day"]').fire('click');
+  assert.equal(copied.settingsDraftState().dirty, true);
+
+  const termCopy = await screen(baseRepo({
+    async getWeeklyScheduleInRange(from) { return [row(from === otherTerm.startsOn ? 4 : 1, from)]; },
+    async getWeeklyScheduleForDate(date) { return [row(date === otherTerm.startsOn ? 4 : 1, date)]; }
+  }));
+  termCopy.querySelector('[data-copy-term]').value = otherTerm.id;
+  await termCopy.querySelector('[data-weekly-action="copy-term"]').fire('click');
+  assert.equal(termCopy.settingsDraftState().dirty, true);
+});
 
 test('failed date load disables save and copy actions and handlers cannot write', async () => {
   let writes = 0;

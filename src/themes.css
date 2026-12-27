@@ -379,6 +379,9 @@
   --settings-text:#393368;
   --settings-border:#b9b6d9;
   --settings-focus:#51458b;
+  --tone-fg-718293:#50546d;
+  --tone-fg-687d8c:#50546d;
+  --tone-fg-7b8f9a:#50546d;
 }
 .settings-page h1,.theme-choices h2{margin:0 0 14px}
 .settings-group,.theme-choices{padding:16px;margin:0 0 16px;border:1px solid var(--settings-border);border-radius:15px;background:var(--settings-surface);color:var(--settings-text)}

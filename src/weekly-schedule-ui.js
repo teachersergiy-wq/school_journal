@@ -1,16 +1,25 @@
 import { settingsGearButton } from './settings-ui.js';
+import { weeklyDraftFingerprint, draftChanged } from './data/settings-draft.js';
 import { buildWeeklyReadiness, countLessonsPerJournal, getScheduleChangeDates, validateEffectiveDate, validateScheduleRange, validateWeeklyScheduleEntries } from './data/weekly-schedule.js';
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const WEEKDAYS = [{ value: 1, label: 'Понеділок', short: 'Пн' }, { value: 2, label: 'Вівторок', short: 'Вт' }, { value: 3, label: 'Середа', short: 'Ср' }, { value: 4, label: 'Четвер', short: 'Чт' }, { value: 5, label: "П’ятниця", short: 'Пт' }];
 const schoolYear = (year) => String(year) + '-' + String(Number(year) + 1).slice(-2);
 
-export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialTermId = null, confirmGenerate = (message) => globalThis.confirm(message), confirmReplace = (message) => globalThis.confirm(message) }) {
+export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialTermId = null, confirmGenerate = (message) => globalThis.confirm(message), confirmReplace = (message) => globalThis.confirm(message), confirmDiscard = (message) => globalThis.confirm(message) }) {
   let terms = [], journals = [], term = null, from = '', bells = [], entries = [], weekendEntries = [], weekendRangeEntries = [], weekdayRangeEntries = [], overflowEntries = [], overflowRangeEntries = [];
   let mobileDay = 1, busy = false, scheduleLoaded = false, message = '', messageRole = 'status', previewRows = null, readiness = null, loadingToken = 0;
+  let initializing = true;
+  let loadedDraft = null;
+  const fingerprint = () => weeklyDraftFingerprint({ termId: term?.id, from,
+    entries: [...entries, ...weekendEntries, ...overflowEntries] });
+  const gridDirty = () => draftChanged(loadedDraft, fingerprint());
+  app.settingsDraftState = () => ({ busy: initializing || busy, dirty: gridDirty() ||
+    Boolean(app.querySelector('[data-effective-from]') && app.querySelector('[data-effective-from]').value !== from) });
+  const discardGrid = () => !gridDirty() || confirmDiscard('Є незбережені зміни розкладу. Відкинути їх?');
   const setCell = (weekday, slotNumber, value) => {
     const key = weekday + ':' + slotNumber;
-    if (value.journalId) entries = [...entries.filter((entry) => entry.weekday + ':' + entry.slotNumber !== key), { weekday, slotNumber, journalId: value.journalId, room: value.room || '' }];
+    if (value.journalId || value.room) entries = [...entries.filter((entry) => entry.weekday + ':' + entry.slotNumber !== key), { weekday, slotNumber, journalId: value.journalId, room: value.room || '' }];
     else entries = entries.filter((entry) => entry.weekday + ':' + entry.slotNumber !== key);
   };
   const getCell = (weekday, slotNumber) => entries.find((entry) => entry.weekday === weekday && entry.slotNumber === slotNumber) ?? { journalId: '', room: '' };
@@ -32,6 +41,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
     message = error.message || 'Не вдалося завантажити початкові дані.';
     messageRole = 'alert';
   }
+  initializing = false;
   draw();
 
   async function loadDate(day) {
@@ -40,6 +50,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
     catch (error) { message = error.message; messageRole = 'alert'; draw('[data-effective-from]'); return; }
     const token = ++loadingToken;
     scheduleLoaded = false;
+    loadedDraft = null;
     from = day;
     entries = []; weekendEntries = []; weekendRangeEntries = []; weekdayRangeEntries = []; overflowEntries = []; overflowRangeEntries = [];
     busy = true;
@@ -63,6 +74,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
       readiness = null;
       previewRows = null;
       scheduleLoaded = true;
+      loadedDraft = fingerprint();
       busy = false;
       message = '';
       draw('[data-effective-from]');
@@ -131,24 +143,31 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
       if (busy) return;
       const next = terms.find((item) => item.id === event.currentTarget.value);
       if (!next) return;
+      if (!discardGrid()) { event.currentTarget.value = term.id; return; }
       term = next;
       readiness = null; previewRows = null;
       await loadDate(term.startsOn);
     });
     const effectiveDateInput = app.querySelector('[data-effective-from]');
     effectiveDateInput?.addEventListener('blur', async (event) => {
-      if (!busy && term && event.currentTarget.value !== from) await loadDate(event.currentTarget.value);
+      if (!busy && term && event.currentTarget.value !== from) {
+        if (!discardGrid()) { event.currentTarget.value = from; return; }
+        await loadDate(event.currentTarget.value);
+      }
     });
     effectiveDateInput?.addEventListener('keydown', async (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        if (!busy && term && event.currentTarget.value !== from) await loadDate(event.currentTarget.value);
+        if (!busy && term && event.currentTarget.value !== from) {
+          if (!discardGrid()) { event.currentTarget.value = from; return; }
+          await loadDate(event.currentTarget.value);
+        }
       }
     });
     app.querySelector('[data-weekly-form]')?.addEventListener('change', (event) => {
       const target = event.target;
       if (target?.matches?.('[data-cell-room]')) return;
-      if (target?.matches?.('[data-cell-journal]')) setCell(Number(target.dataset.weekday), Number(target.dataset.slot), { ...getCell(Number(target.dataset.weekday), Number(target.dataset.slot)), journalId: target.value });
+      if (target?.matches?.('[data-cell-journal]')) setCell(Number(target.dataset.weekday), Number(target.dataset.slot), { ...getCell(Number(target.dataset.weekday), Number(target.dataset.slot)), journalId: target.value, ...(target.value ? {} : { room: '' }) });
       if (target?.matches?.('[data-cell-room]')) setCell(Number(target.dataset.weekday), Number(target.dataset.slot), { ...getCell(Number(target.dataset.weekday), Number(target.dataset.slot)), room: target.value });
       readiness = null; previewRows = null;
       const focus = target?.matches?.('[data-cell-room]')
@@ -174,7 +193,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
       const action = button.dataset.weeklyAction;
       if (action !== 'back' && action !== 'load-date' && !scheduleLoaded) return;
       if (action === 'back') { onBack(); return; }
-      if (action === 'load-date') { const input = app.querySelector('[data-effective-from]'); if (input && term && input.value !== from) await loadDate(input.value); return; }
+      if (action === 'load-date') { const input = app.querySelector('[data-effective-from]'); if (input && term && input.value !== from) { if (!discardGrid()) { input.value = from; return; } await loadDate(input.value); } return; }
       if (action === 'copy-day') {
         const source = Number(app.querySelector('[data-copy-from]')?.value);
         const target = Number(app.querySelector('[data-copy-to]')?.value);
@@ -229,6 +248,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
       try {
         await repo.setWeeklySchedule(from, term.endsOn, selectedEntries);
         saved = true;
+        loadedDraft = fingerprint();
         message = 'Розклад збережено. Перевірте готовність перед генерацією уроків.';
         messageRole = 'status';
         const [savedEntries, rangeEntries, preview, planCounts, calendarDays, bellData] = await Promise.all([
@@ -242,6 +262,7 @@ export async function renderWeeklyScheduleSettings({ app, repo, onBack, initialT
         weekdayRangeEntries = rangeEntries.filter((item) => item.weekday <= 5).map((item) => ({ ...item }));
         overflowEntries = savedEntries.filter((item) => item.weekday <= 5 && item.slotNumber > Math.max(7, bellData.slots.length)).map((item) => ({ ...item }));
         overflowRangeEntries = rangeEntries.filter((item) => item.weekday <= 5 && item.slotNumber > Math.max(7, bellData.slots.length)).map((item) => ({ ...item }));
+        loadedDraft = fingerprint();
         previewRows = preview;
         readiness = buildWeeklyReadiness({ entries, preview, planCounts, calendarDays, bells: bellData.slots ?? [] });
       } catch (error) {
