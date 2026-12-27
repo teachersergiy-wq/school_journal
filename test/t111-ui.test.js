@@ -28,7 +28,7 @@ test('desktop grid is scaled by 50 percent without changing mobile base sizing',
   assert.match(desktop, /height:33px;line-height:31px/);
   assert.match(desktop, /width:315px;min-width:315px;max-width:315px/);
   assert.match(desktop, /width:33px;min-width:33px;max-width:33px/);
-  assert.match(gridCss, /\.journal-grid-compact \.journal-grid-cell\{display: block; width: 21px; min-width: 21px; height: 21px/);
+  assert.match(gridCss, /\\.journal-grid-compact \\.journal-grid-cell\\s*\\{\\s*display: block; width: 21px; min-width: 21px; height: 21px/);
 });
 
 test('light theme alone gets darker journal grid lines', () => {
