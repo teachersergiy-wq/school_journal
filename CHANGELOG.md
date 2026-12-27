@@ -104,3 +104,8 @@
 - Show the effective work type in journal grids, lesson lists, and lesson windows.
 - Keep inherited plan types separate from the lesson's own type when editing.
 
+## 2026-12-27 — T-108 settings and themes
+
+- Centralized setup links and account actions in settings.
+- Added persistent light, dark and color themes with a palette proposal for owner review.
+

@@ -123,8 +123,30 @@ const makeRepo = (overrides = {}) => ({
   async generateLessonsPreview() { return []; },
   ...overrides
 });
-const render = (app, repo, extra = {}) => renderAcademicSettings({ app, repo, onBack() {}, confirmDelete: () => true, formDataFactory, ...extra });
+const render = (app, repo, extra = {}) => renderAcademicSettings({ app, repo, onBack() {}, confirmDelete: () => true, confirmDiscard: () => true, formDataFactory, ...extra });
 const submit = (form) => form.dispatch('submit');
+
+test('academic draft state compares loaded forms and clears only the saved form', async () => {
+  const app = new App();
+  await render(app, makeRepo());
+  assert.equal(app.settingsDraftState().dirty, false);
+  const calendar = app.querySelector('[data-calendar-form]');
+  calendar.elements.name.value = 'Тестові канікули';
+  assert.equal(app.settingsDraftState().dirty, true);
+  calendar.elements.name.value = '';
+  assert.equal(app.settingsDraftState().dirty, false);
+  const bell = app.querySelector('[data-bell-form]');
+  bell.querySelectorAll('.academic-slot-row')[0].querySelector('[name="startsAt"]').value = '08:35';
+  calendar.elements.name.value = 'Тестові канікули';
+  assert.equal(app.settingsDraftState().dirty, true);
+  await submit(bell);
+  assert.equal(app.settingsDraftState().dirty, true);
+  app.querySelector('[data-calendar-form]').elements.name.value = '';
+  assert.equal(app.settingsDraftState().dirty, false);
+  const exception = app.querySelector('[data-exception-form]');
+  exception.elements.name.value = 'Тестовий день';
+  assert.equal(app.settingsDraftState().dirty, true);
+});
 
 test('semester submit reads populated FormData before controls become disabled', async () => {
   const app = new App();

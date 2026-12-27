@@ -1,3 +1,4 @@
+import { settingsGearButton, renderSettingsContent, renderTopicJournalPicker, hasUnsavedSettingsWork, bindSettingsLinks, setupReturnTarget, settingsScreenFor, runSettingsSignOut, activateSettingsGear } from './settings-ui.js';
 import { createRepository } from './data.js';
 import { decodeStudentCsv, getSchoolYearOptions, parseStudentImport, validateSubjectName } from './data/setup.js';
 import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
@@ -23,7 +24,8 @@ const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
 const quickQueue = createQuickJournalQueue();
 let quickBinding = null;
-const s = { setupClasses: [], setupStudents: [], setupYears: [], setupClassId: '', setupCreatingClass: false, setupSubjects: [], setupImportRows: [], setupImportText: '', setupBusy: false, setupNotice: '', user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, gridDesktop: false, gridTerms: [], gridTermId: null, gridRange: null, gridRequest: 0, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '', sequencePreview: null, sequenceGenerating: false, sequenceResult: null, planEditorTerms: [], planEditorAllItems: [], planEditorTermId: '', planEditorItems: [], planEditorOriginal: '[]', planEditorPasteText: '', planEditorPastePreview: null, planEditorError: '', planEditorNotice: '', planEditorLoading: false, planEditorSaving: false, homeDate: localIsoDate(), homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekStart: weekStartIso(), weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '', weekMobileDay: 0 };
+function initialState() { return { setupClasses: [], setupStudents: [], setupYears: [], setupClassId: '', setupCreatingClass: false, setupSubjects: [], setupImportRows: [], setupImportText: '', setupBusy: false, setupNotice: '', user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, gridDesktop: false, gridTerms: [], gridTermId: null, gridRange: null, gridRequest: 0, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '', sequencePreview: null, sequenceGenerating: false, sequenceResult: null, planEditorTerms: [], planEditorAllItems: [], planEditorTermId: '', planEditorItems: [], planEditorOriginal: '[]', planEditorPasteText: '', planEditorPastePreview: null, planEditorError: '', planEditorNotice: '', planEditorLoading: false, planEditorSaving: false, homeDate: localIsoDate(), homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekStart: weekStartIso(), weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '', weekMobileDay: 0 }; }
+const s = initialState();
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (v) =>
@@ -41,7 +43,7 @@ function desktopNav() {
     : s.screen === 'week' ? 'week'
     : s.screen === 'plan-editor' ? 'plan-editor'
     : s.screen === 'replacements' ? 'replacements'
-    : 'journals';
+    : ['settings', 'topic-picker'].includes(s.screen) ? null : 'journals';
   const item = (screen, action, icon, label) =>
     `<button type="button" class="nav-item ${active === screen ? 'active' : ''}" data-action="${action}" ${active === screen ? 'aria-current="page"' : ''}><span aria-hidden="true">${icon}</span><small>${label}</small></button>`;
   return '<nav class="desktop-nav" aria-label="Головна навігація">'
@@ -54,11 +56,11 @@ function desktopNav() {
 }
 
 function header(title, back = true) {
-  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? desktopNav() : ''}${s.user ? '<button class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}</header>`;
+  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(title)}</strong></div>${s.user ? desktopNav() : ''}${s.user && s.screen === 'home' ? '<button type="button" class="icon-button theme-trigger" data-action="theme-menu" aria-label="Тема" title="Тема">◐ <span>Тема</span></button>' : ''}${s.user && s.screen !== 'home' ? '<button type="button" class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}${s.user ? settingsGearButton() : ''}</header>`;
 }
 
 function nav() {
-  return '<nav class="bottom-nav"><button class="nav-item active" data-action="journals"><span>▤</span><small>Журнали</small></button><button class="nav-item" data-action="profile"><span>◉</span><small>Профіль</small></button></nav>';
+  return '<nav class="bottom-nav"><button class="nav-item ' + (s.screen === 'journals' ? 'active' : '') + '" data-action="journals"><span>▤</span><small>Журнали</small></button><button class="nav-item ' + (s.screen === 'settings' ? 'active' : '') + '" data-action="settings"><span aria-hidden="true">⚙</span><small>Налаштування</small></button></nav>';
 }
 
 function signIn(message = '') {
@@ -84,6 +86,44 @@ let wizardTermId = null;
 let wizardJournalId = null;
 let wizardReturnStep = null;
 
+function openSettingsLink(action) {
+  if (action === 'setup-wizard') return openSetupWizard();
+  if (action === 'replacements') return void openReplacements();
+  if (action === 'sign-out') return void signOutFromSettings();
+  const screen = settingsScreenFor(action);
+  if (!screen) return;
+  s.nav = navigateTo(s.nav, screen);
+  s.screen = screen;
+  if (screen === 'classes-setup') {
+    s.setupCreatingClass = false; s.setupNotice = ''; s.setupImportRows = []; s.setupImportText = '';
+    void loadSetupClasses().then(() => { if (s.screen === screen) classSetup(); })
+      .catch((error) => { s.setupNotice = error.message; if (s.screen === screen) classSetup(); });
+  } else if (screen === 'journals-setup') {
+    s.setupNotice = ''; render();
+  } else render();
+}
+
+async function signOutFromSettings() {
+  const dirty = hasUnsavedSettingsWork({ planDirty: s.screen === 'plan-editor' && planEditorDirty(),
+    quickPending: quickQueue.pending, quickDraft: quickBinding?.hasDraft,
+    controls: app.querySelectorAll('form input, form textarea, form select') });
+  return runSettingsSignOut({
+    dirty,
+    confirm: () => window.confirm('Є незбережені зміни або незавершене збереження. Вийти з облікового запису?'),
+    finishDraft: quickBinding?.hasDraft ? () => quickBinding.finish() : null,
+    whenIdle: () => quickQueue.whenIdle(),
+    signOut: () => repo.signOut(),
+    clear: () => {
+      for (const key of Object.keys(s)) delete s[key];
+      Object.assign(s, initialState());
+      quickBinding = null; homeSetupStatus = null; homeSetupLoading = false;
+      wizardTermId = null; wizardJournalId = null; wizardReturnStep = null;
+      signIn();
+    },
+    showError: (error) => window.alert(error.message || 'Не вдалося вийти з облікового запису.')
+  });
+}
+
 function openSetupWizard() {
   wizardReturnStep = null;
   s.nav = navigateTo(s.nav, 'setup-wizard');
@@ -92,15 +132,28 @@ function openSetupWizard() {
 }
 
 function returnFromSetupScreen() {
-  if (s.nav.history.at(-1)?.screen === 'setup-wizard') {
+  if (!canLeaveSettingsDraft()) return;
+  if (setupReturnTarget(s.nav) !== 'journals') {
     s.nav = navigateBack(s.nav);
-    s.screen = 'setup-wizard';
+    s.screen = s.nav.current.screen;
   } else {
     s.nav = navigateTo(s.nav, 'journals');
     s.screen = 'journals';
   }
   homeSetupStatus = null;
   render();
+}
+
+function activeSettingsDraft() {
+  return ['academic-settings', 'weekly-settings'].includes(s.screen)
+    ? app.settingsDraftState?.() ?? { busy: false, dirty: false }
+    : { busy: false, dirty: false };
+}
+
+function canLeaveSettingsDraft() {
+  const state = activeSettingsDraft();
+  if (state.busy) { window.alert('Дочекайтеся завершення операції.'); return false; }
+  return !state.dirty || window.confirm('Є незбережені зміни. Вийти без збереження?');
 }
 
 function openWizardStep(step, termId, journalId) {
@@ -149,8 +202,11 @@ function home() {
   const cards = renderDayScheduleSlotsHtml(rows, 'home');
   app.innerHTML = `${header('Сьогодні', false)}<main class="page-content home-schedule-page">
     <section class="welcome-row"><div><p class="eyebrow">РОБОЧИЙ ДЕНЬ</p><h1>Мій розклад</h1><p class="muted">Уроки, класи та теми на обраний день.</p></div><div class="welcome-icon" aria-hidden="true">✦</div></section>
+    ${s.themeMenu ? '<section class="theme-choices" aria-label="Тема"><h2>Тема</h2>' +
+      [['light','Світла'],['dark','Темна'],['color','Кольорова']].map(([value,label]) =>
+        '<button type="button" class="secondary-button" data-action="theme-choice" data-theme-choice="' + value +
+        '" aria-pressed="' + (document.documentElement.dataset.theme === value) + '">' + label + '</button>').join('') + '</section>' : ''}
     ${homeSetupReminder()}
-    <div class="setup-entry"><button type="button" class="text-button" data-action="setup-wizard">Майстер налаштування</button></div>
     <section class="home-date-toolbar" aria-label="Навігація датами">
       <button type="button" class="secondary-button" data-action="home-day-shift" data-offset="-1" aria-label="Попередній день">←</button>
       <div class="home-date-label"><strong>${esc(dateLabel)}</strong><button type="button" class="text-button" data-action="home-today">Сьогодні</button></div>
@@ -281,11 +337,11 @@ async function journalsSetup() {
   catch (error) { s.setupNotice = error.message || 'Не вдалося завантажити журнали й предмети.'; app.innerHTML = `${header('Створення журналу')}<main class="page-content"><div class="crumb">НАЛАШТУВАННЯ <span>/</span> ЖУРНАЛИ</div><p class="form-error" role="alert">${esc(s.setupNotice)}</p><button class="secondary-button" data-action="journals-setup">Повторити</button></main>${nav()}`; return; }
   app.innerHTML = `${header('Створення журналу')}<main class="page-content"><div class="crumb">НАЛАШТУВАННЯ <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><h1>Журнали й предмети</h1></div>${s.setupNotice ? `<p class="form-error" role="status">${esc(s.setupNotice)}</p>` : ''}<section class="setup-panel"><h2>Новий журнал</h2><form id="journal-create-form" class="setup-form"><label>Клас<select name="classId" required>${s.setupClasses.map((row) => `<option value="${esc(row.id)}">${row.grade}-${esc(row.letter || '')} · ${row.schoolYear}–${row.schoolYear + 1}</option>`).join('')}</select></label><label>Предмет<select name="subjectId" required>${s.setupSubjects.map((row) => `<option value="${esc(row.id)}">${esc(row.name)}</option>`).join('')}</select></label><button class="primary-button">Створити журнал</button></form></section><section class="setup-panel"><h2>Додати предмет</h2><form id="subject-create-form" class="setup-form"><label>Назва предмета<input name="name" maxlength="100" required></label><button class="secondary-button">Додати предмет</button></form></section><button class="secondary-button" data-action="classes-setup">Керувати класами</button></main>${nav()}`;
   app.querySelector('#subject-create-form')?.addEventListener('submit', async (event) => { event.preventDefault(); if (s.setupBusy) return; s.setupBusy = true; const submit = event.currentTarget.querySelector('button'); if (submit) submit.disabled = true; try { await repo.createSubject(new FormData(event.currentTarget).get('name')); s.setupNotice = 'Предмет додано.'; s.setupBusy = false; await journalsSetup(); } catch (error) { s.setupBusy = false; s.setupNotice = error.message; await journalsSetup(); } });
-  app.querySelector('#journal-create-form')?.addEventListener('submit', async (event) => { event.preventDefault(); if (s.setupBusy) return; s.setupBusy = true; const submit = event.currentTarget.querySelector('button'); if (submit) submit.disabled = true; const form = new FormData(event.currentTarget); try { await repo.createJournal(form.get('classId'), form.get('subjectId')); s.journals = await repo.getJournals(); s.setupBusy = false; if (s.nav.history.at(-1)?.screen === 'setup-wizard') { returnFromSetupScreen(); return; } s.nav = navigateTo(s.nav, 'journals'); s.screen = 'journals'; render(); } catch (error) { s.setupBusy = false; alert(error.message); } });
+  app.querySelector('#journal-create-form')?.addEventListener('submit', async (event) => { event.preventDefault(); if (s.setupBusy) return; s.setupBusy = true; const submit = event.currentTarget.querySelector('button'); if (submit) submit.disabled = true; const form = new FormData(event.currentTarget); try { await repo.createJournal(form.get('classId'), form.get('subjectId')); s.journals = await repo.getJournals(); s.setupBusy = false; if (['setup-wizard', 'settings'].includes(s.nav.history.at(-1)?.screen)) { returnFromSetupScreen(); return; } s.nav = navigateTo(s.nav, 'journals'); s.screen = 'journals'; render(); } catch (error) { s.setupBusy = false; alert(error.message); } });
 }
 function journals() {
   const classes = [...new Map(s.journals.map((j) => [j.classId, j])).values()];
-  app.innerHTML = `${header('Журнали')}<main class="page-content"><div class="crumb">НАВЧАЛЬНИЙ ПРОЦЕС <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><div><h1>Оберіть клас</h1><p class="muted">${classes.length} класи</p></div></div><div class="replacement-shortcuts"><button class="secondary-button" data-action="classes-setup">Класи й учні</button><button class="secondary-button" data-action="journals-setup">Створити журнал</button><button class="secondary-button" data-action="academic-settings">Календар і дзвінки</button><button class="secondary-button" data-action="weekly-settings">Тижневий розклад</button><button class="secondary-button" data-action="replacements">Заміни</button><button class="primary-button" data-action="add-substitution">Додати заміну</button></div><section class="journal-list">${classes.map((j) => `<button class="journal-card" data-class="${esc(j.classId)}"><span class="subject-icon">▦</span><span class="journal-main"><strong>${esc(j.className)} клас</strong><span>${journalsForClass(s.journals, j.classId).length} предмети</span></span><span class="card-chevron">›</span></button>`).join('')}</section>${s.journals.length ? '' : '<p class="muted">Журналів поки немає.</p>'}<div class="info-banner"><span class="info-icon">i</span><p>${repo.mode === 'mock' ? 'Демонстраційний журнал. Усі учні та записи — вигадані.' : 'Дані доступні лише в межах прав поточного користувача.'}</p></div></main>${nav()}`;
+  app.innerHTML = `${header('Журнали')}<main class="page-content"><div class="crumb">НАВЧАЛЬНИЙ ПРОЦЕС <span>/</span> ЖУРНАЛИ</div><div class="section-heading"><div><h1>Оберіть клас</h1><p class="muted">${classes.length} класи</p></div></div><div class="replacement-shortcuts"><button class="secondary-button" data-action="replacements">Заміни</button><button class="primary-button" data-action="add-substitution">Додати заміну</button></div><section class="journal-list">${classes.map((j) => `<button class="journal-card" data-class="${esc(j.classId)}"><span class="subject-icon">▦</span><span class="journal-main"><strong>${esc(j.className)} клас</strong><span>${journalsForClass(s.journals, j.classId).length} предмети</span></span><span class="card-chevron">›</span></button>`).join('')}</section>${s.journals.length ? '' : '<p class="muted">Журналів поки немає.</p>'}<div class="info-banner"><span class="info-icon">i</span><p>${repo.mode === 'mock' ? 'Демонстраційний журнал. Усі учні та записи — вигадані.' : 'Дані доступні лише в межах прав поточного користувача.'}</p></div></main>${nav()}`;
   app.querySelectorAll('[data-class]').forEach((button) => button.addEventListener('click', () => {
     s.selectedClassId = button.dataset.class;
     s.nav = navigateTo(s.nav, 'subjects', { classId: s.selectedClassId });
@@ -1492,6 +1548,19 @@ function render() {
   if (s.screen === 'home') return home();
   if (s.screen === 'week') return weekSchedule();
   if (s.screen === 'journals') return journals();
+  if (s.screen === 'settings') {
+    app.innerHTML = header('Налаштування') + renderSettingsContent() + nav();
+    bindSettingsLinks(app, openSettingsLink);
+    return;
+  }
+  if (s.screen === 'topic-picker') {
+    app.innerHTML = header('Теми уроків') + renderTopicJournalPicker(s.journals) + nav();
+    app.querySelectorAll('[data-topic-journal]').forEach((button) => button.addEventListener('click', () => {
+      s.journal = s.journals.find((journal) => journal.id === button.dataset.topicJournal);
+      if (s.journal) void openLessonPlanEditor();
+    }));
+    return;
+  }
   if (s.screen === 'setup-wizard') {
     const focusStep = wizardReturnStep;
     wizardReturnStep = null;
@@ -1548,12 +1617,44 @@ document.addEventListener('click', (event) => {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-action]');
   if (!b) return;
+  if (['home', 'week', 'journals', 'lesson-plan', 'replacements', 'back'].includes(b.dataset.action)
+    && !canLeaveSettingsDraft()) return;
   if (!confirmPlanEditorNavigation({
     screen: s.screen,
     action: b.dataset.action,
     dirty: s.screen === 'plan-editor' && planEditorDirty(),
     confirm: () => window.confirm('Є незбережені зміни в плані уроків. Вийти без збереження?')
   })) return;
+  if (b.dataset.action === 'settings') {
+    const draft = activeSettingsDraft();
+    if (draft.busy) { window.alert('Дочекайтеся завершення операції.'); return; }
+    const specialized = ['academic-settings', 'weekly-settings'].includes(s.screen);
+    activateSettingsGear({
+      current: s.screen,
+      dirty: specialized ? draft.dirty : hasUnsavedSettingsWork({ planDirty: s.screen === 'plan-editor' && planEditorDirty(),
+        quickPending: quickQueue.pending, quickDraft: quickBinding?.hasDraft,
+        controls: app.querySelectorAll('form input, form textarea, form select') }),
+      confirm: () => window.confirm('Є незбережені зміни. Перейти до налаштувань?'),
+      finishDraft: quickBinding?.hasDraft ? () => quickBinding.finish() : null,
+      navigate: (screen) => { s.nav = navigateTo(s.nav, screen); s.screen = screen; render(); }
+    });
+    return;
+  }
+  if (b.dataset.action === 'settings-topics') {
+    s.nav = navigateTo(s.nav, 'topic-picker'); s.screen = 'topic-picker'; render(); return;
+  }
+  if (b.dataset.action === 'theme-menu') {
+    s.themeMenu = !s.themeMenu; render();
+    app.querySelector(s.themeMenu ? '[data-theme-choice][aria-pressed="true"]' : '[data-action="theme-menu"]')?.focus();
+    return;
+  }
+  if (b.dataset.action === 'theme-choice') {
+    globalThis.SchoolJournalTheme.set(b.dataset.themeChoice); s.themeMenu = false; render();
+    app.querySelector('[data-action="theme-menu"]')?.focus(); return;
+  }
+  if (b.dataset.action === 'sign-out') {
+    await signOutFromSettings(); return;
+  }
   if (b.dataset.action === 'setup-wizard') { openSetupWizard(); return; }
   if (b.dataset.action === 'setup-retry') { homeSetupStatus = null; render(); return; }
   if (b.dataset.action === 'home-day-shift') {
@@ -1586,12 +1687,12 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.action === 'student-import-preview') { s.setupImportText = app.querySelector('#student-import')?.value ?? s.setupImportText; s.setupImportRows = parseStudentImport(s.setupImportText, s.setupStudents.map((row) => row.fullName)); classSetup(); }
   if (b.dataset.action === 'student-import-save') { const names = s.setupImportRows.filter((row) => row.status === 'valid').map((row) => row.name); if (s.setupBusy || !names.length) return; if (!window.confirm(`Додати ${names.length} учнів до класу?`)) return; s.setupBusy = true; b.disabled = true; try { await repo.createStudents(s.setupClassId, names); s.setupNotice = 'Список учнів додано.'; s.setupImportRows = []; s.setupImportText = ''; await loadSetupClasses(); s.setupBusy = false; classSetup(); } catch (error) { s.setupBusy = false; s.setupNotice = error.message; classSetup(); } }
   if (b.dataset.action === 'academic-settings') {
-    s.nav = navigateTo(s.nav, 'journals');
+    s.nav = navigateTo(s.nav, 'academic-settings');
     s.screen = 'academic-settings';
     render();
   }
   if (b.dataset.action === 'weekly-settings') {
-    s.nav = navigateTo(s.nav, 'journals');
+    s.nav = navigateTo(s.nav, 'weekly-settings');
     s.screen = 'weekly-settings';
     render();
   }
