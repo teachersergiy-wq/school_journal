@@ -1,3 +1,7 @@
+## 2026-12-27 — T-105 quick-entry refresh
+
+- Reload topic and semester summaries when the quick-entry queue becomes idle, preserving the grid position, focus and entry mode.
+
 ## 2026-12-27 — T-105 semester and year columns
 
 - Added desktop semester attendance and manual semester/year grades. Semester/year averages remain empty until formulas are provided.

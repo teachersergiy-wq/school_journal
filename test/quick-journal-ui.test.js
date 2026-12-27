@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { bindQuickJournal } from '../src/quick-journal-ui.js';
 import { createQuickJournalQueue } from '../src/data/quick-journal.js';
 
-function fixture() {
+function fixture(onIdle = () => {}) {
   const lessons = [{ id: 'a', date: '2026-11-09', continuousNumber: 1 },
     { id: 'b', date: '2027-01-11', continuousNumber: 2 }];
   const students = [1, 2, 3].map((n) => ({ id: 's' + n, fullName: 'Учень ' + n }));
@@ -46,7 +46,7 @@ function fixture() {
   };
   const queue = createQuickJournalQueue();
   const binding = bindQuickJournal({ root: { querySelector: (s) => s.includes('compact') ? scroll : status },
-    grid, repo, queue, journalId: 'j', getToday: () => '2026-12-27' });
+    grid, repo, queue, journalId: 'j', getToday: () => '2026-12-27', onIdle });
   const key = (key, shiftKey = false) => {
     let prevented = false;
     handlers.keydown({ target: focused, key, shiftKey, preventDefault() { prevented = true; } });
@@ -55,6 +55,18 @@ function fixture() {
   return { buttons, binding, key, queue, grid, repo, status, values, focused: () => focused };
 }
 const settle = async (queue) => { await queue.whenIdle(); await new Promise((resolve) => setImmediate(resolve)); };
+
+test('notifies after the final quick save so summaries can refresh', async () => {
+  let idle = 0;
+  const f = fixture(() => { idle++; });
+  f.binding.focusFirst();
+  f.key('8'); f.key('Enter');
+  f.key('9'); f.key('Enter');
+  assert.equal(idle, 0);
+  await settle(f.queue);
+  assert.equal(idle, 1);
+  assert.equal(f.values.size, 2);
+});
 
 test('keyboard fills a whole column, skips future cells, and cancels drafts', async () => {
   const f = fixture();

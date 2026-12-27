@@ -1,6 +1,6 @@
 import { normalizeQuickValue, saveQuickJournalEntry } from './data/quick-journal.js';
 
-export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday, onDetachedError = () => {} }) {
+export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday, onDetachedError = () => {}, onIdle = () => {} }) {
   const scroll = root.querySelector('.journal-grid-compact');
   const status = root.querySelector('[data-quick-status]');
   if (!scroll || !status) return null;
@@ -58,6 +58,7 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
         pending--;
         if (revisions.get(k) === revision) revisions.delete(k);
         report();
+        if (!pending) onIdle();
       });
     return true;
   };
@@ -66,6 +67,7 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
     const value = draft;
     if (!commit(selected, value)) return false;
     draft = null;
+    if (!pending) onIdle();
     return true;
   };
   const reveal = (button) => {
@@ -110,7 +112,7 @@ export function bindQuickJournal({ root, grid, repo, queue, journalId, getToday,
     }
     if (k === 'escape') {
       event.preventDefault();
-      if (draft != null) { button.textContent = read(button); draft = null; }
+      if (draft != null) { button.textContent = read(button); draft = null; if (!pending) onIdle(); }
       lastError = ''; report(); return;
     }
     if (k === 'delete') {

@@ -2,6 +2,7 @@ import { settingsGearButton, renderSettingsContent, renderTopicJournalPicker, ha
 import { topicRanges } from './data/topic-columns.js';
 import { bindTopicColumns } from './topic-columns-ui.js';
 import { bindTermColumns } from './term-columns-ui.js';
+import { captureQuickGridView, createQuickSummaryRefresh, restoreQuickGridFocus } from './data/quick-summary-refresh.js';
 import { createRepository } from './data.js';
 import { decodeStudentCsv, getSchoolYearOptions, parseStudentImport, validateSubjectName } from './data/setup.js';
 import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
@@ -30,6 +31,34 @@ const quickQueue = createQuickJournalQueue();
 let quickBinding = null;
 function initialState() { return { setupClasses: [], setupStudents: [], setupYears: [], setupClassId: '', setupCreatingClass: false, setupSubjects: [], setupImportRows: [], setupImportText: '', setupBusy: false, setupNotice: '', user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, gridDesktop: false, gridTerms: [], gridTermId: null, gridRange: null, gridRequest: 0, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '', sequencePreview: null, sequenceGenerating: false, sequenceResult: null, planEditorTerms: [], planEditorAllItems: [], planEditorTermId: '', planEditorItems: [], planEditorOriginal: '[]', planEditorPasteText: '', planEditorPastePreview: null, planEditorError: '', planEditorNotice: '', planEditorLoading: false, planEditorSaving: false, homeDate: localIsoDate(), homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekStart: weekStartIso(), weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '', weekMobileDay: 0 }; }
 const s = initialState();
+const refreshQuickSummaries = createQuickSummaryRefresh({
+  queue: quickQueue,
+  hasDraft: () => Boolean(quickBinding?.hasDraft),
+  isCurrent: () => s.screen === 'grid' && s.gridDesktop && Boolean(s.gridSummary || s.gridTopics),
+  load: async () => {
+    const journalId = s.journal.id, term = s.gridSummary?.term, request = s.gridRequest;
+    const [topics, summary] = await Promise.all([
+      s.gridTopics ? repo.getTopicJournalData(journalId, s.lessons) : null,
+      term ? repo.getSummaryJournalData(journalId, term, s.journal.schoolYear) : null
+    ]);
+    return { journalId, request, topics, summary };
+  },
+  apply: ({ journalId, request, topics, summary }) => {
+    if (s.journal?.id !== journalId || s.gridRequest !== request) return;
+    const view = captureQuickGridView(app, document.activeElement);
+    s.gridScrollLeft = view.left; s.gridScrollTop = view.top;
+    if (topics && s.gridTopics) s.gridTopics.data = topics;
+    if (summary && s.gridSummary) s.gridSummary.data = summary;
+    s.gridRestoreScroll = true; s.gridRestoreFocus = null;
+    render();
+    restoreQuickGridFocus(app, view.focus);
+  },
+  onError: (error) => {
+    const status = app.querySelector('[data-quick-status]');
+    if (status) status.textContent = 'Не вдалося оновити підсумки. ' + (error.message || 'Повторіть спробу.');
+    else alert('Не вдалося оновити підсумки.');
+  }
+});
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const date = (v) =>
@@ -1160,7 +1189,8 @@ function journalGrid() {
   quickBinding = null;
   if (quickMode) {
     quickBinding = bindQuickJournal({ root: app, grid: g, repo, queue: quickQueue, journalId: s.journal.id,
-      getToday: localIsoDate, onDetachedError: (message) => alert(message) });
+      getToday: localIsoDate, onDetachedError: (message) => alert(message),
+      onIdle: () => void refreshQuickSummaries() });
   } else {
     app.querySelectorAll('[data-grid-cell]').forEach((button) => button.addEventListener('click', () =>
       openStudentLesson(button.dataset.gridCell, button.dataset.gridStudent)
