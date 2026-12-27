@@ -9,13 +9,13 @@ import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
 import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCsvFilename } from './data/replacements.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
-import { selectJournalTerm, getJournalGridAnchor, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
+import { selectJournalTerm, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
 import { sortJournals } from './data/journals.js';
 import { createQuickJournalQueue } from './data/quick-journal.js';
 import { bindQuickJournal } from './quick-journal-ui.js';
-import { filterVisibleLessons, getJournalGridEmptyState, workTypeLabel } from './data/journal-grid-model.js';
+import { positionJournalAtPlannedLesson } from './data/journal-grid-position.js';
 import { getLessonStatusActions, getLessonWorkTypePresentation, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
-import { refreshLessonData, runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
+import { runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
 import { confirmPlanEditorNavigation, createNavigationState, journalsForClass, journalsForPair, navigateBack, navigateTo } from './navigation.js';
 import { isLessonPlanDirty, parseLessonPlanPaste } from './data/lesson-plan.js';
@@ -35,7 +35,7 @@ const s = initialState();
 const refreshQuickSummaries = createQuickSummaryRefresh({
   queue: quickQueue,
   hasDraft: () => Boolean(quickBinding?.hasDraft),
-  isCurrent: () => s.screen === 'grid' && s.gridDesktop && Boolean(s.gridSummary || s.gridTopics),
+  isCurrent: () => s.screen === 'grid' && Boolean(s.gridSummary || s.gridTopics),
   load: async () => {
     const journalId = s.journal.id, term = s.gridSummary?.term, request = s.gridRequest;
     const [topics, summary] = await Promise.all([
@@ -509,16 +509,10 @@ async function openLessonById(lessonId) {
   render();
 }
 async function refreshLessonViews() {
-  const refreshed = await refreshLessonData({
-    journalId: s.journal.id,
-    gridMonth: s.gridMonth,
-    getLessons: (journalId) => repo.getLessons(journalId),
-    getJournalGrid: (query) => repo.getJournalGrid(query)
-  });
-  s.lessons = refreshed.lessons;
-  if (s.gridDesktop && s.gridTermId && s.gridRange) {
+  s.lessons = await repo.getLessons(s.journal.id);
+  if (s.gridTermId && s.gridRange) {
     s.gridData = await repo.getJournalGrid({ journalId: s.journal.id, ...s.gridRange });
-  } else if (s.gridMonth) s.gridData = refreshed.gridData;
+  }
 }
 
 async function saveLessonMutation(save) {
@@ -927,11 +921,6 @@ function plannedLessons() {
   app.querySelector('#sequence-inactive')?.addEventListener('change', (event) => { s.showInactiveSequence = event.target.checked; s.sequencePage = 0; render(); });
 }
 
-function monthShift(month, amount) {
-  const [year, number] = month.split('-').map(Number);
-  const next = new Date(year, number - 1 + amount, 1);
-  return next.getFullYear() + '-' + String(next.getMonth() + 1).padStart(2, '0');
-}
 function syncGridCellFromWindowData(lessonId, studentId) {
   const student = s.windowData?.students?.find((item) => item.id === studentId);
   const record = student?.record ?? {};
@@ -988,42 +977,28 @@ function closeStudentDialog() {
   cell?.focus({ preventScroll: true });
 }
 const desktopGridMedia = window.matchMedia('(min-width: 1024px)');
-async function loadJournalGrid(month, focusLessonId = null, selectedTermId = null, anchorDate = month + '-01') {
+async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId = null) {
   const request = ++s.gridRequest;
   const journalId = s.journal.id;
   await quickQueue.whenIdle();
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
-  const desktop = desktopGridMedia.matches;
-  let terms = [], term = null;
-  if (desktop) {
-    terms = (await repo.getTerms()).filter((item) => s.journal.schoolYear == null || Number(item.schoolYear) === Number(s.journal.schoolYear));
-    term = terms.find((item) => item.id === selectedTermId) ?? selectJournalTerm(terms, s.journal.schoolYear, anchorDate);
-  }
-  const [year, number] = month.split('-').map(Number);
-  const range = desktop && term ? { from: term.startsOn, to: term.endsOn }
-    : { from: month + '-01', to: month + '-' + String(new Date(year, number, 0).getDate()).padStart(2, '0') };
+  const terms = (await repo.getTerms()).filter((item) => s.journal.schoolYear == null || Number(item.schoolYear) === Number(s.journal.schoolYear));
+  const term = terms.find((item) => item.id === selectedTermId) ?? selectJournalTerm(terms, s.journal.schoolYear, anchorDate);
+  if (!term) throw new Error('Для цього навчального року немає семестрів.');
+  const range = { from: term.startsOn, to: term.endsOn };
   const [data, lessons] = await Promise.all([
-    repo.getJournalGrid({ journalId, ...range }),
-    repo.getLessons(journalId)
+    repo.getJournalGrid({ journalId, ...range }), repo.getLessons(journalId)
   ]);
   let topics = null, topicError = '', summary = null, summaryError = '';
-  if (desktop && term) {
-    try {
-      const topicData = await repo.getTopicJournalData(journalId, lessons);
-      topics = { ranges: topicRanges(lessons), data: topicData };
-    } catch (error) {
-      topicError = error.message || 'Не вдалося завантажити підсумки тем.';
-    }
-    try {
-      summary = { term, year: s.journal.schoolYear,
-        data: await repo.getSummaryJournalData(journalId, term, s.journal.schoolYear) };
-    } catch (error) {
-      summaryError = error.message || 'Не вдалося завантажити підсумки семестру.';
-    }
-  }
+  try {
+    topics = { ranges: topicRanges(lessons), data: await repo.getTopicJournalData(journalId, lessons) };
+  } catch (error) { topicError = error.message || 'Не вдалося завантажити підсумки тем.'; }
+  try {
+    summary = { term, year: s.journal.schoolYear, data: await repo.getSummaryJournalData(journalId, term, s.journal.schoolYear) };
+  } catch (error) { summaryError = error.message || 'Не вдалося завантажити підсумки семестру.'; }
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
-  Object.assign(s, { gridMonth: month, gridFocusLessonId: focusLessonId, gridDesktop: desktop,
-    gridTerms: terms, gridTermId: term?.id ?? null, gridRange: range, gridData: data,
+  Object.assign(s, { gridMonth: term.startsOn.slice(0, 7), gridFocusLessonId: focusLessonId,
+    gridTerms: terms, gridTermId: term.id, gridRange: range, gridData: data,
     lessons, gridLoading: false, gridError: '', gridTopics: topics, gridTopicError: topicError,
     gridSummary: summary, gridSummaryError: summaryError });
   return true;
@@ -1032,13 +1007,13 @@ async function openJournalGrid(month = null, focusLessonId = null) {
   if (!s.journal) return;
   s.gridLoading = false;
   s.gridError = '';
-  s.lessons = await repo.getLessons(s.journal.id);
-  const focused = s.lessons.find((lesson) => lesson.id === focusLessonId);
-  const latest = [...s.lessons].sort((a, b) => b.date.localeCompare(a.date))[0];
-  const anchor = getJournalGridAnchor({ month, focusLesson: focused, latestLesson: latest, today: localIsoDate(), desktop: desktopGridMedia.matches });
-  if (!await loadJournalGrid(anchor.slice(0, 7), focusLessonId, null, anchor)) return;
+  const lessons = await repo.getLessons(s.journal.id);
+  const focused = lessons.find((lesson) => lesson.id === focusLessonId);
+  const anchor = focused?.date ?? (month ? month + '-01' : localIsoDate());
+  if (!await loadJournalGrid(anchor, focusLessonId)) return;
   s.nav = navigateTo(s.nav, 'grid', { journalId: s.journal.id, month: s.gridMonth, focusLessonId });
   s.screen = 'grid';
+  s.gridAutoPosition = true;
   render();
 }
 
@@ -1050,7 +1025,7 @@ async function refreshJournalGridOnReturn() {
   s.gridError = '';
   render();
   try {
-    await loadJournalGrid(s.gridMonth, s.gridFocusLessonId, s.gridTermId);
+    await loadJournalGrid(s.gridRange?.from ?? localIsoDate(), s.gridFocusLessonId, s.gridTermId);
   } catch (error) {
     if (s.gridRequest === request && s.journal?.id === journalId) {
       s.gridError = error.message || 'Не вдалося оновити журнал.';
@@ -1063,16 +1038,20 @@ async function refreshJournalGridOnReturn() {
   }
 }
 desktopGridMedia.addEventListener('change', async () => {
-  if (s.screen !== 'grid' || !s.journal) return;
-  const request = s.gridRequest + 1;
-  try {
-    if (await loadJournalGrid(s.gridMonth, s.gridFocusLessonId, s.gridTermId)) render();
-  } catch (error) {
-    if (request !== s.gridRequest || s.screen !== 'grid') return;
-    s.gridLoading = false;
-    s.gridError = error.message || 'Не вдалося оновити журнал.';
-    render();
+  if (s.screen !== 'grid') return;
+  if (!desktopGridMedia.matches && s.gridQuickMode) {
+    if (quickBinding?.hasDraft && !quickBinding.finish()) return;
+    await quickQueue.whenIdle();
+    if (quickBinding?.hasError) return;
+    s.gridQuickMode = false;
   }
+  const scroll = app.querySelector('.journal-grid-scroll');
+  s.gridScrollLeft = scroll?.scrollLeft ?? 0;
+  s.gridScrollTop = scroll?.scrollTop ?? 0;
+  s.gridRestoreScroll = true;
+  s.gridRestoreFocus = null;
+  if (!desktopGridMedia.matches && !quickQueue.pending && !quickBinding?.hasDraft) s.gridQuickMode = false;
+  render();
 });
 function journalGrid() {
   if (s.gridLoading || s.gridError) {
@@ -1082,35 +1061,26 @@ function journalGrid() {
     return;
   }
   const g = s.gridData ?? { lessons: [], students: [], cells: {} };
-  const label = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(new Date(s.gridMonth + '-01T12:00:00'));
-  const monthTitle = label.charAt(0).toLocaleUpperCase('uk') + label.slice(1);
   const today = localIsoDate();
-  const quickMode = Boolean(s.gridDesktop && s.gridTermId && s.gridQuickMode);
-  const lessons = s.gridDesktop && s.gridTermId ? g.lessons : filterVisibleLessons(g, { today, showFuture: s.showFutureLessons }).lessons;
-  const emptyState = s.gridDesktop && s.gridTermId ? getDesktopJournalEmptyState(g) : getJournalGridEmptyState(g, lessons);
-  const exportFrom = s.gridDesktop && s.gridTermId ? s.gridRange.from : s.gridMonth + '-01';
-  const exportTo = s.gridDesktop && s.gridTermId ? s.gridRange.to : s.gridMonth + '-' + String(new Date(Number(s.gridMonth.slice(0, 4)), Number(s.gridMonth.slice(5, 7)), 0).getDate()).padStart(2, '0');
-  const body = lessons.length && g.students.length && s.gridDesktop && s.gridTermId
+  const quickMode = Boolean(desktopGridMedia.matches && s.gridTermId && s.gridQuickMode);
+  const emptyState = getDesktopJournalEmptyState(g);
+  const exportFrom = s.gridRange?.from ?? today;
+  const exportTo = s.gridRange?.to ?? today;
+  const body = g.lessons.length && g.students.length
     ? renderDesktopJournalTable(g, { today, focusLessonId: s.gridFocusLessonId, escape: esc, quickMode,
       topics: s.gridTopics, expanded: s.topicExpanded ??= new Set(), summary: s.gridSummary })
-    : lessons.length && g.students.length ? `<div class="journal-grid-scroll" role="region" aria-label="Таблиця класного журналу" tabindex="0"><table class="journal-grid-table"><thead><tr><th class="journal-grid-student-head">Учні</th>${lessons.map((lesson) => {
-    const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
-    const type = workTypeLabel(lesson.workType);
-    const kindLabel = lesson.kind === 'extra' ? 'дод.' : lesson.kind === 'substitution' ? 'зам.' : '';
-    const numberLabel = lesson.continuousNumber == null ? '—' : '№' + lesson.continuousNumber;
-    const slotLabel = lesson.number ? lesson.number + ' ур.' : '';
-    const topicLabel = lesson.effectiveTopic || lesson.topic || '';
-    const accessibleName = (lesson.continuousNumber == null
-      ? `Відкрити урок ${day}, без номера, ${lesson.kind === 'extra' ? 'додатковий урок' : 'заміна за ' + (lesson.otherTeacherName || 'іншого вчителя')}${type ? ', ' + type : ''}`
-      : `Відкрити урок ${day}, ${numberLabel}${type ? ', ' + type : ''}`) + (topicLabel ? ', ' + topicLabel : '');
-    return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="${esc(accessibleName)}"><span>${day}</span><strong>${numberLabel}</strong><small>${slotLabel}</small>${kindLabel ? '<em class="grid-kind-badge">' + kindLabel + '</em>' : ''}</button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
-  }).join('')}</tr></thead><tbody>${g.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${esc(student.fullName)}</th>${lessons.map((lesson) => {
-    const cell = g.cells[`${lesson.id}:${student.id}`] ?? { isAbsent: false, mark: null };
-    const value = cell.mark ?? '';
-    const aria = `${student.fullName}, ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}, ${value || 'порожньо'}`;
-    return `<td class="${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><button type="button" class="journal-grid-cell ${cell.isAbsent ? 'is-absent' : ''}" data-grid-cell="${esc(lesson.id)}" data-grid-student="${esc(student.id)}" aria-label="${esc(aria)}">${esc(value)}</button></td>`;
-  }).join('')}</tr>`).join('')}</tbody></table></div>` : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div><button type="button" class="secondary-button journal-grid-lessons" data-action="lessons">Уроки і план</button>${s.gridDesktop && s.gridTerms.length ? `<div class="journal-grid-term"><label>Семестр <select data-grid-term>${s.gridTerms.map((term) => `<option value="${esc(term.id)}" ${term.id === s.gridTermId ? 'selected' : ''}>${esc(term.name)}</option>`).join('')}</select></label></div>` : `<div class="journal-grid-toolbar"><button class="secondary-button" data-month-shift="-1" aria-label="Попередній місяць">←</button><h1>${esc(monthTitle)}</h1><button class="secondary-button" data-month-shift="1" aria-label="Наступний місяць">→</button></div>`}${s.gridDesktop && s.gridTermId ? '' : `<label class="journal-grid-future-toggle"><input type="checkbox" data-show-future ${s.showFutureLessons ? 'checked' : ''}> Показати майбутні</label>`}${s.gridDesktop && s.gridTermId ? `<section class="quick-journal-controls"><label><input type="checkbox" data-quick-toggle ${quickMode ? 'checked' : ''}> Швидке введення</label>${quickMode ? '<p>Оберіть клітинку. Введіть 1–12 або «н» / Y. Enter, стрілки й Tab зберігають та переміщують, Delete очищає, Escape скасовує введення.</p><p data-quick-status role="status" aria-live="polite"></p>' : ''}</section>` : ''}<details class="journal-export"><summary>Експорт CSV</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${exportFrom}"></label><label>До<input type="date" name="to" required value="${exportTo}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details><p class="muted journal-grid-hint">${s.gridDesktop && s.gridTermId ? 'Наскрізний номер уроку внизу таблиці. Меню уроку відкривається правою кнопкою або Shift+F10.' : 'Під датою: № — наскрізний номер, дрібним — урок за розкладом.'} Додаткові уроки й заміни без номера позначені пунктиром. Жовтим — самостійні та контрольні роботи.</p>${body}</main>${nav()}`;
+    : `<div class="journal-grid-empty"><strong>${esc(emptyState.title)}</strong><p>${esc(emptyState.description)}</p></div>`;
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content">
+    <div class="journal-grid-heading"><div class="crumb">ЖУРНАЛИ <span>/</span> ${esc(s.journal.className.toUpperCase())} <span>/</span> ${esc(s.journal.subject.toUpperCase())}</div>
+    ${s.gridTerms.length ? `<label class="journal-grid-term">Семестр <select data-grid-term>${s.gridTerms.map((term) => `<option value="${esc(term.id)}" ${term.id === s.gridTermId ? 'selected' : ''}>${esc(term.name)}</option>`).join('')}</select></label>` : ''}
+    <label class="journal-quick-icon" title="Швидке введення"><input type="checkbox" data-quick-toggle aria-label="Швидке введення" ${quickMode ? 'checked' : ''}><span aria-hidden="true">✎</span></label>
+    <details class="journal-export"><summary aria-label="Експорт CSV" title="Експорт CSV">⇩</summary><form id="journal-export-form"><label>Від<input type="date" name="from" required value="${exportFrom}"></label><label>До<input type="date" name="to" required value="${exportTo}"></label><button class="secondary-button">Завантажити CSV</button><p class="form-error" id="journal-export-error" role="alert" hidden></p></form></details></div>
+    <button type="button" class="secondary-button journal-grid-lessons" data-action="lessons">Уроки і план</button>
+    ${quickMode ? '<section class="quick-journal-controls"><p>Оберіть клітинку. Введіть 1–12 або «н» / Y. Enter, стрілки й Tab зберігають та переміщують, Delete очищає, Escape скасовує введення.</p><p data-quick-status role="status" aria-live="polite"></p></section>' : ''}${body}</main>${nav()}`;
+  if (s.gridAutoPosition) {
+    positionJournalAtPlannedLesson(app.querySelector('.journal-grid-scroll'), g.lessons);
+    s.gridAutoPosition = false;
+  }
   if (s.gridRestoreScroll) {
     const scroll = app.querySelector('.journal-grid-scroll');
     if (scroll) { scroll.scrollLeft = s.gridScrollLeft; scroll.scrollTop = s.gridScrollTop; }
@@ -1134,7 +1104,8 @@ function journalGrid() {
         if (scroll) scroll.inert = false;
         select.focus(); return;
       }
-      if (await loadJournalGrid(term.startsOn.slice(0, 7), null, id)) {
+      if (await loadJournalGrid(term.startsOn, null, id)) {
+        s.gridAutoPosition = true;
         render(); app.querySelector('[data-grid-term]')?.focus();
       }
     } catch (error) {
@@ -1142,13 +1113,8 @@ function journalGrid() {
       alert(error.message || 'Не вдалося завантажити семестр.');
     }
   });
-  app.querySelector('[data-show-future]')?.addEventListener('change', (event) => {
-    s.showFutureLessons = event.currentTarget.checked;
-    render();
-  });
-  app.querySelectorAll('[data-month-shift]').forEach((button) => button.addEventListener('click', () => openJournalGrid(monthShift(s.gridMonth, Number(button.dataset.monthShift)))));
   app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.gridLesson)));
-  if (s.gridDesktop && s.gridTopics) {
+  if (s.gridTopics) {
     bindTopicColumns({ root: app, expanded: s.topicExpanded ??= new Set(), data: s.gridTopics.data,
       ranges: s.gridTopics.ranges, repo, redraw: (focus) => {
         const scroll = app.querySelector('.journal-grid-scroll');
@@ -1161,7 +1127,7 @@ function journalGrid() {
         target?.focus({ preventScroll: true });
       } });
   }
-  if (s.gridTopicError && s.gridDesktop) {
+  if (s.gridTopicError) {
     const notice = document.createElement('p');
     notice.setAttribute('role', 'alert'); notice.textContent = s.gridTopicError;
     app.querySelector('main')?.prepend(notice);
@@ -1170,7 +1136,7 @@ function journalGrid() {
     retry.addEventListener('click', () => void refreshJournalGridOnReturn());
     notice.append(retry);
   }
-  if (s.gridDesktop && s.gridSummary) {
+  if (s.gridSummary) {
     bindTermColumns({ root: app, ...s.gridSummary, repo, journalId: s.journal.id, redraw: ({ field, studentId }) => {
       const scroll = app.querySelector('.journal-grid-scroll');
       s.gridScrollLeft = scroll?.scrollLeft ?? 0; s.gridScrollTop = scroll?.scrollTop ?? 0;
@@ -1179,7 +1145,7 @@ function journalGrid() {
         el.dataset.summaryEdit === field && el.dataset.summaryStudent === studentId)?.focus({ preventScroll: true });
     } });
   }
-  if (s.gridSummaryError && s.gridDesktop) {
+  if (s.gridSummaryError) {
     const notice = document.createElement('p');
     notice.setAttribute('role', 'alert'); notice.textContent = s.gridSummaryError;
     const retry = document.createElement('button');
