@@ -156,7 +156,10 @@ export function renderScheduleCardHtml(row, source = 'home') {
   const attrs = row.lessonId
     ? `type="button" data-${source}-lesson="${escapeHtml(row.lessonId)}" data-${source}-journal="${escapeHtml(row.journalId)}" aria-label="Відкрити урок: ${escapeHtml(accessibleTitle)}" title="${escapeHtml(accessibleTitle)}"`
     : `aria-label="${escapeHtml(accessibleTitle)}" title="${escapeHtml(accessibleTitle)}"`;
-  const time = source === 'week' ? '' : `<span class="day-schedule-time">${escapeHtml(model.time)}</span>`;
+  const timeParts = model.time.split('–');
+  const time = source === 'week' ? '' : `<span class="day-schedule-time">${timeParts.length === 2
+    ? timeParts.map((part) => `<span>${escapeHtml(part)}</span>`).join('')
+    : escapeHtml(model.time)}</span>`;
   const room = model.roomLabel ? `<span class="day-schedule-room">${escapeHtml(model.roomLabel)}</span>` : '';
   return `<${tag} class="day-schedule-card ${model.isUnnumbered ? 'is-unnumbered' : ''} ${workTypeClass}" ${attrs}>
     ${time}<span class="day-schedule-main">
