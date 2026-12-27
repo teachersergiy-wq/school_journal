@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import { bindQuickJournal } from '../src/quick-journal-ui.js';
 import { createQuickJournalQueue } from '../src/data/quick-journal.js';
 
-function fixture(onIdle = () => {}, failures = new Map(), cells = {}) {
+function fixture(onIdle = () => {}, failures = new Map(), cells = {}, touch = false) {
   const lessons = [{ id: 'a', date: '2026-11-09', continuousNumber: 1 },
     { id: 'b', date: '2027-01-11', continuousNumber: 2 }];
   const students = [1, 2, 3].map((n) => ({ id: 's' + n, fullName: 'Учень ' + n }));
   const grid = { lessons, students, cells: { ...cells } }, handlers = {}, values = new Map();
   const status = { textContent: '', isConnected: true };
+  const choices = ['1', '9', 'н', ''].map((value) => ({
+    dataset: { quickValue: value }, disabled: true,
+    addEventListener(type, fn) { this[type] = fn; }
+  }));
+  const panel = { querySelectorAll: () => choices, getBoundingClientRect: () => ({ top: 90 }) };
   const scroll = {
     scrollLeft: 0, scrollTop: 0,
     addEventListener(type, fn) { handlers[type] = fn; },
@@ -48,14 +53,17 @@ function fixture(onIdle = () => {}, failures = new Map(), cells = {}) {
     async clearJournalMark(id, student) { values.get(id + ':' + student).assessments[0].inJournal = false; }
   };
   const queue = createQuickJournalQueue();
-  const binding = bindQuickJournal({ root: { querySelector: (s) => s.includes('compact') ? scroll : status },
-    grid, repo, queue, journalId: 'j', getToday: () => '2026-12-27', failures, onIdle });
+  const binding = bindQuickJournal({ root: { querySelector: (s) => s.includes('compact') ? scroll : s.includes('panel') ? panel : status },
+    grid, repo, queue, journalId: 'j', getToday: () => '2026-12-27', failures, onIdle, touchMode: () => touch });
   const key = (key, shiftKey = false) => {
     let prevented = false;
     handlers.keydown({ target: focused, key, shiftKey, preventDefault() { prevented = true; } });
     return prevented;
   };
-  return { buttons, binding, key, queue, grid, repo, status, values, focused: () => focused };
+  return { buttons, binding, key, queue, grid, repo, status, values, focused: () => focused,
+    clickCell: (index) => handlers.click?.({ target: buttons[index] }),
+    choose: (value) => choices.find((choice) => choice.dataset.quickValue === value)?.click?.(),
+    choices };
 }
 const settle = async (queue) => { await queue.whenIdle(); await new Promise((resolve) => setImmediate(resolve)); };
 
@@ -95,6 +103,37 @@ test('failed saves restore the previous cell and show the reason', async () => {
   assert.equal(f.buttons[0].getAttribute('aria-invalid'), 'true');
   assert.match(f.status.textContent, /offline/);
   assert.equal(f.focused(), f.buttons[2]);
+});
+
+test('touch panel writes and clears in the same column, skipping future cells', async () => {
+  const f = fixture(() => {}, new Map(), { 'a:s2': { mark: 7 } }, true);
+  f.values.set('a:s2', { journalAssessmentId: 'old', assessments: [{ id: 'old', inJournal: true }] });
+  assert.ok(f.choices.every((choice) => choice.disabled));
+  f.clickCell(0);
+  assert.ok(f.choices.every((choice) => !choice.disabled));
+  f.choose('9');
+  assert.equal(f.focused(), f.buttons[2]);
+  f.choose('');
+  assert.equal(f.focused(), f.buttons[4]);
+  f.choose('н');
+  await settle(f.queue);
+  assert.equal(f.values.get('a:s1').assessments[0].value, 9);
+  assert.equal(f.grid.cells['a:s2'].mark, null);
+  assert.equal(f.values.get('a:s2').assessments[0].inJournal, false);
+  assert.equal(f.values.get('a:s3').isAbsent, true);
+  assert.equal(f.focused(), f.buttons[4]);
+});
+
+test('touch panel ignores disabled cells and keeps failed saves visible', async () => {
+  const f = fixture(() => {}, new Map(), { 'a:s1': { mark: 7 } }, true);
+  f.clickCell(1);
+  assert.ok(f.choices.every((choice) => choice.disabled));
+  f.repo.fail = true;
+  f.clickCell(0); f.choose('9');
+  await settle(f.queue);
+  assert.equal(f.buttons[0].textContent, '7');
+  assert.equal(f.buttons[0].getAttribute('aria-invalid'), 'true');
+  assert.match(f.status.textContent, /offline/);
 });
 
 test('failed absence and grade remain marked after summary redraw until each retry succeeds', async () => {
