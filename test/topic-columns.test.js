@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateTopic, topicRanges, validateTopicGrade, validateControlWeight, topicWindowRecord } from '../src/data/topic-columns.js';
-import { topicColumnDescriptors } from '../src/topic-columns-ui.js';
+import { topicColumnDescriptors, topicHeader } from '../src/topic-columns-ui.js';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
@@ -13,6 +13,12 @@ const lessons = [
   lesson('extra', '2027-01-21', 'control', { kind: 'extra' })
 ];
 const ranges = topicRanges(lessons);
+
+test('topic headers keep the text inside the header and its toggle', () => {
+  assert.match(topicHeader({ lessonId: 'c', field: 'notebook' }), /<th[^>]*><span class="topic-heading-label">Зошит<\/span><\/th>/);
+  assert.match(topicHeader({ lessonId: 'c', field: 'topic' }, new Set()),
+    /<button[^>]*><span class="topic-heading-label">Тема<\/span><\/button>/);
+});
 
 test('ranges cross semesters, use effective control types and exclude extra and inactive lessons', () => {
   assert.deepEqual(ranges.get('c').lessons.map((l) => l.id), ['a', 'b', 'c']);
