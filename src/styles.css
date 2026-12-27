@@ -173,7 +173,7 @@ button.day-schedule-card:hover{border-color:var(--tone-edge-9ccbc5,#9ccbc5)}
   .week-grid [data-week-day-index].is-mobile-hidden{display:none}
   .week-grid [data-week-day-index]:not(.is-mobile-hidden){grid-column:2!important}.week-grid [data-grid-column="1"]{grid-column:1!important}
   .week-day-heading{padding:8px 10px}.week-slot-label{min-height:58px}.week-window{min-height:58px}
-  .week-slot-cell .day-schedule-card{grid-template-columns:70px minmax(0,1fr) 18px;gap:12px;min-height:0;padding:12px}
+  .week-slot-cell .day-schedule-card{grid-template-columns:minmax(0,1fr) 18px;gap:8px;min-width:0;min-height:0;padding:12px}
   .week-slot-cell .day-schedule-time{font-size:12px;white-space:normal;overflow-wrap:anywhere}
   .week-slot-cell .day-schedule-title{font-size:14px}
   .week-slot-cell .day-schedule-room,.week-slot-cell .day-schedule-other{font-size:12px}
