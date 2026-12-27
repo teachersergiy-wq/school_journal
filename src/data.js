@@ -1,3 +1,4 @@
+import { resolveLessonWorkType } from './data/lesson-work-type.js';
 import { SupabaseJournalRepository } from './data/supabase-repository.js';
 import { buildJournalGrid } from './data/journal-grid-model.js';
 import { deriveReplacementPeriods } from './data/replacements.js';
@@ -370,27 +371,30 @@ export class MockJournalRepository {
     const items = lessons[journalId] ?? [];
     const ordered = [...items].sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
     let next = 0;
-    let planPosition = 0;
+    const positions = new Map();
     return ordered.map((lesson) => {
       const numbered = ['planned', 'held'].includes(lesson.status) && lesson.kind === 'regular';
-      let effectiveTopic = lesson.topic ?? '';
-      let planItemId = lesson.status === 'held' ? mockLessonPlanLinks.get(lesson.id) ?? null : null;
-      if (lesson.planItem === true) {
-        const planItems = mockPlanItems[journalId + ':demo-term-1'] ?? [];
-        const planItem = planItems.find((item) => item.id === planItemId) ?? planItems[planPosition];
-        const planTopic = planItem?.topic ?? '';
-        if (lesson.status === 'held') {
-          planItemId = planItem?.id ?? planItemId;
-          if (planItemId) mockLessonPlanLinks.set(lesson.id, planItemId);
-        }
-        planPosition += 1;
-        if (lesson.status === 'planned') effectiveTopic = effectiveTopic.trim() || planTopic;
+      const term = this.settingsTerms.find((item) => lesson.date >= item.startsOn && lesson.date <= item.endsOn);
+      const termId = term?.id === 'demo-term-2026-1' ? 'demo-term-1'
+        : term?.id === 'demo-term-2026-2' ? 'demo-term-2'
+        : term?.id ?? (lesson.date <= '2026-12-31' ? 'demo-term-1' : 'demo-term-2');
+      const planItems = mockPlanItems[journalId + ':' + termId] ?? [];
+      const position = positions.get(termId) ?? 0;
+      const usesPlan = lesson.kind === 'regular' && lesson.planItem === true && ['planned', 'held'].includes(lesson.status);
+      const fixedId = lesson.status === 'held' ? mockLessonPlanLinks.get(lesson.id) ?? null : null;
+      const planItem = usesPlan ? (planItems.find((item) => item.id === fixedId) ?? planItems[position]) : null;
+      const planItemId = planItem?.id ?? fixedId;
+      if (usesPlan) {
+        positions.set(termId, position + 1);
+        if (lesson.status === 'held' && planItemId) mockLessonPlanLinks.set(lesson.id, planItemId);
       }
+      const topic = lesson.topic ?? '';
       return {
         ...lesson,
+        ...resolveLessonWorkType(lesson.workType, planItem?.workType),
         planItemId,
         continuousNumber: numbered ? ++next : null,
-        effectiveTopic
+        effectiveTopic: lesson.status === 'planned' && usesPlan ? topic.trim() || planItem?.topic || '' : topic
       };
     });
   }
@@ -408,7 +412,7 @@ export class MockJournalRepository {
     });
     const selected = terms.find((term) => term.id === termId);
     const filtered = selected ? all.filter((lesson) => lesson.date >= selected.startsOn && lesson.date <= selected.endsOn) : all;
-    const usedPlanItems = new Set(all.map((lesson) => lesson.planItemId).filter(Boolean));
+    const usedPlanItems = new Set(all.filter((lesson) => lesson.status === 'held').map((lesson) => lesson.planItemId).filter(Boolean));
     const planItems = terms.flatMap((term) => (mockPlanItems[journalId + ':' + term.id] ?? []).map((item, index) => ({
       id: item.id, termId: term.id, position: index + 1, topic: item.topic,
       workType: item.workType ?? null, inUse: usedPlanItems.has(item.id)

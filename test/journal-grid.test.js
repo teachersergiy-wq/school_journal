@@ -160,7 +160,7 @@ test('Supabase grid paginates beyond 1000 rows without losing cells', async () =
   const repository = new SupabaseJournalRepository({}, {
     async rpc(name) { return name === 'get_journal_sequence' ? [] : 0; },
     async get(path, query) {
-      if (path === 'lessons' || path === 'v_lesson_numbers') return [];
+      if (path === 'lessons' || path === 'v_lesson_numbers' || path === 'lesson_plan_items') return [];
       assert.equal(path, 'v_lesson_window');
       offsets.push(Number(query.offset));
       return rows.slice(Number(query.offset), Number(query.offset) + Number(query.limit));

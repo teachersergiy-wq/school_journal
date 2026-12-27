@@ -10,10 +10,22 @@ export function getLessonStatusActions(lesson) {
 
 export function getLessonWorkTypeOptions(workType) {
   return [
-    { value: null, label: 'Звичайний' },
+    { value: null, label: 'Без власного типу' },
     { value: 'independent', label: 'Самостійна робота' },
     { value: 'control', label: 'Контрольна робота' }
   ].map((option) => ({ ...option, selected: option.value === (workType ?? null) }));
+}
+
+export function getLessonWorkTypePresentation(lesson = {}) {
+  const own = Object.hasOwn(lesson, 'ownWorkType') ? lesson.ownWorkType : lesson.workType;
+  const inherited = lesson.workTypeSource === 'plan'
+    ? getLessonWorkTypeOptions(lesson.workType).find((option) => option.selected)?.label
+    : null;
+  return {
+    options: getLessonWorkTypeOptions(own),
+    hint: (inherited ? 'Тип успадковано з плану: ' + inherited + '. ' : '') +
+      'Без власного типу використовується тип із плану, якщо він заданий.'
+  };
 }
 
 export function requiresLessonStatusConfirmation(impact = {}) {

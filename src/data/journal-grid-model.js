@@ -69,7 +69,7 @@ export function buildJournalGrid(rows = [], lessonMetadata = []) {
     lesson.topic = row.topic ?? lesson.topic ?? source?.effectiveTopic ?? source?.topic ?? '';
     lesson.status = row.lesson_status === undefined ? lesson.status : row.lesson_status;
     lesson.kind = row.lesson_kind === undefined ? lesson.kind : row.lesson_kind;
-    lesson.workType = row.lesson_work_type === undefined ? lesson.workType : row.lesson_work_type;
+    lesson.workType = row.lesson_work_type ?? lesson.workType;
     lesson.note = row.lesson_note === undefined ? lesson.note : row.lesson_note;
     lesson.highlighted = isHighlightedLesson(lesson.workType);
     lessons.set(row.lesson_id, lesson);

@@ -18,6 +18,7 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
       if (path === 'students') return [{ class_id: 'class-1' }, { class_id: 'class-1' }];
       if (path === 'lessons') return [{ id: 'lesson-1', lesson_date: '2026-11-17', lesson_number: 2, topic: 'Рівняння', status: 'held', kind: 'regular', work_type: 'control', note: 'Підсумкова робота', other_teacher_name: null }];
       if (path === 'v_lesson_numbers') return [{ lesson_id: 'lesson-1', continuous_number: 4 }];
+      if (path === 'lesson_plan_items') return [];
       if (path === 'behavior_marks') return [{ code: 'active', label: 'Активна участь' }];
       if (path === 'v_lesson_window') return [{
         lesson_id: 'lesson-1', journal_id: 'journal-1', lesson_date: '2026-11-17',
@@ -39,12 +40,12 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   }]);
   assert.deepEqual(await repository.getLessons('journal-1'), [{
     id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння',
-    status: 'held', kind: 'regular', workType: 'control', note: 'Підсумкова робота',
+    status: 'held', kind: 'regular', ownWorkType: 'control', workType: 'control', workTypeSource: 'lesson', planItemId: null, note: 'Підсумкова робота',
     continuousNumber: 4, effectiveTopic: 'Тема з плану', otherTeacherName: ''
   }]);
   const windowData = await repository.getLessonWindow('lesson-1', 'journal-1');
   assert.deepEqual(windowData.lesson, {
-    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', effectiveTopic: 'Тема з плану', status: 'held', workType: 'control',
+    id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння', effectiveTopic: 'Тема з плану', status: 'held', ownWorkType: 'control', workType: 'control', workTypeSource: 'lesson', planItemId: null,
     kind: 'regular', continuousNumber: 4, otherTeacherName: '', note: 'Підсумкова робота'
   });
   assert.equal(windowData.students[0].id, 'student-1');
@@ -201,7 +202,7 @@ test('held sync is best-effort and bell slots fall back when a date has no sched
     },
     async get(path, query) {
       calls.push({ path, query });
-      if (path === 'lessons' || path === 'v_lesson_numbers') return [];
+      if (path === 'lessons' || path === 'v_lesson_numbers' || path === 'lesson_plan_items') return [];
       if (path === 'terms') return [{ id: 'term-1', starts_on: '2026-09-01', ends_on: '2027-01-15' }];
       if (path === 'bell_slots') return [{ term_id: 'term-1', slot_number: 3, starts_at: '10:30:00', ends_at: '11:15:00' }];
       throw new Error('Unexpected query');
