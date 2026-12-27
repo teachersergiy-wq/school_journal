@@ -977,6 +977,8 @@ async function loadJournalGrid(month, focusLessonId = null, selectedTermId = nul
 }
 async function openJournalGrid(month = null, focusLessonId = null) {
   if (!s.journal) return;
+  s.gridLoading = false;
+  s.gridError = '';
   s.lessons = await repo.getLessons(s.journal.id);
   const focused = s.lessons.find((lesson) => lesson.id === focusLessonId);
   const latest = [...s.lessons].sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -986,6 +988,27 @@ async function openJournalGrid(month = null, focusLessonId = null) {
   s.screen = 'grid';
   render();
 }
+
+async function refreshJournalGridOnReturn() {
+  if (!s.journal || !s.gridMonth || s.gridLoading) return;
+  const journalId = s.journal.id;
+  const request = s.gridRequest + 1;
+  s.gridLoading = true;
+  s.gridError = '';
+  render();
+  try {
+    await loadJournalGrid(s.gridMonth, s.gridFocusLessonId, s.gridTermId);
+  } catch (error) {
+    if (s.gridRequest === request && s.journal?.id === journalId) {
+      s.gridError = error.message || 'Не вдалося оновити журнал.';
+    }
+  } finally {
+    if (s.gridRequest === request && s.journal?.id === journalId) {
+      s.gridLoading = false;
+      if (s.screen === 'grid') render();
+    }
+  }
+}
 desktopGridMedia.addEventListener('change', async () => {
   if (s.screen !== 'grid' || !s.journal) return;
   try {
@@ -993,6 +1016,12 @@ desktopGridMedia.addEventListener('change', async () => {
   } catch (error) { alert(error.message || 'Не вдалося оновити журнал.'); }
 });
 function journalGrid() {
+  if (s.gridLoading || s.gridError) {
+    app.innerHTML = header('Класний журнал') + '<main class="page-content">' +
+      (s.gridLoading ? '<p role="status">Завантажуємо журнал…</p>' :
+        '<p role="alert">' + esc(s.gridError) + '</p><button data-action="grid-reload">Повторити</button>') + '</main>' + nav();
+    return;
+  }
   const g = s.gridData ?? { lessons: [], students: [], cells: {} };
   const label = new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric' }).format(new Date(s.gridMonth + '-01T12:00:00'));
   const monthTitle = label.charAt(0).toLocaleUpperCase('uk') + label.slice(1);
@@ -1010,9 +1039,10 @@ function journalGrid() {
     const kindLabel = lesson.kind === 'extra' ? 'дод.' : lesson.kind === 'substitution' ? 'зам.' : '';
     const numberLabel = lesson.continuousNumber == null ? '—' : '№' + lesson.continuousNumber;
     const slotLabel = lesson.number ? lesson.number + ' ур.' : '';
-    const accessibleName = lesson.continuousNumber == null
+    const topicLabel = lesson.effectiveTopic || lesson.topic || '';
+    const accessibleName = (lesson.continuousNumber == null
       ? `Відкрити урок ${day}, без номера, ${lesson.kind === 'extra' ? 'додатковий урок' : 'заміна за ' + (lesson.otherTeacherName || 'іншого вчителя')}${type ? ', ' + type : ''}`
-      : `Відкрити урок ${day}, ${numberLabel}${type ? ', ' + type : ''}`;
+      : `Відкрити урок ${day}, ${numberLabel}${type ? ', ' + type : ''}`) + (topicLabel ? ', ' + topicLabel : '');
     return `<th class="journal-grid-date ${lesson.highlighted ? 'is-highlighted' : ''} ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.id === s.gridFocusLessonId ? 'is-focused' : ''}"><div class="grid-date-actions" data-lesson-menu-target="${esc(lesson.id)}"><button type="button" data-grid-lesson="${esc(lesson.id)}" aria-label="${esc(accessibleName)}"><span>${day}</span><strong>${numberLabel}</strong><small>${slotLabel}</small>${kindLabel ? '<em class="grid-kind-badge">' + kindLabel + '</em>' : ''}</button><button type="button" class="grid-lesson-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Меню уроку ${day}" aria-haspopup="menu">⋯</button></div></th>`;
   }).join('')}</tr></thead><tbody>${g.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${esc(student.fullName)}</th>${lessons.map((lesson) => {
     const cell = g.cells[`${lesson.id}:${student.id}`] ?? { isAbsent: false, mark: null };
@@ -1732,6 +1762,7 @@ document.addEventListener('click', async (e) => {
   if (b.dataset.action === 'back') {
     s.nav = navigateBack(s.nav);
     s.screen = s.nav.current.screen;
+    if (s.screen === 'grid') { void refreshJournalGridOnReturn(); return; }
     if (s.screen === 'home' || s.screen === 'setup-wizard') homeSetupStatus = null;
     if (s.screen === 'home' || s.screen === 'week') invalidateScheduleCache(s);
     if (s.screen === 'lessons') {
@@ -1740,6 +1771,7 @@ document.addEventListener('click', async (e) => {
     }
     render();
   }
+  if (b.dataset.action === 'grid-reload') { void refreshJournalGridOnReturn(); return; }
   if (b.dataset.action === 'lessons') {
     s.nav = navigateTo(s.nav, 'lessons', { journalId: s.journal?.id ?? null });
     s.screen = 'lessons';

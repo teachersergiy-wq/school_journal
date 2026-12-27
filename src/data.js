@@ -378,7 +378,8 @@ export class MockJournalRepository {
       const termId = term?.id === 'demo-term-2026-1' ? 'demo-term-1'
         : term?.id === 'demo-term-2026-2' ? 'demo-term-2'
         : term?.id ?? (lesson.date <= '2026-12-31' ? 'demo-term-1' : 'demo-term-2');
-      const planItems = mockPlanItems[journalId + ':' + termId] ?? [];
+      const configuredKey = journalId + ':' + term?.id;
+      const planItems = mockPlanItems[configuredKey] ?? mockPlanItems[journalId + ':' + termId] ?? [];
       const position = positions.get(termId) ?? 0;
       const usesPlan = lesson.kind === 'regular' && lesson.planItem === true && ['planned', 'held'].includes(lesson.status);
       const fixedId = lesson.status === 'held' ? mockLessonPlanLinks.get(lesson.id) ?? null : null;

@@ -33,7 +33,8 @@ export function renderDesktopJournalTable(grid, { today, focusLessonId, escape, 
   const e = escape;
   const header = lessons.map((lesson) => {
     const day = lesson.date.slice(8, 10) + '/' + lesson.date.slice(5, 7);
-    const name = `Відкрити урок ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}`;
+    const topic = lesson.effectiveTopic || lesson.topic || '';
+    const name = `Відкрити урок ${lesson.date}, ${lesson.continuousNumber == null ? 'без номера' : 'номер ' + lesson.continuousNumber}${topic ? ', ' + topic : ''}`;
     return `<th scope="col" class="compact-date ${lesson.continuousNumber == null ? 'is-unnumbered' : ''} ${lesson.date === today ? 'is-today' : ''} ${lesson.highlighted ? 'is-highlighted' : ''}"><div data-lesson-menu-target="${e(lesson.id)}"><button type="button" data-grid-lesson="${e(lesson.id)}" aria-label="${e(name)}" aria-haspopup="menu">${day}</button></div></th>`;
   }).join('');
   const rows = grid.students.map((student) => `<tr><th scope="row" class="journal-grid-student"><span>${student.number}.</span> ${e(student.fullName)}</th>${lessons.map((lesson) => {
