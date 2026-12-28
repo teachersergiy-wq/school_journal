@@ -354,3 +354,31 @@ button.day-schedule-card:hover{border-color:var(--tone-edge-9ccbc5,#9ccbc5)}
 /* T-110 review: keep the Today time column self-contained at phone widths. */
 .home-schedule-page .day-schedule-time{display:grid;justify-items:start;gap:2px;min-width:0;white-space:normal;line-height:1.2}
 .home-schedule-page .day-schedule-time span{display:block}
+.journal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  padding: .5rem max(1rem, calc((100% - 1200px) / 2));
+  border-bottom: 1px solid var(--border, #ccd3dd);
+}
+.journal-tabs button {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: .55rem .8rem;
+  border: 1px solid var(--border, #ccd3dd);
+  border-radius: .6rem;
+  background: var(--surface, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+.journal-tabs button[aria-current="page"] {
+  font-weight: 700;
+  border-color: currentColor;
+  box-shadow: inset 0 -3px currentColor;
+}
+.journal-week-controls { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.journal-week-day { margin-block: .8rem; }
+@media (max-width: 400px) {
+  .journal-tabs { padding: .4rem; gap: .25rem; }
+  .journal-tabs button { flex: 1 1 auto; padding: .5rem .35rem; font-size: .85rem; }
+}

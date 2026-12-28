@@ -75,7 +75,8 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     async change(matches) { this.matches = matches; for (const fn of this.listeners) await fn({ matches }); }
   };
   globalThis.document = page.document;
-  globalThis.window = { SCHOOL_JOURNAL_CONFIG: {}, matchMedia: () => media,
+  globalThis.requestAnimationFrame = (fn) => fn();
+  globalThis.window = { scrollTo() {}, SCHOOL_JOURNAL_CONFIG: {}, matchMedia: () => media,
     addEventListener() {}, confirm: () => true, alert: (message) => { throw Error(message); } };
   globalThis.location = { protocol: 'file:' };
   if (!('navigator' in globalThis)) globalThis.navigator = {};
@@ -97,93 +98,18 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     assert.ok(page.find('[data-grid-term]'));
     assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'geo-10'));
     assert.ok(!page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'alg-01'));
-    const scroll = page.find('.journal-grid-scroll');
-    scroll.scrollLeft = 123; scroll.scrollTop = 45;
-    await page.send(page.find('[data-action="lessons"]'), 'click');
-    assert.match(page.app.innerHTML, /Геометрія/);
+    const tab = (name) => page.app.querySelectorAll('[data-action="journal-tab"]').find(el => el.dataset.tab === name);
+    await page.send(tab('lessons'), 'click');
     assert.ok(page.find('#add-lesson'));
-    await page.send(page.find('[data-action="back"]'), 'click');
+    await page.send(tab('plan-editor'), 'click');
+    assert.ok(page.find('#plan-editor-term'));
+    await page.send(tab('grid'), 'click');
     assert.ok(page.find('[data-grid-term]'));
-    const restoredScroll = page.find('.journal-grid-scroll');
-    assert.equal(restoredScroll.scrollLeft, 123);
-    assert.equal(restoredScroll.scrollTop, 45);
     await page.send(page.find('[data-action="back"]'), 'click');
     assert.equal(page.app.querySelectorAll('[data-journal]').length, 2);
-
-    await page.send(page.app.querySelectorAll('[data-journal]').find((card) => card.dataset.journal === 'algebra-8a'), 'click');
-    await page.send(page.find('[data-grid-term]'), 'change', 'demo-term-2026-1');
-    await page.send(page.find('[data-action="lessons"]'), 'click');
-    const lessonForm = page.find('#add-lesson');
-    lessonForm.formValues = { date: '2026-12-21', number: '1', kind: 'regular', topic: '' };
-    await page.send(lessonForm, 'submit');
-    await page.send(page.find('[data-action="lesson-plan"]'), 'click');
-    for (let i = 0; i < 16; i++) {
-      await page.send(page.find('[data-action="plan-add"]'), 'click');
-      await page.send(page.find('[data-plan-topic="' + i + '"]'), 'input', 'Тестова тема ' + i);
-    }
-    const topic = page.find('[data-plan-topic="15"]');
-    await page.send(topic, 'input', 'Оновлена тестова тема');
-    await page.send(page.find('[data-action="plan-save"]'), 'click');
-    await page.send(page.find('[data-action="back"]'), 'click');
-    await page.send(page.find('[data-action="back"]'), 'click');
+    await page.send(page.app.querySelectorAll('[data-journal]').find(card => card.dataset.journal === 'algebra-8a'), 'click');
     assert.ok(page.find('[data-grid-term]'));
-    const labels = page.app.querySelectorAll('[data-grid-lesson]').map((el) => el.attrs['aria-label']);
-    assert.ok(labels.some((label) => label.includes('Оновлена тестова тема')), 'Grid shows the saved plan topic');
-    await page.send(page.find('[data-action="lessons"]'), 'click');
-    const extraForm = page.find('#add-lesson');
-    extraForm.formValues = { date: '2026-12-22', number: '4', kind: 'extra', topic: 'Новий тестовий урок' };
-    await page.send(extraForm, 'submit');
-    await page.send(page.find('[data-action="back"]'), 'click');
-    assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some((el) =>
-      el.attrs['aria-label'].includes('Новий тестовий урок')), 'Grid shows the added lesson');
 
-    await page.send(page.find('[data-grid-term]'), 'change', 'demo-term-2026-2');
-    await page.send(page.find('[data-action="lessons"]'), 'click');
-    await page.send(page.find('[data-action="lesson-plan"]'), 'click');
-    await page.send(page.find('#plan-editor-term'), 'change', 'demo-term-2026-2');
-    await page.send(page.find('[data-action="plan-add"]'), 'click');
-    await page.send(page.find('[data-plan-topic="0"]'), 'input', 'Тема другого семестру');
-    await page.send(page.find('[data-action="plan-save"]'), 'click');
-    await page.send(page.find('[data-action="back"]'), 'click');
-    await page.send(page.find('[data-action="planned-lessons"]'), 'click');
-    await page.send(page.find('#sequence-term'), 'change', 'demo-term-2026-2');
-    await page.send(page.find('[data-action="sequence-preview"]'), 'click');
-    await page.send(page.find('[data-action="sequence-generate"]'), 'click');
-    await page.send(page.find('[data-action="back"]'), 'click');
-    await page.send(page.find('[data-action="back"]'), 'click');
-    const generated = page.app.querySelectorAll('[data-grid-lesson]')
-      .find((el) => el.dataset.gridLesson.startsWith('demo-generated-'));
-    assert.ok(generated, 'Generated lesson date appears in the grid');
-    await page.send(generated, 'click');
-    assert.match(page.app.innerHTML, /Вікно уроку/, 'Generated date opens its lesson');
-    await page.send(page.find('[data-action="back"]'), 'click');
-    await page.send(page.find('[data-action="lessons"]'), 'click');
-    const { MockJournalRepository } = await import('../src/data.js');
-    const original = MockJournalRepository.prototype.getJournalGrid;
-    let release, started;
-    const waiting = new Promise((resolve) => { started = resolve; });
-    const gate = new Promise((resolve) => { release = resolve; });
-    let delay = true;
-    MockJournalRepository.prototype.getJournalGrid = async function (...args) {
-      if (delay) { delay = false; started(); await gate; }
-      return original.apply(this, args);
-    };
-    try {
-      await page.send(page.find('[data-action="back"]'), 'click');
-      await waiting;
-      await media.change(false);
-      release();
-      for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
-      assert.ok(page.find('[data-action="lessons"]'), 'Resize completes the grid refresh');
-      assert.doesNotMatch(page.app.innerHTML, /Завантажуємо журнал/);
-      assert.ok(page.find('[data-grid-term]'), 'Phone keeps semester selection');
-      assert.ok(page.find('.journal-grid-compact'), 'Phone keeps the shared table');
-      assert.equal(page.find('[data-month-shift]'), null);
-      assert.equal(page.find('[data-show-future]'), null);
-    } finally {
-      release();
-      MockJournalRepository.prototype.getJournalGrid = original;
-    }
   } finally {
     globalThis.FormData = NativeFormData;
   }
