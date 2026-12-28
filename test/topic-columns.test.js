@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateTopic, topicRanges, validateTopicGrade, validateControlWeight, topicWindowRecord } from '../src/data/topic-columns.js';
 import { topicColumnDescriptors, topicHeader } from '../src/topic-columns-ui.js';
+import { loadJournalGridInputs } from '../src/data/journal-grid-load.js';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 
@@ -13,6 +14,52 @@ const lessons = [
   lesson('extra', '2027-01-21', 'control', { kind: 'extra' })
 ];
 const ranges = topicRanges(lessons);
+
+test('future lessons do not contribute to topic calculations or control grades', () => {
+  const future = [
+    lesson('a', '2027-02-01', null, { status: 'planned' }),
+    lesson('c', '2027-02-04', 'control', { status: 'planned' })
+  ];
+  const range = topicRanges(future).get('c');
+  const records = { 'c:s': { assessments: [{ kind: 'control', value: 12, inJournal: true }] } };
+  assert.deepEqual(calculateTopic(range, 's', records).values,
+    { notebook: null, behavior: null, homework: null, average: null, topic: null });
+  assert.deepEqual(calculateTopic(range, 's', records, { manualTopicGrade: 9 }).values,
+    { notebook: null, behavior: null, homework: null, average: null, topic: 9 });
+});
+
+test('partial topic counts only held attended lessons and floors zero homework to one', () => {
+  const mixed = [
+    lesson('a', '2027-02-01'), lesson('absent', '2027-02-02'),
+    lesson('b', '2027-02-03', null, { status: 'planned' }),
+    lesson('c', '2027-02-04', 'control', { status: 'planned' })
+  ];
+  const records = {
+    'a:s': { hasNotebook: false, homework: 'not_done' },
+    'absent:s': { isAbsent: true },
+    'c:s': { assessments: [{ kind: 'control', value: 12, inJournal: true }] }
+  };
+  const result = calculateTopic(topicRanges(mixed).get('c'), 's', records);
+  assert.equal(result.n, 1);
+  assert.deepEqual(result.values, { notebook: 4, behavior: 12, homework: 1, average: null, topic: null });
+  assert.equal(calculateTopic(topicRanges(mixed).get('c'), 's', records, { makeupGrade: 10 }).values.average, null);
+});
+
+test('journal inputs wait for held-lesson synchronization before reading statuses', async () => {
+  let release, status = 'planned';
+  const gate = new Promise((resolve) => { release = resolve; });
+  const calls = [];
+  const repo = {
+    async syncHeldLessons(id) { calls.push('sync:' + id); await gate; status = 'held'; },
+    async getJournalGrid() { calls.push('grid:' + status); return status; },
+    async getLessons() { calls.push('lessons:' + status); return [{ status }]; }
+  };
+  const loading = loadJournalGridInputs(repo, { journalId: 'j', from: '2027-01-01', to: '2027-01-31' });
+  assert.deepEqual(calls, ['sync:j']);
+  release();
+  assert.deepEqual(await loading, ['held', [{ status: 'held' }]]);
+  assert.deepEqual(calls, ['sync:j', 'grid:held', 'lessons:held']);
+});
 
 test('topic headers keep the text inside the header and its toggle', () => {
   assert.match(topicHeader({ lessonId: 'c', field: 'notebook' }), /<th[^>]*><span class="topic-heading-label">Зошит<\/span><\/th>/);

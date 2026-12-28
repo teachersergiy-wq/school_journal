@@ -14,6 +14,7 @@ import { sortJournals } from './data/journals.js';
 import { createQuickJournalQueue } from './data/quick-journal.js';
 import { bindQuickJournal, renderTouchQuickPanel } from './quick-journal-ui.js';
 import { positionJournalAtPlannedLesson } from './data/journal-grid-position.js';
+import { loadJournalGridInputs } from './data/journal-grid-load.js';
 import { getLessonStatusActions, getLessonWorkTypePresentation, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
 import { runJournalMarkChange, saveOnceWithRefresh } from './data/save-state.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
@@ -992,9 +993,7 @@ async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId 
     return true;
   }
   const range = { from: term.startsOn, to: term.endsOn };
-  const [data, lessons] = await Promise.all([
-    repo.getJournalGrid({ journalId, ...range }), repo.getLessons(journalId)
-  ]);
+  const [data, lessons] = await loadJournalGridInputs(repo, { journalId, ...range });
   let topics = null, topicError = '', summary = null, summaryError = '';
   try {
     topics = { ranges: topicRanges(lessons), data: await repo.getTopicJournalData(journalId, lessons) };
