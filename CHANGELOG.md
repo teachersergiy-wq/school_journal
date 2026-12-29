@@ -157,3 +157,13 @@
 
 - Added a phone quick-entry panel for grades, absence and clearing, with automatic movement down the lesson column.
 - Reused the desktop save queue, error indicators and future-lesson restrictions. Made topic headers vertical on phones.
+## 2026-12-29 — T-116 journal tabs
+
+- Add journal tabs and a shared semester selection.
+- Keep journal week navigation independent and preserve the return path from lessons.
+
+## 2026-12-29 — T-116 review fixes
+
+- Show lesson status, kind and topic in the journal schedule and open lessons through the schedule workflow.
+- Select the lesson’s semester when opening its journal and ignore stale week responses.
+
