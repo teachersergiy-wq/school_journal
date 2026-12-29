@@ -382,3 +382,11 @@ button.day-schedule-card:hover{border-color:var(--tone-edge-9ccbc5,#9ccbc5)}
   .journal-tabs { padding: .4rem; gap: .25rem; }
   .journal-tabs button { flex: 1 1 auto; padding: .5rem .35rem; font-size: .85rem; }
 }
+.sequence-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+.sequence-navigation button { min-height: 44px; }
+.sequence-navigation button:disabled { opacity: .5; cursor: default; }
