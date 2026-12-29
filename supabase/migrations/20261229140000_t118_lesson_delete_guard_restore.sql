@@ -364,7 +364,7 @@ begin
       and not exists (
         select 1 from _gl_expected e
         where e.journal_id = l.journal_id
-          and e.lesson_date = l.lesson_number
+          and e.lesson_date = l.lesson_date
           and e.slot_number = l.lesson_number
       )
       and not exists (select 1 from _gl_counted c where c.lesson_id = l.id)
