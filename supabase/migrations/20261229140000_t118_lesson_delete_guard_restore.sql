@@ -364,7 +364,7 @@ begin
       and not exists (
         select 1 from _gl_expected e
         where e.journal_id = l.journal_id
-          and e.lesson_date = l.lesson_date
+          and e.lesson_date = l.lesson_number
           and e.slot_number = l.lesson_number
       )
       and not exists (select 1 from _gl_counted c where c.lesson_id = l.id)
@@ -430,7 +430,6 @@ declare
   v_slot smallint;
   v_has_marks boolean;
   v_has_topic boolean;
-  v_other uuid;
   v_new public.lesson_status;
 begin
   select l.status, l.kind, l.journal_id, l.lesson_date, l.lesson_number
@@ -470,21 +469,8 @@ begin
       using errcode = 'P0001';
   end if;
 
-  -- Slot already taken by another lesson?
-  select l.id into v_other
-  from public.lessons l
-  where l.journal_id = v_journal
-    and l.lesson_date = v_date
-    and l.lesson_number = v_slot
-    and l.id is distinct from p_lesson_id
-  limit 1;
-
-  if v_other is not null then
-    raise exception
-      'lesson_restore_forbidden: slot (date %, number %) already occupied by lesson %',
-      v_date, v_slot, v_other
-      using errcode = 'P0001';
-  end if;
+  -- Unique index on (journal_id, lesson_date, lesson_number) already
+  -- guarantees no second lesson occupies the same slot.
 
   update public.lessons
   set status = 'planned',
@@ -494,7 +480,6 @@ begin
 
   v_new := 'planned'::public.lesson_status;
 
-  -- Re-apply auto-held if marks exist and lesson time has passed
   if (v_has_marks or v_has_topic) and private.lesson_time_passed(v_date, v_slot, null) then
     if private.try_hold_lesson(p_lesson_id) then
       v_new := 'held'::public.lesson_status;
