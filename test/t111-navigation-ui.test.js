@@ -9,6 +9,7 @@ function createPage() {
   class Element {
     constructor(tag = 'div', attrs = {}) {
       this.tag = tag; this.attrs = attrs; this.events = new Map(); this.children = [];
+      if (tag === 'form') this.elements = [];
       this.dataset = Object.fromEntries(Object.entries(attrs).filter(([k]) => k.startsWith('data-'))
         .map(([k, v]) => [k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase()), v]));
       this.value = attrs.value ?? ''; this.disabled = 'disabled' in attrs;

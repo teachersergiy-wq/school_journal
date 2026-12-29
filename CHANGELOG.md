@@ -167,3 +167,8 @@
 - Show lesson status, kind and topic in the journal schedule and open lessons through the schedule workflow.
 - Select the lesson’s semester when opening its journal and ignore stale week responses.
 
+## 2026-12-29 — T-117 sequence navigation
+
+- Add previous and next controls for lessons and student dialogs.
+- Wait for writes and confirm discarded drafts before switching.
+
