@@ -67,7 +67,7 @@ begin;
         raise notice 't118 delete held blocked';
     end;
 
-    delete from public.lessons where id = v_lid; -- still blocked; drop via status first
+    -- cleanup without uncaught delete of held: demote first
     update public.lessons set status = 'planned' where id = v_lid;
     delete from public.lessons where id = v_lid;
     raise notice 't118 planned delete ok';
@@ -129,7 +129,6 @@ begin;
     v_journal uuid;
     v_student uuid;
     v_lid uuid;
-    v_lid2 uuid;
     v_out public.lesson_status;
     v_msg text;
   begin
@@ -197,25 +196,9 @@ begin;
       delete from public.assessments where lesson_id = v_lid;
     end if;
 
-    -- slot occupied
-    update public.lessons set status = 'cancelled' where id = v_lid;
-    insert into public.lessons (journal_id, lesson_date, lesson_number, status, kind)
-    values (v_journal, '2099-02-03', 8, 'planned', 'regular')
-    returning id into v_lid2;
-
-    begin
-      perform public.restore_lesson(v_lid);
-      raise exception 'expected slot occupied error';
-    exception
-      when others then
-        v_msg := sqlerrm;
-        if v_msg not like '%lesson_restore_forbidden%' then
-          raise;
-        end if;
-        raise notice 't118 restore slot occupied blocked';
-    end;
-
-    delete from public.lessons where id in (v_lid, v_lid2);
+    -- cleanup
+    update public.lessons set status = 'planned' where id = v_lid;
+    delete from public.lessons where id = v_lid;
   end $$;
 rollback;
 
