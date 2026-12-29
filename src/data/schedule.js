@@ -138,8 +138,8 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character
 export function renderScheduleCardHtml(row, source = 'home') {
   const model = getScheduleCardModel(row);
   const isPlanned = (row.lessonStatus ?? row.lesson_status) === 'planned';
-  const status = isPlanned ? '' : `<span class="day-schedule-badge status-${escapeHtml(row.lessonStatus ?? row.lesson_status ?? 'planned')}">${escapeHtml(model.statusLabel)}</span>`;
-  const kind = model.kindLabel && model.kindLabel !== 'Звичайний'
+  const status = isPlanned && source !== 'journal-week' ? '' : `<span class="day-schedule-badge status-${escapeHtml(row.lessonStatus ?? row.lesson_status ?? 'planned')}">${escapeHtml(model.statusLabel)}</span>`;
+  const kind = model.kindLabel && (model.kindLabel !== 'Звичайний' || source === 'journal-week')
     ? `<span class="day-schedule-badge kind-badge">${escapeHtml(model.kindLabel)}</span>` : '';
   const workType = source !== 'week' && model.workTypeTitle
     ? `<span class="day-schedule-badge work-type-badge">${escapeHtml(model.workTypeTitle)}</span>` : '';

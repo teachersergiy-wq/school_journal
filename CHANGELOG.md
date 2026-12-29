@@ -162,3 +162,8 @@
 - Add journal tabs and a shared semester selection.
 - Keep journal week navigation independent and preserve the return path from lessons.
 
+## 2026-12-29 — T-116 review fixes
+
+- Show lesson status, kind and topic in the journal schedule and open lessons through the schedule workflow.
+- Select the lesson’s semester when opening its journal and ignore stale week responses.
+

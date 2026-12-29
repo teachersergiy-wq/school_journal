@@ -26,9 +26,25 @@ export function journalWeekRows(rows, journalId) {
   return rows.filter((row) => String(row.journalId) === String(journalId));
 }
 
+export function journalGridTerm(terms, schoolYear, anchorDate, savedTermId, focusLessonId, selectedTermId) {
+  if (selectedTermId) return terms.find(term => term.id === selectedTermId) ?? selectTerm();
+  if (focusLessonId) return selectTerm();
+  return terms.find(term => term.id === savedTermId) ?? selectTerm();
+  function selectTerm() {
+    return selectJournalTerm(terms, schoolYear, anchorDate);
+  }
+}
+
+export function createRequestTracker() {
+  let current = 0;
+  return { begin: () => ++current, isCurrent: (request) => request === current };
+}
+
 export async function canSwitchJournalTab({ dirty, confirm, finishDraft, whenIdle, hasError }) {
   if (dirty && !confirm()) return false;
   if (finishDraft && !finishDraft()) return false;
   await whenIdle();
   return !hasError();
 }
+import { selectJournalTerm } from './journal-grid-desktop.js';
+

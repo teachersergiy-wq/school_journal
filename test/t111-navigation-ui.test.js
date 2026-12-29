@@ -98,17 +98,76 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     assert.ok(page.find('[data-grid-term]'));
     assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'geo-10'));
     assert.ok(!page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'alg-01'));
-    const tab = (name) => page.app.querySelectorAll('[data-action="journal-tab"]').find(el => el.dataset.tab === name);
-    await page.send(tab('lessons'), 'click');
+    const tab = name => page.app.querySelectorAll('[data-action="journal-tab"]').find(el => el.dataset.tab === name);
+    const go = name => page.send(tab(name), 'click');
+    await go('lessons');
     assert.ok(page.find('#add-lesson'));
-    await page.send(tab('plan-editor'), 'click');
-    assert.ok(page.find('#plan-editor-term'));
-    await page.send(tab('grid'), 'click');
-    assert.ok(page.find('[data-grid-term]'));
+    await go('grid');
     await page.send(page.find('[data-action="back"]'), 'click');
     assert.equal(page.app.querySelectorAll('[data-journal]').length, 2);
     await page.send(page.app.querySelectorAll('[data-journal]').find(card => card.dataset.journal === 'algebra-8a'), 'click');
-    assert.ok(page.find('[data-grid-term]'));
+    await page.send(page.find('[data-grid-term]'), 'change', 'demo-term-2026-1');
+    await go('lessons');
+    const lessonForm = page.find('#add-lesson');
+    lessonForm.formValues = { date: '2026-12-21', number: '1', kind: 'regular', topic: '' };
+    await page.send(lessonForm, 'submit');
+    await go('plan-editor');
+    for (let i = 0; i < 16; i++) {
+      await page.send(page.find('[data-action="plan-add"]'), 'click');
+      await page.send(page.find('[data-plan-topic="' + i + '"]'), 'input', 'Тестова тема ' + i);
+    }
+    await page.send(page.find('[data-plan-topic="15"]'), 'input', 'Оновлена тестова тема');
+    await page.send(page.find('[data-action="plan-save"]'), 'click');
+    await go('grid');
+    assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some(el =>
+      el.attrs['aria-label'].includes('Оновлена тестова тема')), 'Grid shows saved plan');
+    await go('lessons');
+    const extraForm = page.find('#add-lesson');
+    extraForm.formValues = { date: '2026-12-22', number: '4', kind: 'extra', topic: 'Новий тестовий урок' };
+    await page.send(extraForm, 'submit');
+    await go('grid');
+    assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some(el =>
+      el.attrs['aria-label'].includes('Новий тестовий урок')), 'Grid shows added lesson');
+    await page.send(page.find('[data-grid-term]'), 'change', 'demo-term-2026-2');
+    await go('plan-editor');
+    await page.send(page.find('#plan-editor-term'), 'change', 'demo-term-2026-2');
+    await page.send(page.find('[data-action="plan-add"]'), 'click');
+    await page.send(page.find('[data-plan-topic="0"]'), 'input', 'Тема другого семестру');
+    await page.send(page.find('[data-action="plan-save"]'), 'click');
+    await go('lessons');
+    await page.send(page.find('[data-action="planned-lessons"]'), 'click');
+    await page.send(page.find('#sequence-term'), 'change', 'demo-term-2026-2');
+    await page.send(page.find('[data-action="sequence-preview"]'), 'click');
+    await page.send(page.find('[data-action="sequence-generate"]'), 'click');
+    await go('grid');
+    const generated = page.app.querySelectorAll('[data-grid-lesson]')
+      .find(el => el.dataset.gridLesson.startsWith('demo-generated-'));
+    assert.ok(generated, 'Generated lesson appears in grid');
+    await page.send(generated, 'click');
+    assert.match(page.app.innerHTML, /Вікно уроку/);
+    const { MockJournalRepository } = await import('../src/data.js');
+    const original = MockJournalRepository.prototype.getJournalGrid;
+    let release, started;
+    const waiting = new Promise(resolve => { started = resolve; });
+    const gate = new Promise(resolve => { release = resolve; });
+    let delay = true;
+    MockJournalRepository.prototype.getJournalGrid = async function (...args) {
+      if (delay) { delay = false; started(); await gate; }
+      return original.apply(this, args);
+    };
+    try {
+      await page.send(page.find('[data-action="back"]'), 'click');
+      await waiting;
+      await media.change(false);
+      release();
+      for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+      assert.ok(page.find('[data-tab="lessons"]'), 'Resize completes grid refresh');
+      assert.ok(page.find('[data-grid-term]'));
+      assert.ok(page.find('.journal-grid-compact'));
+    } finally {
+      release();
+      MockJournalRepository.prototype.getJournalGrid = original;
+    }
 
   } finally {
     globalThis.FormData = NativeFormData;

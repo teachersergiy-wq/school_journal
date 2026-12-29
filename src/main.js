@@ -9,7 +9,7 @@ import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
 import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCsvFilename } from './data/replacements.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
-import { createJournalContext, selectJournalContext, rememberJournalTab, navigateJournalTab, journalWeekRows, canSwitchJournalTab, JOURNAL_TABS } from './data/journal-context.js';
+import { createJournalContext, selectJournalContext, rememberJournalTab, navigateJournalTab, journalWeekRows, journalGridTerm, createRequestTracker, canSwitchJournalTab, JOURNAL_TABS } from './data/journal-context.js';
 import { selectJournalTerm, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
 import { sortJournals } from './data/journals.js';
 import { createQuickJournalQueue } from './data/quick-journal.js';
@@ -30,6 +30,7 @@ import { invalidateScheduleCache, renderScheduleCardHtml, renderDayScheduleSlots
 const app = document.querySelector('#app');
 const repo = createRepository(window.SCHOOL_JOURNAL_CONFIG);
 const quickQueue = createQuickJournalQueue();
+const journalWeekRequests = createRequestTracker();
 const quickFailures = new Map();
 let quickBinding = null;
 function initialState() { return { journalContext: createJournalContext(), setupClasses: [], setupStudents: [], setupYears: [], setupClassId: '', setupCreatingClass: false, setupSubjects: [], setupImportRows: [], setupImportText: '', setupBusy: false, setupNotice: '', user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, gridDesktop: false, gridTerms: [], gridTermId: null, gridRange: null, gridRequest: 0, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '', sequencePreview: null, sequenceGenerating: false, sequenceResult: null, planEditorTerms: [], planEditorAllItems: [], planEditorTermId: '', planEditorItems: [], planEditorOriginal: '[]', planEditorPasteText: '', planEditorPastePreview: null, planEditorError: '', planEditorNotice: '', planEditorLoading: false, planEditorSaving: false, homeDate: localIsoDate(), homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekStart: weekStartIso(), weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '', weekMobileDay: 0 }; }
@@ -343,6 +344,10 @@ function weekSchedule() {
 }
 
 async function openScheduleLesson(lessonId, journalId) {
+  if (s.screen === 'journal-week') {
+    rememberCurrentJournalTab();
+    s.journalContext = rememberJournalTab(s.journalContext, 'journal-week', { lessonId });
+  }
   let journal = s.journals.find((item) => item.id === journalId);
   if (!journal) {
     try {
@@ -1033,23 +1038,37 @@ async function switchJournalTab(tab) {
   } catch (error) { window.alert(error.message || 'Не вдалося відкрити вкладку.'); }
 }
 async function loadJournalWeek() {
+  const request = journalWeekRequests.begin();
   const start = s.journalContext.weekStart, id = s.journal.id;
-  s.journalWeekRows = []; s.journalWeekError = ''; s.journalWeekLoading = true; render();
+  const current = () => journalWeekRequests.isCurrent(request) && s.journal?.id === id && s.journalContext.weekStart === start;
+  s.journalWeekRows = []; s.journalWeekError = ''; s.journalWeekLoading = true;
+  if (s.screen === 'journal-week') render();
   try {
     const rows = await repo.getWeekSchedule(start, null);
-    if (s.journal?.id === id && s.journalContext.weekStart === start)
-      s.journalWeekRows = journalWeekRows(rows, id);
-  } catch (error) { s.journalWeekError = error.message; }
-  finally { s.journalWeekLoading = false; if (s.screen === 'journal-week') render(); }
+    if (current()) s.journalWeekRows = journalWeekRows(rows, id);
+  } catch (error) {
+    if (current()) s.journalWeekError = error.message || 'Не вдалося завантажити розклад.';
+  } finally {
+    if (current()) {
+      s.journalWeekLoading = false;
+      if (s.screen === 'journal-week') render();
+    }
+  }
 }
 function journalWeek() {
   const start = s.journalContext.weekStart;
   const days = Array.from({ length: 7 }, (_, i) => shiftIsoDate(start, i));
+  const format = new Intl.DateTimeFormat('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' });
   app.innerHTML = header('Розклад журналу') + '<main class="page-content"><h1>Розклад журналу</h1>' +
-    '<div class="journal-week-controls"><button data-action="journal-week-shift" data-offset="-1" aria-label="Попередній тиждень">←</button><span>' + esc(start) + ' — ' + esc(days[6]) + '</span><button data-action="journal-week-shift" data-offset="1" aria-label="Наступний тиждень">→</button></div>' +
+    '<div class="journal-week-controls"><button type="button" class="secondary-button" data-action="journal-week-shift" data-offset="-1" aria-label="Попередній тиждень">←</button><span>' + esc(date(start)) + ' — ' + esc(date(days[6])) + '</span><button type="button" class="secondary-button" data-action="journal-week-shift" data-offset="1" aria-label="Наступний тиждень">→</button></div>' +
     (s.journalWeekLoading ? '<p role="status">Завантажуємо…</p>' : s.journalWeekError ? '<p role="alert">' + esc(s.journalWeekError) + '</p>' :
-      days.map(day => { const rows = (s.journalWeekRows || []).filter(r => r.day === day);
-        return '<section class="journal-week-day"><h2>' + esc(day) + '</h2>' + (rows.map(r => '<p>' + (r.lessonId ? '<button type="button" data-action="journal-week-lesson" data-id="' + esc(r.lessonId) + '">' : '') + esc(r.slotNumber) + ' урок · ' + esc((r.startsAt || '').slice(0,5)) + '–' + esc((r.endsAt || '').slice(0,5)) + (r.lessonId ? '</button>' : '') + '</p>').join('') || '<p class="muted">Уроків немає</p>') + '</section>'; }).join('')) + '</main>' + nav();
+      days.map(day => {
+        const rows = (s.journalWeekRows || []).filter(r => r.day === day);
+        return '<section class="journal-week-day"><h2>' + esc(format.format(new Date(day + 'T12:00:00'))) + '</h2>' +
+          (rows.map(row => renderScheduleCardHtml(row, 'journal-week')).join('') || '<p class="muted">Уроків немає</p>') + '</section>';
+      }).join('')) + '</main>' + nav();
+  app.querySelectorAll('[data-journal-week-lesson]').forEach(button => button.addEventListener('click', () =>
+    openScheduleLesson(button.dataset.journalWeekLesson, button.dataset.journalWeekJournal)));
 }
 async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId = null) {
   const request = ++s.gridRequest;
@@ -1057,7 +1076,7 @@ async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId 
   await quickQueue.whenIdle();
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   const terms = (await repo.getTerms()).filter((item) => s.journal.schoolYear == null || Number(item.schoolYear) === Number(s.journal.schoolYear));
-  const term = terms.find((item) => item.id === (selectedTermId || s.journalContext.termId)) ?? selectJournalTerm(terms, s.journal.schoolYear, anchorDate);
+  const term = journalGridTerm(terms, s.journal.schoolYear, anchorDate, s.journalContext.termId, focusLessonId, selectedTermId);
   if (!term) {
     if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
     Object.assign(s, { gridMonth: anchorDate.slice(0, 7), gridFocusLessonId: focusLessonId,
@@ -1088,7 +1107,7 @@ async function openJournalGrid(month = null, focusLessonId = null) {
   s.gridError = '';
   const lessons = await repo.getLessons(s.journal.id);
   const focused = lessons.find((lesson) => lesson.id === focusLessonId);
-  const anchor = focused?.date ?? (month ? month + '-01' : localIsoDate());
+  const anchor = focused?.date ?? (focusLessonId && s.lesson?.id === focusLessonId ? s.lesson.date : null) ?? (month ? month + '-01' : localIsoDate());
   if (!await loadJournalGrid(anchor, focusLessonId)) return;
   s.nav = navigateJournalTab(s.nav, 'grid', { journalId: s.journal.id, month: s.gridMonth, focusLessonId });
   s.screen = 'grid';
@@ -1918,6 +1937,7 @@ document.addEventListener('click', async (e) => {
     s.nav = navigateBack(s.nav);
     s.screen = s.nav.current.screen;
     if (s.screen === 'grid') { void refreshJournalGridOnReturn(); restoreJournalTab('grid'); return; }
+    if (s.screen === 'journal-week') { await loadJournalWeek(); restoreJournalTab('journal-week'); return; }
     if (JOURNAL_TABS.includes(s.screen)) restoreJournalTab(s.screen);
     if (s.screen === 'home' || s.screen === 'setup-wizard') homeSetupStatus = null;
     if (s.screen === 'home' || s.screen === 'week') invalidateScheduleCache(s);
@@ -1929,9 +1949,6 @@ document.addEventListener('click', async (e) => {
   }
   if (b.dataset.action === 'journal-tab') {
     await switchJournalTab(b.dataset.tab); return;
-  }
-  if (b.dataset.action === 'journal-week-lesson') {
-    s.lessons = await repo.getLessons(s.journal.id); await openLessonById(b.dataset.id); return;
   }
   if (b.dataset.action === 'journal-week-shift') {
     s.journalContext.weekStart = shiftIsoWeek(s.journalContext.weekStart || localIsoDate(), Number(b.dataset.offset));
