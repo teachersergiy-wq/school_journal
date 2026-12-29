@@ -26,9 +26,9 @@ export function journalWeekRows(rows, journalId) {
   return rows.filter((row) => String(row.journalId) === String(journalId));
 }
 
-export function journalGridTerm(terms, schoolYear, anchorDate, savedTermId, focusLessonId, selectedTermId) {
+export function journalGridTerm(terms, schoolYear, anchorDate, savedTermId, explicitLessonFocus, selectedTermId) {
   if (selectedTermId) return terms.find(term => term.id === selectedTermId) ?? selectTerm();
-  if (focusLessonId) return selectTerm();
+  if (explicitLessonFocus) return selectTerm();
   return terms.find(term => term.id === savedTermId) ?? selectTerm();
   function selectTerm() {
     return selectJournalTerm(terms, schoolYear, anchorDate);

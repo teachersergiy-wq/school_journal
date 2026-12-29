@@ -1070,13 +1070,13 @@ function journalWeek() {
   app.querySelectorAll('[data-journal-week-lesson]').forEach(button => button.addEventListener('click', () =>
     openScheduleLesson(button.dataset.journalWeekLesson, button.dataset.journalWeekJournal)));
 }
-async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId = null) {
+async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId = null, explicitLessonFocus = false) {
   const request = ++s.gridRequest;
   const journalId = s.journal.id;
   await quickQueue.whenIdle();
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   const terms = (await repo.getTerms()).filter((item) => s.journal.schoolYear == null || Number(item.schoolYear) === Number(s.journal.schoolYear));
-  const term = journalGridTerm(terms, s.journal.schoolYear, anchorDate, s.journalContext.termId, focusLessonId, selectedTermId);
+  const term = journalGridTerm(terms, s.journal.schoolYear, anchorDate, s.journalContext.termId, explicitLessonFocus, selectedTermId);
   if (!term) {
     if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
     Object.assign(s, { gridMonth: anchorDate.slice(0, 7), gridFocusLessonId: focusLessonId,
@@ -1094,13 +1094,14 @@ async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId 
     summary = { term, year: s.journal.schoolYear, data: await repo.getSummaryJournalData(journalId, term, s.journal.schoolYear) };
   } catch (error) { summaryError = error.message || 'Не вдалося завантажити підсумки семестру.'; }
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
-  Object.assign(s, { gridMonth: term.startsOn.slice(0, 7), gridFocusLessonId: focusLessonId,
+  const validFocus = lessons.some(lesson => lesson.id === focusLessonId) ? focusLessonId : null;
+  Object.assign(s, { gridMonth: term.startsOn.slice(0, 7), gridFocusLessonId: validFocus,
     gridTerms: terms, journalContext: { ...s.journalContext, termId: term.id }, gridRange: range, gridData: data,
     lessons, gridLoading: false, gridError: '', gridTopics: topics, gridTopicError: topicError,
     gridSummary: summary, gridSummaryError: summaryError });
   return true;
 }
-async function openJournalGrid(month = null, focusLessonId = null) {
+async function openJournalGrid(month = null, focusLessonId = null, explicitLessonFocus = false) {
   s.journalContext = selectJournalContext(s.journalContext, s.journal?.id);
   if (!s.journal) return;
   s.gridLoading = false;
@@ -1108,7 +1109,7 @@ async function openJournalGrid(month = null, focusLessonId = null) {
   const lessons = await repo.getLessons(s.journal.id);
   const focused = lessons.find((lesson) => lesson.id === focusLessonId);
   const anchor = focused?.date ?? (focusLessonId && s.lesson?.id === focusLessonId ? s.lesson.date : null) ?? (month ? month + '-01' : localIsoDate());
-  if (!await loadJournalGrid(anchor, focusLessonId)) return;
+  if (!await loadJournalGrid(anchor, focusLessonId, null, explicitLessonFocus)) return;
   s.nav = navigateJournalTab(s.nav, 'grid', { journalId: s.journal.id, month: s.gridMonth, focusLessonId });
   s.screen = 'grid';
   s.gridAutoPosition = true;
@@ -1967,7 +1968,7 @@ document.addEventListener('click', async (e) => {
     s.screen = 'lessons';
     render();
   }
-  if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null);
+  if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null, true);
   if (b.dataset.action === 'grid') openJournalGrid();
   if (b.dataset.action === 'lesson-plan') {
     if (s.journal) openLessonPlanEditor();

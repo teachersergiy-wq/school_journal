@@ -36,7 +36,7 @@ test('explicit lesson date wins over the saved semester', () => {
     { id: 'one', schoolYear: 2026, startsOn: '2026-09-01', endsOn: '2026-12-31' },
     { id: 'two', schoolYear: 2026, startsOn: '2027-01-01', endsOn: '2027-05-31' }
   ];
-  assert.equal(journalGridTerm(terms, 2026, '2027-02-01', 'one', 'lesson').id, 'two');
+  assert.equal(journalGridTerm(terms, 2026, '2027-02-01', 'one', true).id, 'two');
   assert.equal(journalGridTerm(terms, 2026, '2027-02-01', 'one', null).id, 'one');
   assert.equal(journalGridTerm(terms, 2026, '2027-02-01', 'one', null, 'two').id, 'two');
 });

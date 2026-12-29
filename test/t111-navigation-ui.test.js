@@ -107,6 +107,16 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     assert.equal(page.app.querySelectorAll('[data-journal]').length, 2);
     await page.send(page.app.querySelectorAll('[data-journal]').find(card => card.dataset.journal === 'algebra-8a'), 'click');
     await page.send(page.find('[data-grid-term]'), 'change', 'demo-term-2026-1');
+    const firstLesson = page.app.querySelectorAll('[data-grid-lesson]')[0];
+    assert.ok(firstLesson);
+    await page.send(firstLesson, 'click');
+    await page.send(page.find('[data-action="back"]'), 'click');
+    await go('plan-editor');
+    await page.send(page.find('#plan-editor-term'), 'change', 'demo-term-2026-2');
+    await go('grid');
+    assert.match(page.app.innerHTML, /<option value="demo-term-2026-2" selected/,
+      'Returning to the grid after changing the plan semester keeps semester II');
+    await page.send(page.find('[data-grid-term]'), 'change', 'demo-term-2026-1');
     await go('lessons');
     const lessonForm = page.find('#add-lesson');
     lessonForm.formValues = { date: '2026-12-21', number: '1', kind: 'regular', topic: '' };
