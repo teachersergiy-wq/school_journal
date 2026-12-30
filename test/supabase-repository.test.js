@@ -160,6 +160,10 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
       }
       return [{ id: 'lesson-1', lesson_date: body.lesson_date, lesson_number: body.lesson_number, topic: body.topic }];
     },
+    async get(path, query) {
+      calls.push({ method: 'get', path, query });
+      return path === 'lessons' ? [{ id: 'lesson-1', status: 'planned' }] : [];
+    },
     async delete(path, query) { calls.push({ method: 'delete', path, query }); return null; }
   });
   assert.deepEqual(await repository.updateLesson('lesson-1', {
