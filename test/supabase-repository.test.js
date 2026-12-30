@@ -166,6 +166,9 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
     },
     async delete(path, query) { calls.push({ method: 'delete', path, query }); return null; }
   });
+  repository.getLessonWindow = async () => ({
+    lesson: { id: 'lesson-1', status: 'planned' }, students: []
+  });
   assert.deepEqual(await repository.updateLesson('lesson-1', {
     date: '2026-11-18', number: 3, topic: 'Нова тема'
   }), { id: 'lesson-1', date: '2026-11-18', number: 3, topic: 'Нова тема', kind: 'regular', otherTeacherName: '', note: '' });
