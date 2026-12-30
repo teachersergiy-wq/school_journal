@@ -13,3 +13,10 @@ export function lessonWindowHasMarks(windowData) {
       || (record.assessments?.length ?? 0) > 0;
   });
 }
+
+export function resolveLessonMutationState(currentLesson, windowData, deleteGuard) {
+  const lesson = { ...currentLesson, ...windowData.lesson };
+  const restoreAllowed = ['cancelled', 'replaced'].includes(lesson.status)
+    || (lesson.status === 'held' && !deleteGuard.hasMarks);
+  return { lesson, restoreAllowed };
+}
