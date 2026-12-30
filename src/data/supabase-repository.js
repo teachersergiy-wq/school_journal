@@ -637,7 +637,7 @@ export class SupabaseJournalRepository {
     const planTypes = new Map((planRows ?? []).map((row) => [row.id, row.work_type]));
     const numbers = new Map((numberRows ?? []).map((row) => [row.lesson_id, row.continuous_number]));
     const topics = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
-    return (rows ?? []).filter((row) => ['planned', 'held'].includes(row.status ?? 'planned')).map((row) => {
+    return (rows ?? []).filter((row) => ['planned', 'held', 'cancelled', 'replaced'].includes(row.status ?? 'planned')).map((row) => {
       const seq = topics.get(row.id);
       const number = numbers.get(row.id);
       return {
@@ -718,14 +718,55 @@ export class SupabaseJournalRepository {
     }
   }
 
+  async getLessonDeleteGuard(lessonId) {
+    const [lessonRows, recordRows, assessmentRows, topicMarkRows] = await Promise.all([
+      this.client.get('lessons', { select: 'id,status', id: 'eq.' + lessonId }),
+      this.client.get('lesson_records', { select: 'id', lesson_id: 'eq.' + lessonId }),
+      this.client.get('assessments', { select: 'id', lesson_id: 'eq.' + lessonId }),
+      this.client.get('topic_marks', { select: 'id', lesson_id: 'eq.' + lessonId })
+    ]);
+    const lesson = Array.isArray(lessonRows) ? lessonRows[0] : lessonRows;
+    if (!lesson) throw new Error('Урок не знайдено.');
+    const recordCount = recordRows?.length ?? 0;
+    const assessmentCount = assessmentRows?.length ?? 0;
+    const topicMarkCount = topicMarkRows?.length ?? 0;
+    return { status: lesson.status ?? 'planned', recordCount, assessmentCount, topicMarkCount,
+      hasMarks: recordCount > 0 || assessmentCount > 0 || topicMarkCount > 0 };
+  }
+
   async deleteLesson(lessonId) {
     try {
+      const guard = await this.getLessonDeleteGuard(lessonId);
+      if (guard.status === 'held' || guard.hasMarks) {
+        const error = new Error('lesson_delete_forbidden: проведений урок або урок із позначками не можна видалити. Скасуйте урок замість видалення.');
+        error.code = 'lesson_delete_forbidden';
+        throw error;
+      }
       const rows = await this.client.delete('lessons', { id: 'eq.' + lessonId });
       if (Array.isArray(rows) && rows.length === 0) throw new Error('Урок не знайдено.');
       return { id: lessonId };
     } catch (error) {
-      if (error?.message?.startsWith('Урок не знайдено')) throw error;
+      if (error?.message?.startsWith('Урок не знайдено') || error?.code === 'lesson_delete_forbidden') throw error;
+      if (String(error?.message ?? '').includes('lesson_delete_forbidden')) {
+        const blocked = new Error('lesson_delete_forbidden: проведений урок або урок із позначками не можна видалити. Скасуйте урок замість видалення.');
+        blocked.code = 'lesson_delete_forbidden';
+        throw blocked;
+      }
       throw new Error('Не вдалося видалити урок. Перевірте доступ і повторіть спробу.');
+    }
+  }
+
+  async restoreLesson(lessonId) {
+    try {
+      const status = await this.client.rpc('restore_lesson', { p_lesson_id: lessonId });
+      return { id: lessonId, status: status ?? 'planned' };
+    } catch (error) {
+      if (String(error?.message ?? '').includes('lesson_restore_forbidden')) {
+        const blocked = new Error('lesson_restore_forbidden: цей урок не можна повернути в заплановані.');
+        blocked.code = 'lesson_restore_forbidden';
+        throw blocked;
+      }
+      throw new Error('Не вдалося повернути урок у заплановані. Перевірте доступ і повторіть спробу.');
     }
   }
 
