@@ -1,4 +1,5 @@
 import { resolveLessonWorkType } from './lesson-work-type.js';
+import { lessonWindowHasMarks } from './lesson-marks.js';
 import { mapSummaryMark, summaryKey } from './term-columns.js';
 import { validateTopicGrade } from './topic-columns.js';
 import { hasTopicMark, mapTopicMark, normalizeTopicMark, topicMarkRow, topicRanges, topicWindowRecord, validateControlWeight } from './topic-columns.js';
@@ -719,19 +720,15 @@ export class SupabaseJournalRepository {
   }
 
   async getLessonDeleteGuard(lessonId) {
-    const [lessonRows, recordRows, assessmentRows, topicMarkRows] = await Promise.all([
-      this.client.get('lessons', { select: 'id,status', id: 'eq.' + lessonId }),
-      this.client.get('lesson_records', { select: 'id', lesson_id: 'eq.' + lessonId }),
-      this.client.get('assessments', { select: 'id', lesson_id: 'eq.' + lessonId }),
+    const [windowData, topicMarkRows] = await Promise.all([
+      this.getLessonWindow(lessonId),
       this.client.get('topic_marks', { select: 'id', lesson_id: 'eq.' + lessonId })
     ]);
-    const lesson = Array.isArray(lessonRows) ? lessonRows[0] : lessonRows;
-    if (!lesson) throw new Error('Урок не знайдено.');
-    const recordCount = recordRows?.length ?? 0;
-    const assessmentCount = assessmentRows?.length ?? 0;
+    const recordCount = windowData.students.filter((student) => student.record).length;
+    const assessmentCount = windowData.students.reduce((total, student) => total + (student.record?.assessments?.length ?? 0), 0);
     const topicMarkCount = topicMarkRows?.length ?? 0;
-    return { status: lesson.status ?? 'planned', recordCount, assessmentCount, topicMarkCount,
-      hasMarks: recordCount > 0 || assessmentCount > 0 || topicMarkCount > 0 };
+    const hasMarks = lessonWindowHasMarks(windowData) || topicMarkCount > 0;
+    return { status: windowData.lesson.status ?? 'planned', recordCount, assessmentCount, topicMarkCount, hasMarks };
   }
 
   async deleteLesson(lessonId) {
