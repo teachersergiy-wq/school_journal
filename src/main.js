@@ -588,6 +588,11 @@ async function saveLessonMutation(save) {
     s.lessonManagementError = result.error?.message || 'Не вдалося зберегти зміни уроку.';
   } else {
     s.lesson = s.lessons.find((lesson) => lesson.id === s.lesson.id) ?? s.lesson;
+    try {
+      const guard = await repo.getLessonDeleteGuard(s.lesson.id);
+      s.lessonRestoreAllowed = ['cancelled', 'replaced'].includes(s.lesson.status)
+        || (s.lesson.status === 'held' && !guard.hasMarks);
+    } catch { s.lessonRestoreAllowed = false; }
     s.lessonStatusConfirm = null;
     s.lessonStatusNote = s.lesson.note ?? '';
     s.lessonManagementError = result.status === 'saved-refresh-failed'
@@ -688,7 +693,12 @@ async function openLessonEditor(lessonId) {
 async function openLessonDeleteConfirmation(lessonId) {
   const lesson = s.lessons.find((item) => item.id === lessonId);
   if (!lesson) return;
-  const guard = await repo.getLessonDeleteGuard(lessonId);
+  let guard;
+  try { guard = await repo.getLessonDeleteGuard(lessonId); }
+  catch (error) {
+    alert(error.message || 'Не вдалося перевірити, чи можна видаляти урок.');
+    return;
+  }
   if (guard.status === 'held' || guard.hasMarks) {
     alert('Проведений урок або урок із позначками не можна видалити. Скасуйте урок замість видалення.');
     return;
