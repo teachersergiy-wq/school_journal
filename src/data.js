@@ -504,7 +504,7 @@ export class MockJournalRepository {
   }
   async getLessons(id) {
     return this.getNumberedLessons(id)
-      .filter((lesson) => ['planned', 'held'].includes(lesson.status))
+      .filter((lesson) => ['planned', 'held', 'cancelled', 'replaced'].includes(lesson.status))
       .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
   }
   async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
@@ -549,13 +549,50 @@ export class MockJournalRepository {
     lesson.otherTeacherName = nextKind === 'substitution' ? String(otherTeacherName).trim() : '';
     return { ...lesson };
   }
+  async getLessonDeleteGuard(lessonId) {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId)
+      ?? Object.values(mockOutOfScheduleLessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    const studentRecords = Object.values(records[lessonId] ?? {});
+    const assessmentCount = studentRecords.reduce((total, record) => total + (record.assessments?.length ?? 0), 0);
+    return { status: lesson.status ?? 'planned', recordCount: studentRecords.length, assessmentCount, topicMarkCount: 0,
+      hasMarks: studentRecords.length > 0 || assessmentCount > 0 };
+  }
   async deleteLesson(lessonId) {
     const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
     if (!entry) throw new Error('Урок не знайдено.');
-    const [journalId, items] = entry;
+    const guard = await this.getLessonDeleteGuard(lessonId);
+    if (guard.status === 'held' || guard.hasMarks) {
+      const error = new Error('lesson_delete_forbidden: проведений урок або урок із позначками не можна видалити. Скасуйте урок замість видалення.');
+      error.code = 'lesson_delete_forbidden';
+      throw error;
+    }
+    const [, items] = entry;
     items.splice(items.findIndex((lesson) => lesson.id === lessonId), 1);
     delete records[lessonId];
     return { id: lessonId };
+  }
+  async restoreLesson(lessonId) {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    if (!['cancelled', 'replaced', 'held'].includes(lesson.status)) {
+      const error = new Error('lesson_restore_forbidden: цей урок не можна повернути.');
+      error.code = 'lesson_restore_forbidden';
+      throw error;
+    }
+    if (lesson.status === 'held') {
+      const guard = await this.getLessonDeleteGuard(lessonId);
+      if (guard.hasMarks) {
+        const error = new Error('lesson_restore_forbidden: проведений урок із позначками не можна повернути в заплановані.');
+        error.code = 'lesson_restore_forbidden';
+        throw error;
+      }
+      lesson.planItem = false;
+    }
+    lesson.status = 'planned';
+    lesson.otherTeacherName = '';
+    lesson.statusFromOverride = false;
+    return { id: lessonId, status: 'planned' };
   }
 
   async markLessonHeld(lessonId) {
