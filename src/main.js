@@ -9,6 +9,7 @@ import { buildJournalCsv, journalCsvFilename } from './data/journal-export.js';
 import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCsvFilename } from './data/replacements.js';
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
+import { resolveLessonMutationState } from './data/lesson-marks.js';
 import { createJournalContext, selectJournalContext, rememberJournalTab, navigateJournalTab, journalWeekRows, journalGridTerm, createRequestTracker, canSwitchJournalTab, JOURNAL_TABS } from './data/journal-context.js';
 import { selectJournalTerm, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
 import { sortJournals } from './data/journals.js';
@@ -589,12 +590,12 @@ async function saveLessonMutation(save) {
   } else {
     try {
       s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
-      s.lesson = { ...s.lesson, ...s.windowData.lesson };
+      const guard = await repo.getLessonDeleteGuard(s.lesson.id);
+      const refreshed = resolveLessonMutationState(s.lesson, s.windowData, guard);
+      s.lesson = refreshed.lesson;
+      s.lessonRestoreAllowed = refreshed.restoreAllowed;
       const listIndex = s.lessons.findIndex((lesson) => lesson.id === s.lesson.id);
       if (listIndex >= 0 && ['planned', 'held'].includes(s.lesson.status)) s.lessons[listIndex] = s.lesson;
-      const guard = await repo.getLessonDeleteGuard(s.lesson.id);
-      s.lessonRestoreAllowed = ['cancelled', 'replaced'].includes(s.lesson.status)
-        || (s.lesson.status === 'held' && !guard.hasMarks);
     } catch { s.lessonRestoreAllowed = false; }
     s.lessonStatusConfirm = null;
     s.lessonStatusNote = s.lesson.note ?? '';
