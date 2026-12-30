@@ -983,7 +983,7 @@ function plannedLessons() {
     '</section>' +
     (s.sequenceError ? '<p class="form-error" role="alert">' + esc(s.sequenceError) + '</p>' : '') +
     '<div class="sequence-table-wrap"><table class="sequence-table"><thead><tr><th scope="col">№</th><th scope="col">Дата</th><th scope="col">Час</th><th scope="col">Тема</th><th scope="col">Статус</th><th scope="col">Дія</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="5" class="sequence-empty">Уроків за цей період немає.</td></tr>') +
+    (rows || '<tr><td colspan="6" class="sequence-empty">Уроків за цей період немає.</td></tr>') +
     '</tbody></table></div>' +
     (visible.length > pageRows.length ? '<button class="secondary-button sequence-more" data-action="sequence-more">Показати ще 200</button>' : '') +
     '</main>' + nav();
