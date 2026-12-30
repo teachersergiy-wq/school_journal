@@ -1040,6 +1040,9 @@ async function openStudentLesson(lessonId, studentId) {
   try {
     s.windowData = await repo.getLessonWindow(lessonId, s.journal.id);
     s.lesson = { ...s.lesson, ...s.windowData.lesson };
+    const deleteGuard = await repo.getLessonDeleteGuard(lessonId);
+    s.lessonRestoreAllowed = ['cancelled', 'replaced'].includes(s.lesson.status)
+      || (s.lesson.status === 'held' && !deleteGuard.hasMarks);
     const lessonSlots = await repo.getBellSlots(s.lesson.date);
     s.lesson.slot = lessonSlots.find((slot) => slot.number === Number(s.lesson.number)) ?? null;
     resetLessonManagementState(s, s.lesson);
