@@ -587,8 +587,11 @@ async function saveLessonMutation(save) {
   if (result.status === 'save-failed') {
     s.lessonManagementError = result.error?.message || 'Не вдалося зберегти зміни уроку.';
   } else {
-    s.lesson = s.lessons.find((lesson) => lesson.id === s.lesson.id) ?? s.lesson;
     try {
+      s.windowData = await repo.getLessonWindow(s.lesson.id, s.journal.id);
+      s.lesson = { ...s.lesson, ...s.windowData.lesson };
+      const listIndex = s.lessons.findIndex((lesson) => lesson.id === s.lesson.id);
+      if (listIndex >= 0 && ['planned', 'held'].includes(s.lesson.status)) s.lessons[listIndex] = s.lesson;
       const guard = await repo.getLessonDeleteGuard(s.lesson.id);
       s.lessonRestoreAllowed = ['cancelled', 'replaced'].includes(s.lesson.status)
         || (s.lesson.status === 'held' && !guard.hasMarks);
