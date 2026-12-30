@@ -502,9 +502,9 @@ export class MockJournalRepository {
     if (termId === 'demo-term-1') mockPlanTopics[journalId] = nextItems.map((item) => item.topic);
     return { saved: nextItems.length };
   }
-  async getLessons(id) {
+  async getLessons(id, includeInactive = false) {
     return this.getNumberedLessons(id)
-      .filter((lesson) => ['planned', 'held', 'cancelled', 'replaced'].includes(lesson.status))
+      .filter((lesson) => includeInactive || ['planned', 'held'].includes(lesson.status))
       .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
   }
   async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
