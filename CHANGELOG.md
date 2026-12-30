@@ -1,3 +1,10 @@
+## 2026-12-30 — T-119 lesson safety and restore
+
+- Hide deletion for held lessons or lessons with records, assessments, or topic marks; offer cancellation instead.
+- Map the database delete guard error to clear Ukrainian feedback and add confirmed restore via `restore_lesson` for cancelled, replaced, and unmarked held lessons.
+- Keep inactive lessons available from the planned lesson list, lesson dates, and journal week; align the mock repository with Supabase behavior.
+- Tighten sequence navigation spacing on 360px screens.
+
 ## 2026-12-28 — T-113 shared journal grid
 
 - Use the semester grid on phones and desktops, including topic and semester/year columns.
