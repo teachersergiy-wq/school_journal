@@ -370,7 +370,7 @@ async function openScheduleLesson(lessonId, journalId) {
   }
   try {
     s.journal = journal;
-    s.lessons = await repo.getLessons(journal.id);
+    s.lessons = await repo.getLessons(journal.id, true);
     s.windowData = await repo.getLessonWindow(lessonId, journal.id);
     s.lesson = { ...s.windowData.lesson };
     const deleteGuard = await repo.getLessonDeleteGuard(lessonId);
