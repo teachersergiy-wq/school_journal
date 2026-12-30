@@ -104,6 +104,7 @@ test('mock regular planned topic uses the plan only as an empty-field default an
   windowData = await repository.getLessonWindow(planned.id, journalId);
   assert.equal(windowData.lesson.topic, 'Подібність трикутників');
   assert.ok(windowData.lesson.continuousNumber > 0);
+  assert.deepEqual(await repository.restoreLesson(planned.id), { id: planned.id, status: 'planned' });
   await repository.deleteLesson(planned.id);
 
   const typed = await repository.createLesson(journalId, {
@@ -112,7 +113,8 @@ test('mock regular planned topic uses the plan only as an empty-field default an
   await repository.markLessonHeld(typed.id);
   windowData = await repository.getLessonWindow(typed.id, journalId);
   assert.equal(windowData.lesson.topic, 'Моя тема');
-  await repository.deleteLesson(typed.id);
+  await assert.rejects(repository.deleteLesson(typed.id), (error) => error.code === 'lesson_delete_forbidden');
+  assert.equal((await repository.getLessonWindow(typed.id, journalId)).lesson.status, 'held');
 });
 
 test('lesson screens expose the task-card labels, accessible unnumbered cues and switch confirmation', async () => {
