@@ -452,9 +452,22 @@ async function showLessonMenu(lessonId, x, y) {
   closeLessonMenu();
   const lesson = s.lessons.find((item) => item.id === lessonId);
   if (!lesson) return;
-  let guard = { status: lesson.status, hasMarks: false };
+  let guard;
   try { guard = await repo.getLessonDeleteGuard(lessonId); }
-  catch { guard = { status: lesson.status, hasMarks: false }; }
+  catch {
+    const menu = document.createElement('div');
+    menu.className = 'lesson-context-menu';
+    menu.setAttribute('role', 'menu');
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - 176)) + 'px';
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - 156)) + 'px';
+    menu.innerHTML = '<button type="button" role="menuitem" data-menu-action="open">Відкрити</button><span class="menu-note">Не вдалося перевірити, чи можна видаляти урок.</span>';
+    app.append(menu);
+    const focusTarget = [...app.querySelectorAll('[data-grid-lesson]')].find((item) => item.dataset.gridLesson === lessonId) ?? document.activeElement;
+    s.lessonMenu = { lessonId, focusTarget };
+    menu.querySelector('[data-menu-action="open"]').focus();
+    menu.querySelector('[data-menu-action="open"]').addEventListener('click', () => { closeLessonMenu(); void openLessonById(lessonId); });
+    return;
+  }
   const protectedLesson = guard.status === 'held' || guard.hasMarks;
   const menu = document.createElement('div');
   menu.className = 'lesson-context-menu';
@@ -463,7 +476,9 @@ async function showLessonMenu(lessonId, x, y) {
   menu.style.top = Math.max(8, Math.min(y, window.innerHeight - 156)) + 'px';
   menu.innerHTML = '<button type="button" role="menuitem" data-menu-action="open">Відкрити</button>'
     + (['planned', 'held'].includes(lesson.status) ? '<button type="button" role="menuitem" data-menu-action="edit">Редагувати</button>' : '')
-    + (protectedLesson ? '<button type="button" role="menuitem" data-menu-action="cancel">Скасувати урок</button>' : '<button type="button" role="menuitem" data-menu-action="delete">Видалити</button>');
+    + (protectedLesson
+      ? '<span class="menu-note">Видалення заборонене: урок проведено або є позначки.</span><button type="button" role="menuitem" data-menu-action="cancel">Скасувати урок</button>'
+      : '<button type="button" role="menuitem" data-menu-action="delete">Видалити</button>');
   app.append(menu);
   const focusTarget = [...app.querySelectorAll('[data-grid-lesson]')].find((item) => item.dataset.gridLesson === lessonId)
     ?? document.activeElement;
