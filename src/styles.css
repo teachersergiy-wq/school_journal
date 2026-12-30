@@ -395,3 +395,5 @@ button.day-schedule-card:hover{border-color:var(--tone-edge-9ccbc5,#9ccbc5)}
   .sequence-navigation { gap: .35rem; margin-block: .5rem; }
   .sequence-navigation .secondary-button { flex: 1 1 0; padding-inline: 10px; }
 }
+
+.lesson-context-menu .menu-note { display: block; max-width: 240px; padding: 8px 12px; color: var(--tone-fg-76561c, #76561c); font-size: 12px; line-height: 1.4; }
