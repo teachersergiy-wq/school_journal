@@ -619,7 +619,7 @@ export class SupabaseJournalRepository {
     };
   }
 
-  async getLessons(journalId) {
+  async getLessons(journalId, includeInactive = false) {
     await this.syncHeldLessons(journalId);
     const [rows, numberRows, sequence, planRows] = await Promise.all([
       this.client.get('lessons', {
@@ -637,7 +637,7 @@ export class SupabaseJournalRepository {
     const planTypes = new Map((planRows ?? []).map((row) => [row.id, row.work_type]));
     const numbers = new Map((numberRows ?? []).map((row) => [row.lesson_id, row.continuous_number]));
     const topics = new Map((sequence ?? []).map((row) => [row.lesson_id, row]));
-    return (rows ?? []).filter((row) => ['planned', 'held', 'cancelled', 'replaced'].includes(row.status ?? 'planned')).map((row) => {
+    return (rows ?? []).filter((row) => includeInactive || ['planned', 'held'].includes(row.status ?? 'planned')).map((row) => {
       const seq = topics.get(row.id);
       const number = numbers.get(row.id);
       return {
