@@ -1,4 +1,5 @@
 import { resolveLessonWorkType } from './data/lesson-work-type.js';
+import { lessonWindowHasMarks } from './data/lesson-marks.js';
 import { countTermAbsences, summaryKey } from './data/term-columns.js';
 import { validateTopicGrade } from './data/topic-columns.js';
 import { hasTopicMark, normalizeTopicMark, topicRanges, validateControlWeight } from './data/topic-columns.js';
@@ -556,7 +557,7 @@ export class MockJournalRepository {
     const studentRecords = Object.values(records[lessonId] ?? {});
     const assessmentCount = studentRecords.reduce((total, record) => total + (record.assessments?.length ?? 0), 0);
     return { status: lesson.status ?? 'planned', recordCount: studentRecords.length, assessmentCount, topicMarkCount: 0,
-      hasMarks: studentRecords.length > 0 || assessmentCount > 0 };
+      hasMarks: lessonWindowHasMarks({ students: students.map((student) => ({ record: records[lessonId]?.[student.id] ?? null })) }) };
   }
   async deleteLesson(lessonId) {
     const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
@@ -589,10 +590,13 @@ export class MockJournalRepository {
       }
       lesson.planItem = false;
     }
-    lesson.status = 'planned';
+    const hasMarks = (await this.getLessonDeleteGuard(lessonId)).hasMarks;
+    const restoredStatus = ['cancelled', 'replaced'].includes(lesson.status)
+      && hasMarks && lesson.date < localIsoDate() ? 'held' : 'planned';
+    lesson.status = restoredStatus;
     lesson.otherTeacherName = '';
     lesson.statusFromOverride = false;
-    return { id: lessonId, status: 'planned' };
+    return { id: lessonId, status: restoredStatus };
   }
 
   async markLessonHeld(lessonId) {
