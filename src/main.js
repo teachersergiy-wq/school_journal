@@ -1237,7 +1237,7 @@ async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId 
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   const validFocus = lessons.some(lesson => lesson.id === focusLessonId) ? focusLessonId : null;
   Object.assign(s, { gridMonth: term.startsOn.slice(0, 7), gridFocusLessonId: validFocus,
-    gridTerms: terms, journalContext: { ...s.journalContext, termId: term.id }, gridRange: range, gridData: data,
+    gridTerms: terms, journalTerms: terms, journalContext: { ...s.journalContext, termId: term.id }, gridRange: range, gridData: data,
     lessons, gridLoading: false, gridError: '', gridTopics: topics, gridTopicError: topicError,
     gridSummary: summary, gridSummaryError: summaryError });
   return true;
@@ -2010,10 +2010,10 @@ window.addEventListener('beforeunload', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && (s.lessonMenu || s.dialogMode || app.querySelector('[data-lesson-modal]'))) {
+  if (event.key === 'Escape' && (s.lessonMenu || s.dialogMode || app.querySelector('[data-lesson-modal]') || app.querySelector('[data-add-lesson-modal]'))) {
     event.preventDefault();
     if (s.lessonMenu && shouldCloseLessonMenu({ key: event.key, clickedInside: true })) closeLessonMenu(true);
-    const modal = app.querySelector('[data-lesson-modal]');
+    const modal = app.querySelector('[data-lesson-modal]') || app.querySelector('[data-add-lesson-modal]');
     if (modal) modal.remove();
     if (s.dialogMode) closeStudentDialog();
     return;
