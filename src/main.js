@@ -10,7 +10,7 @@ import { buildReplacementsCsv, getReplacementRange, localIsoDate, replacementsCs
 import { shouldCloseLessonMenu } from './data/lesson-menu.js';
 import { getLessonImpact } from './data/lesson-impact.js';
 import { resolveLessonMutationState } from './data/lesson-marks.js';
-import { createJournalContext, selectJournalContext, rememberJournalTab, navigateJournalTab, journalWeekRows, journalGridTerm, createRequestTracker, canSwitchJournalTab, JOURNAL_TABS } from './data/journal-context.js';
+import { createJournalContext, selectJournalContext, rememberJournalTab, navigateJournalTab, journalWeekRows, journalGridTerm, createRequestTracker, canSwitchJournalTab, waitForQuickJournalBeforeTermSwitch, applySequenceTermSelection, JOURNAL_TABS } from './data/journal-context.js';
 import { selectJournalTerm, getDesktopJournalEmptyState, renderDesktopJournalTable } from './data/journal-grid-desktop.js';
 import { sortJournals } from './data/journals.js';
 import { createQuickJournalQueue } from './data/quick-journal.js';
@@ -102,19 +102,20 @@ function journalTabs() {
     '<button type="button" data-action="journal-tab" data-tab="' + id + '" ' + (journalTabName() === id ? 'aria-current="page"' : '') + '>' + label + '</button>').join('') + '</nav>';
 }
 function journalContextHeader() {
-  const terms = s.journalTerms ?? [];
-  const selected = terms.some((term) => term.id === s.journalContext.termId)
-    ? s.journalContext.termId : terms[0]?.id ?? '';
-  return '<section class="journal-context-bar" aria-label="Контекст журналу"><div class="journal-context-title"><strong>Класний журнал</strong><span>' +
+  const planned = s.screen === 'planned-lessons';
+  const terms = planned ? (s.sequenceTerms ?? []) : (s.journalTerms ?? []);
+  const selected = planned ? (s.sequenceTermId || 'all')
+    : terms.some((term) => term.id === s.journalContext.termId) ? s.journalContext.termId : terms[0]?.id ?? '';
+  return '<section class="journal-context-bar" aria-label="Контекст журналу"><div class="journal-context-title"><span>' +
     esc(s.journal.className) + ' · ' + esc(s.journal.subject) + '</span></div>' +
     (terms.length ? '<label>Семестр<select data-journal-term aria-label="Семестр">' +
+      (planned ? '<option value="all" ' + (selected === 'all' ? 'selected' : '') + '>Увесь навчальний рік</option>' : '') +
       terms.map((term) => '<option value="' + esc(term.id) + '" ' + (term.id === selected ? 'selected' : '') + '>' + esc(term.name) + '</option>').join('') +
       '</select></label>' : '') + '</section>';
 }
 function header(title, back = true) {
   const journalMode = Boolean(s.journal && JOURNAL_TABS.includes(journalTabName()) && s.screen !== 'lesson');
-  const displayTitle = journalMode ? 'Шкільний журнал' : title;
-  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span><strong>${esc(displayTitle)}</strong></div>${s.user ? desktopNav() : ''}${s.user && s.screen === 'home' ? '<button type="button" class="icon-button theme-trigger" data-action="theme-cycle" aria-label="Змінити тему" title="Змінити тему">◐ <span>Тема</span></button>' : ''}${s.user && s.screen !== 'home' ? '<button type="button" class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}${s.user ? settingsGearButton(setupMissingCount()) : ''}</header>` +
+  return `<header class="topbar">${s.user && back ? '<button class="icon-button" data-action="back" aria-label="Назад">←</button>' : '<span class="brand-mark">Ш</span>'}<div class="topbar-title"><span class="eyebrow">ШКІЛЬНИЙ ЖУРНАЛ</span>${journalMode ? '' : '<strong>' + esc(title) + '</strong>'}</div>${s.user ? desktopNav() : ''}${s.user && s.screen === 'home' ? '<button type="button" class="icon-button theme-trigger" data-action="theme-cycle" aria-label="Змінити тему" title="Змінити тему">◐ <span>Тема</span></button>' : ''}${s.user && s.screen !== 'home' ? '<button type="button" class="icon-button home-button" data-action="home" aria-label="Головна">⌂</button>' : ''}${s.user ? settingsGearButton(setupMissingCount()) : ''}</header>` +
     (journalMode ? journalContextHeader() : '') + journalTabs();
 }
 
@@ -1045,9 +1046,7 @@ function plannedLessons() {
   }).join('');
   app.innerHTML = header('Класний журнал') +
     '<main class="page-content sequence-page">' +
-    '<label class="sequence-term-filter">Період<select id="sequence-term" aria-label="Період"><option value="all">Увесь навчальний рік</option>' +
-    s.sequenceTerms.map((term) => '<option value="' + esc(term.id) + '" ' + (term.id === s.sequenceTermId ? 'selected' : '') + '>' + esc(term.name) + '</option>').join('') +
-    '</select></label><label class="sequence-toggle"><input id="sequence-inactive" type="checkbox" ' + (s.showInactiveSequence ? 'checked' : '') + '> Показати скасовані й замінені</label>' +
+    '<label class="sequence-toggle"><input id="sequence-inactive" type="checkbox" ' + (s.showInactiveSequence ? 'checked' : '') + '> Показати скасовані й замінені</label>' +
     '<p class="sequence-balance">Уроків у списку: <strong>' + numbered + '</strong> · Тем у плані: <strong>' + planCount + '</strong>' +
     (difference > 0 ? ' · <span class="sequence-difference">' + difference + ' тем без уроків</span>' : difference < 0 ? ' · <span class="sequence-difference">' + Math.abs(difference) + ' уроків без теми</span>' : '') + '</p>' +
     '<section class="sequence-generation" aria-labelledby="sequence-generation-title"><div><h2 id="sequence-generation-title">Формування уроків</h2><p class="muted">Оберіть семестр і перегляньте зміни перед застосуванням.</p></div>' +
@@ -2037,6 +2036,11 @@ document.addEventListener('click', (event) => {
 document.addEventListener('change', async (event) => {
   const select = event.target.closest?.('[data-journal-term]');
   if (!select || !s.journal) return;
+  if (s.screen === 'planned-lessons') {
+    applySequenceTermSelection(s, select.value);
+    render();
+    return;
+  }
   const termId = select.value;
   const term = (s.journalTerms ?? []).find((item) => item.id === termId);
   if (!term) return;
@@ -2045,18 +2049,29 @@ document.addEventListener('change', async (event) => {
     select.value = s.journalContext.termId;
     return;
   }
-  s.journalContext.termId = termId;
   if (s.screen === 'grid') {
-    const ok = await loadJournalGrid(term.startsOn, s.gridFocusLessonId, termId);
-    if (ok) { s.gridAutoPosition = true; render(); }
+    const scroll = app.querySelector('.journal-grid-scroll');
+    const allowed = await waitForQuickJournalBeforeTermSwitch({
+      select, scroll, queue: quickQueue, binding: quickBinding, currentTermId: s.journalContext.termId
+    });
+    if (!allowed) return;
+    try {
+      const ok = await loadJournalGrid(term.startsOn, s.gridFocusLessonId, termId);
+      if (ok) { s.gridAutoPosition = true; render(); }
+      else { select.disabled = false; if (scroll) scroll.inert = false; }
+    } catch (error) {
+      render();
+      app.querySelector('[data-journal-term]')?.focus();
+      alert(error.message || 'Не вдалося завантажити семестр.');
+    }
     return;
   }
+  s.journalContext.termId = termId;
   if (s.screen === 'plan-editor') {
     s.planEditorItems = s.planEditorAllItems.filter((item) => item.termId === termId).map((item) => ({ ...item }));
     s.planEditorOriginal = JSON.stringify(s.planEditorItems);
     s.planEditorError = ''; s.planEditorNotice = ''; s.planEditorPastePreview = null; s.planEditorPasteText = '';
   }
-  if (s.screen === 'planned-lessons') s.sequenceTermId = termId;
   render();
 });
 
