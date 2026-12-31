@@ -2,6 +2,9 @@
 
 - Unify the journal header across tabs with class, subject and shared semester context; remove duplicate journal heading rows.
 - Keep the lessons actions in one row and move the add-lesson form into a modal with the existing fields, validation and cancel action; remove the duplicate add-substitution shortcut from Lessons.
+- Restore quick-save queue waiting, failed-save blocking, loading lock and error feedback on the shared grid semester selector.
+- Use one shared planned-list semester selector with “Увесь навчальний рік”; reset preview, result and pagination when it changes.
+- Remove the duplicate topbar title, keep all three lesson actions in one mobile row, and explicitly hide the inactive substitution-teacher field.
 
 ## 2026-12-31 — T-120 control grade in the topic average (D17)
 
