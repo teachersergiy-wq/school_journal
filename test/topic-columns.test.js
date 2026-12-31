@@ -206,8 +206,10 @@ test('D17: makeup replaces the cell grade; absence suppresses the control', () =
 
 test('D17: mock repository data follows the same control-cell calculation', async () => {
   const mock = new MockJournalRepository();
-  await mock.createAssessment({ lessonId: 'alg-01', studentId: 'student-01', value: 9, kind: 'current' });
-  await mock.createAssessment({ lessonId: 'alg-02', studentId: 'student-01', value: 4, kind: 'current' });
+  const first = await mock.createAssessment({ lessonId: 'alg-01', studentId: 'student-01', value: 9, kind: 'current' });
+  await mock.setJournalMark(first.id);
+  const second = await mock.createAssessment({ lessonId: 'alg-02', studentId: 'student-01', value: 4, kind: 'current' });
+  await mock.setJournalMark(second.id);
   const cell = await mock.createAssessment({ lessonId: 'alg-03', studentId: 'student-01', value: 4, kind: 'current' });
   await mock.setJournalMark(cell.id);
   await mock.setLessonWorkType('alg-03', 'control');
