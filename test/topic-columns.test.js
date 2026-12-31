@@ -211,7 +211,11 @@ test('D17: mock repository data follows the same control-cell calculation', asyn
   const cell = await mock.createAssessment({ lessonId: 'alg-03', studentId: 'student-01', value: 4, kind: 'current' });
   await mock.setJournalMark(cell.id);
   await mock.setLessonWorkType('alg-03', 'control');
-  const mockLessons = await mock.getLessons('algebra-8a');
+  const mockLessons = [
+    lesson('alg-01', '2027-02-01'),
+    lesson('alg-02', '2027-02-02'),
+    lesson('alg-03', '2027-02-03', 'control')
+  ];
   const range = topicRanges(mockLessons).get('alg-03');
   const data = await mock.getTopicJournalData('algebra-8a', mockLessons);
   const result = calculateTopic({ ...range, control: { ...range.control, controlWeight: 1.5 } },
