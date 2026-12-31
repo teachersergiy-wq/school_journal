@@ -124,6 +124,7 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     await page.send(page.find('[data-journal-term]'), 'change', 'demo-term-2026-1');
     await go('lessons');
     await page.send(page.find('[data-action="add-lesson-modal"]'), 'click');
+    assert.ok(page.find('[data-add-teacher-wrap]')?.attrs.hidden !== undefined, 'substitution teacher field is initially hidden');
     const lessonForm = page.find('#add-lesson');
     lessonForm.formValues = { date: '2026-12-21', number: '1', kind: 'regular', topic: '' };
     await page.send(lessonForm, 'submit');
@@ -153,9 +154,22 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     await page.send(page.find('[data-action="plan-save"]'), 'click');
     await go('lessons');
     await page.send(page.find('[data-action="planned-lessons"]'), 'click');
-    await page.send(page.find('#sequence-term'), 'change', 'demo-term-2026-2');
+    assert.equal(page.find('#sequence-term'), null, 'the planned list has no second semester selector');
+    const plannedTerm = page.find('[data-journal-term]');
+    assert.ok(plannedTerm);
+    assert.match(page.app.innerHTML, /Увесь навчальний рік/);
+    await page.send(plannedTerm, 'change', 'demo-term-2026-2');
+    await page.send(page.find('[data-action="sequence-preview"]'), 'click');
+    assert.match(page.app.innerHTML, /Попередній перегляд/);
+    await page.send(page.find('[data-journal-term]'), 'change', 'all');
+    assert.doesNotMatch(page.app.innerHTML, /Попередній перегляд/);
+    assert.match(page.app.innerHTML, /Щоб сформувати уроки, оберіть конкретний семестр/);
+    await page.send(page.find('[data-journal-term]'), 'change', 'demo-term-2026-2');
     await page.send(page.find('[data-action="sequence-preview"]'), 'click');
     await page.send(page.find('[data-action="sequence-generate"]'), 'click');
+    assert.match(page.app.innerHTML, /Створено уроків:|Нових уроків не створено/);
+    await page.send(page.find('[data-journal-term]'), 'change', 'all');
+    assert.doesNotMatch(page.app.innerHTML, /Створено уроків:|Нових уроків не створено/, 'changing the shared semester clears the previous generation result');
     await go('grid');
     const generated = page.app.querySelectorAll('[data-grid-lesson]')
       .find(el => el.dataset.gridLesson.startsWith('demo-generated-'));
