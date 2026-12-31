@@ -1067,7 +1067,6 @@ function plannedLessons() {
   app.querySelectorAll('[data-sequence-open]').forEach((button) => button.addEventListener('click', () => {
     void openScheduleLesson(button.dataset.sequenceOpen, s.journal.id);
   }));
-  app.querySelector('#sequence-term')?.addEventListener('change', (event) => { s.sequenceTermId = event.target.value; if (s.sequenceTermId !== 'all') s.journalContext.termId = s.sequenceTermId; s.sequencePage = 0; s.sequencePreview = null; s.sequenceResult = null; render(); });
   app.querySelector('#sequence-inactive')?.addEventListener('change', (event) => { s.showInactiveSequence = event.target.checked; s.sequencePage = 0; render(); });
 }
 
