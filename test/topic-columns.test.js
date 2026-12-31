@@ -152,3 +152,76 @@ test('mock and data API save and clear topic marks and weights', async () => {
   assert.equal(calls[1][0], 'delete');
   assert.deepEqual(calls[2].at(-1), { control_weight: 2 });
 });
+
+ 
+test('D17: the control lesson journal cell is the weighted control grade regardless of kind', () => {
+  const d17Lessons = [
+    lesson('ordinary-1', '2027-02-01'),
+    lesson('ordinary-2', '2027-02-02'),
+    lesson('control', '2027-02-03', 'control')
+  ];
+  const range = topicRanges(d17Lessons).get('control');
+  const records = {
+    'ordinary-1:s': { journalValue: 9, journalKind: 'current' },
+    'ordinary-2:s': { journalValue: 4, journalKind: 'current' },
+    'control:s': { journalValue: 4, journalKind: 'current' }
+  };
+  const result = calculateTopic({ ...range, control: { ...range.control, controlWeight: 1.5 } }, 's', records);
+  assert.equal(result.values.average, 5.4);
+  assert.equal(result.values.topic, 5);
+});
+
+test('D17: only-control cell, control fallback, and a competing control assessment', () => {
+  const range = topicRanges([lesson('control', '2027-02-03', 'control')]).get('control');
+  const onlyCell = calculateTopic(range, 's', {
+    'control:s': { journalValue: 7, journalKind: 'current' }
+  });
+  assert.equal(onlyCell.values.average, 7);
+
+  const fallback = calculateTopic(range, 's', {
+    'control:s': { assessments: [{ value: 8, kind: 'control', inJournal: false }] }
+  });
+  assert.equal(fallback.values.average, 8);
+
+  const cellWins = calculateTopic(range, 's', {
+    'control:s': {
+      journalValue: 4, journalKind: 'current',
+      assessments: [
+        { value: 4, kind: 'current', inJournal: true },
+        { value: 11, kind: 'control', inJournal: false }
+      ]
+    }
+  });
+  assert.equal(cellWins.values.average, 4);
+});
+
+test('D17: makeup replaces the cell grade; absence suppresses the control', () => {
+  const range = topicRanges([lesson('control', '2027-02-03', 'control')]).get('control');
+  const records = { 'control:s': { journalValue: 4, journalKind: 'current' } };
+  assert.equal(calculateTopic(range, 's', records, { makeupGrade: 10 }).values.average, 10);
+  assert.equal(calculateTopic(range, 's', {
+    'control:s': { isAbsent: true, journalValue: 4, journalKind: 'current' }
+  }, { makeupGrade: 10 }).values.average, null);
+});
+
+test('D17: mock repository data follows the same control-cell calculation', async () => {
+  const mock = new MockJournalRepository();
+  const first = await mock.createAssessment({ lessonId: 'alg-01', studentId: 'student-01', value: 9, kind: 'current' });
+  await mock.setJournalMark(first.id);
+  const second = await mock.createAssessment({ lessonId: 'alg-02', studentId: 'student-01', value: 4, kind: 'current' });
+  await mock.setJournalMark(second.id);
+  const cell = await mock.createAssessment({ lessonId: 'alg-03', studentId: 'student-01', value: 4, kind: 'current' });
+  await mock.setJournalMark(cell.id);
+  await mock.setLessonWorkType('alg-03', 'control');
+  const mockLessons = [
+    lesson('alg-01', '2027-02-01'),
+    lesson('alg-02', '2027-02-02'),
+    lesson('alg-03', '2027-02-03', 'control')
+  ];
+  const range = topicRanges(mockLessons).get('alg-03');
+  const data = await mock.getTopicJournalData('algebra-8a', mockLessons);
+  const result = calculateTopic({ ...range, control: { ...range.control, controlWeight: 1.5 } },
+    'student-01', data.records);
+  assert.equal(result.values.average, 5.4);
+  assert.equal(result.values.topic, 5);
+});

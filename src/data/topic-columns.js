@@ -57,6 +57,9 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
     writing += record.notTakingNotes === true ? 0 : 1;
     homework += record.homework === 'not_done' ? 0 : record.homework === 'partial' ? 0.5 : 1;
     quiet += (record.behavior?.length || record.boardRefused) ? 0 : 1;
+    // The journal cell on the control lesson is the control grade, regardless of assessment kind.
+    // It must never also contribute to the ordinary lesson-grade sum.
+    if (lesson.id === control.id) continue;
     const selected = record.assessments?.find((a) => a.inJournal);
     const grade = selected?.value ?? record.journalValue;
     if (grade != null && selected?.kind !== 'control' && record.journalKind !== 'control') {
@@ -64,9 +67,11 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
     }
   }
   const controlRecord = records[control.id + ':' + studentId] ?? {};
+  const controlCell = controlRecord.assessments?.find((a) => a.inJournal)?.value
+    ?? controlRecord.journalValue ?? null;
   const controls = (controlRecord.assessments ?? []).filter((a) => a.kind === 'control');
   const original = control.status === 'held' && !controlRecord.isAbsent
-    ? (controls.find((a) => a.inJournal) ?? controls[0])?.value ?? null : null;
+    ? controlCell ?? (controls.find((a) => a.inJournal) ?? controls[0])?.value ?? null : null;
   const controlGrade = control.status === 'held' ? mark.makeupGrade ?? original : null;
   const weight = Number(control.controlWeight ?? 1.5);
   const average = !n ? null : controlGrade != null ? tenth((weight * controlGrade + sum) / (weight + count))
