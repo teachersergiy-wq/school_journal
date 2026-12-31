@@ -397,3 +397,13 @@ button.day-schedule-card:hover{border-color:var(--tone-edge-9ccbc5,#9ccbc5)}
 }
 
 .lesson-context-menu .menu-note { display: block; max-width: 240px; padding: 8px 12px; color: var(--tone-fg-76561c, #76561c); font-size: 12px; line-height: 1.4; }
+
+
+/* T-122: shared journal context and lesson actions. */
+.journal-context-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px max(1rem,calc((100% - 1200px)/2));border-bottom:1px solid var(--line);background:var(--surface)}
+.journal-context-title{display:grid;gap:3px;min-width:0}.journal-context-title span{color:var(--muted);font-size:13px}
+.journal-context-bar label{display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--muted);font-size:12px;font-weight:700}
+.journal-context-bar select{max-width:190px;min-height:40px;padding:0 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:inherit;font:inherit}
+.lesson-toolbar{display:flex;gap:9px;align-items:center;margin:0 0 16px;flex-wrap:wrap}.lesson-toolbar button{min-height:44px}
+.lesson-modal [hidden]{display:none!important}
+@media(max-width:520px){.journal-context-bar{align-items:flex-start;flex-direction:column;gap:9px;padding:10px 12px}.journal-context-bar label{width:100%;justify-content:space-between}.journal-context-bar select{flex:1;max-width:none}.lesson-toolbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.lesson-toolbar button{min-width:0;padding-inline:5px;font-size:12px;white-space:normal;overflow-wrap:break-word;line-height:1.15;text-align:center}}

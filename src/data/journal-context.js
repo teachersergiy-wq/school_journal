@@ -46,5 +46,35 @@ export async function canSwitchJournalTab({ dirty, confirm, finishDraft, whenIdl
   await whenIdle();
   return !hasError();
 }
+
+export async function waitForQuickJournalBeforeTermSwitch({ select, scroll, queue, binding, currentTermId }) {
+  const wasPending = queue.pending > 0;
+  select.disabled = true;
+  if (scroll) scroll.inert = true;
+  try {
+    await queue.whenIdle();
+  } catch (error) {
+    select.value = currentTermId;
+    select.disabled = false;
+    if (scroll) scroll.inert = false;
+    throw error;
+  }
+  if (wasPending && binding?.hasError) {
+    select.value = currentTermId;
+    select.disabled = false;
+    if (scroll) scroll.inert = false;
+    select.focus();
+    return false;
+  }
+  return true;
+}
+
+export function applySequenceTermSelection(state, termId) {
+  state.sequenceTermId = termId || 'all';
+  if (state.sequenceTermId !== 'all') state.journalContext.termId = state.sequenceTermId;
+  state.sequencePreview = null;
+  state.sequenceResult = null;
+  state.sequencePage = 0;
+}
 import { selectJournalTerm } from './journal-grid-desktop.js';
 

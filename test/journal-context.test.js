@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createJournalContext, selectJournalContext, rememberJournalTab, navigateJournalTab,
-  journalWeekRows, canSwitchJournalTab, journalGridTerm, createRequestTracker } from '../src/data/journal-context.js';
+  journalWeekRows, canSwitchJournalTab, journalGridTerm, createRequestTracker, waitForQuickJournalBeforeTermSwitch, applySequenceTermSelection } from '../src/data/journal-context.js';
 import { renderScheduleCardHtml } from '../src/data/schedule.js';
 
 test('semester and tab positions persist until the journal changes', () => {
@@ -54,4 +54,48 @@ test('older week requests cannot clear the latest loading state', () => {
   const old = requests.begin(), latest = requests.begin();
   assert.equal(requests.isCurrent(old), false);
   assert.equal(requests.isCurrent(latest), true);
+});
+
+
+test('grid semester switch waits for quick saves, locks while waiting and stops on save error', async () => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const select = { value: 'two', disabled: false, focused: false, focus() { this.focused = true; } };
+  const scroll = { inert: false };
+  const queue = { pending: 1, whenIdle: () => pending };
+  const binding = { hasError: false };
+  const switching = waitForQuickJournalBeforeTermSwitch({
+    select, scroll, queue, binding, currentTermId: 'one'
+  });
+  assert.equal(select.disabled, true);
+  assert.equal(scroll.inert, true);
+  binding.hasError = true;
+  queue.pending = 0;
+  release();
+  assert.equal(await switching, false);
+  assert.equal(select.value, 'one');
+  assert.equal(select.disabled, false);
+  assert.equal(scroll.inert, false);
+  assert.equal(select.focused, true);
+});
+
+test('planned-list semester change resets preview, result and pagination', () => {
+  const state = { sequenceTermId: 'one', sequencePreview: [{ id: 1 }],
+    sequenceResult: { created: 3 }, sequencePage: 4 };
+  applySequenceTermSelection(state, 'all');
+  assert.deepEqual(state, { sequenceTermId: 'all', sequencePreview: null,
+    sequenceResult: null, sequencePage: 0 });
+});
+
+test('mobile lesson toolbar keeps three columns and allows button labels to wrap', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('grid-template-columns:repeat(3,minmax(0,1fr))'), 'mobile toolbar has exactly three columns');
+  assert.ok(css.includes('white-space:normal;overflow-wrap:break-word;'), 'mobile toolbar button labels can wrap');
+});
+
+test('hidden substitution teacher field has an explicit hidden display rule', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.lesson-modal\s+\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;?\s*\}/);
 });
