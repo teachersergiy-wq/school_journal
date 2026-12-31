@@ -108,7 +108,7 @@ function journalContextHeader() {
     : terms.some((term) => term.id === s.journalContext.termId) ? s.journalContext.termId : terms[0]?.id ?? '';
   return '<section class="journal-context-bar" aria-label="Контекст журналу"><div class="journal-context-title"><span>' +
     esc(s.journal.className) + ' · ' + esc(s.journal.subject) + '</span></div>' +
-    (terms.length ? '<label>Семестр<select data-journal-term aria-label="Семестр">' +
+    ((terms.length || planned) ? '<label>Семестр<select data-journal-term aria-label="Семестр">' +
       (planned ? '<option value="all" ' + (selected === 'all' ? 'selected' : '') + '>Увесь навчальний рік</option>' : '') +
       terms.map((term) => '<option value="' + esc(term.id) + '" ' + (term.id === selected ? 'selected' : '') + '>' + esc(term.name) + '</option>').join('') +
       '</select></label>' : '') + '</section>';
