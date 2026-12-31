@@ -2050,11 +2050,11 @@ document.addEventListener('change', async (event) => {
   }
   if (s.screen === 'grid') {
     const scroll = app.querySelector('.journal-grid-scroll');
-    const allowed = await waitForQuickJournalBeforeTermSwitch({
-      select, scroll, queue: quickQueue, binding: quickBinding, currentTermId: s.journalContext.termId
-    });
-    if (!allowed) return;
     try {
+      const allowed = await waitForQuickJournalBeforeTermSwitch({
+        select, scroll, queue: quickQueue, binding: quickBinding, currentTermId: s.journalContext.termId
+      });
+      if (!allowed) return;
       const ok = await loadJournalGrid(term.startsOn, s.gridFocusLessonId, termId);
       if (ok) { s.gridAutoPosition = true; render(); }
       else { select.disabled = false; if (scroll) scroll.inert = false; }
