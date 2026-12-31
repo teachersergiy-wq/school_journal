@@ -100,7 +100,8 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     await page.send(geometry, 'click');
     assert.match(page.app.innerHTML, /8-А · Геометрія/);
     const topbar = page.app.innerHTML.split('</header>')[0];
-    assert.doesNotMatch(topbar, /Класний журнал|Шкільний журнал/);
+    assert.match(topbar, /ШКІЛЬНИЙ ЖУРНАЛ[\\s\\S]*?<strong>Класний журнал<\\/strong>/, 'journal topbar shows the journal title exactly once under the brand');
+    assert.equal((topbar.match(/Класний журнал/g) ?? []).length, 1);
     assert.ok(page.find('[data-journal-term]'));
     assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'geo-10'));
     assert.ok(!page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'alg-01'));
