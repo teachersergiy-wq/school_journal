@@ -95,6 +95,11 @@ test('saves lesson marks through named RPC arguments and manages assessments dir
     async rpc(name, params) { calls.push({ method: 'rpc', name, params }); return { id: 'record-1' }; },
     async insert(path, body) { calls.push({ method: 'insert', path, body }); return [{ id: 'assessment-1', ...body }]; },
     async patch(path, query, body) { calls.push({ method: 'patch', path, query, body }); return [{ id: 'assessment-1' }]; },
+    async get(path, query) {
+      calls.push({ method: 'get', path, query });
+      if (path === 'lessons') return [{ id: 'lesson-1', status: 'planned' }];
+      return [];
+    },
     async delete(path, query) { calls.push({ method: 'delete', path, query }); return null; }
   });
   await repository.saveLessonRecord('lesson-1', 'student-1', {
@@ -155,7 +160,14 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
       }
       return [{ id: 'lesson-1', lesson_date: body.lesson_date, lesson_number: body.lesson_number, topic: body.topic }];
     },
+    async get(path, query) {
+      calls.push({ method: 'get', path, query });
+      return path === 'lessons' ? [{ id: 'lesson-1', status: 'planned' }] : [];
+    },
     async delete(path, query) { calls.push({ method: 'delete', path, query }); return null; }
+  });
+  repository.getLessonWindow = async () => ({
+    lesson: { id: 'lesson-1', status: 'planned' }, students: []
   });
   assert.deepEqual(await repository.updateLesson('lesson-1', {
     date: '2026-11-18', number: 3, topic: 'Нова тема'
@@ -168,7 +180,9 @@ test('updates lessons directly under RLS and maps unique clashes; deletes by les
     method: 'patch', path: 'lessons', query: { id: 'eq.lesson-1' },
     body: { lesson_date: '2026-11-18', lesson_number: 3, topic: 'Нова тема', note: null }
   });
-  assert.deepEqual(calls[2], { method: 'delete', path: 'lessons', query: { id: 'eq.lesson-1' } });
+  assert.deepEqual(calls.find((call) => call.method === 'delete'), {
+    method: 'delete', path: 'lessons', query: { id: 'eq.lesson-1' }
+  });
 });
 
 test('lesson status and work-type methods use the dedicated RPC and RLS updates', async () => {

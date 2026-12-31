@@ -16,7 +16,7 @@ test('mock lesson creation is visible immediately and rejects duplicate journal/
   }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
 });
 
-test('mock lesson update validates unique date/number and delete cascades mock records', async () => {
+test('mock lesson update validates unique date/number and protects marked held lessons', async () => {
   const repository = new MockJournalRepository();
   const before = await repository.getLessonWindow('alg-13', 'algebra-8a');
   const updated = await repository.updateLesson('alg-13', {
@@ -29,8 +29,9 @@ test('mock lesson update validates unique date/number and delete cascades mock r
   await assert.rejects(repository.updateLesson('alg-13', {
     date: '2026-11-11', number: 2, topic: 'Дубль'
   }), /У цьому журналі вже є урок на цю дату в цей час за розкладом/);
-  await repository.deleteLesson('alg-13');
-  await assert.rejects(repository.getLessonWindow('alg-13', 'algebra-8a'), /Урок не знайдено/);
+  await assert.rejects(repository.deleteLesson('alg-13'), (error) => error.code === 'lesson_delete_forbidden');
+  const after = await repository.getLessonWindow('alg-13', 'algebra-8a');
+  assert.ok(after.students.some((student) => student.record?.assessments?.length));
   assert.ok(before.students.some((student) => student.record?.assessments?.length));
 });
 

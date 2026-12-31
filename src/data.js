@@ -1,4 +1,5 @@
 import { resolveLessonWorkType } from './data/lesson-work-type.js';
+import { lessonWindowHasMarks } from './data/lesson-marks.js';
 import { countTermAbsences, summaryKey } from './data/term-columns.js';
 import { validateTopicGrade } from './data/topic-columns.js';
 import { hasTopicMark, normalizeTopicMark, topicRanges, validateControlWeight } from './data/topic-columns.js';
@@ -502,9 +503,9 @@ export class MockJournalRepository {
     if (termId === 'demo-term-1') mockPlanTopics[journalId] = nextItems.map((item) => item.topic);
     return { saved: nextItems.length };
   }
-  async getLessons(id) {
+  async getLessons(id, includeInactive = false) {
     return this.getNumberedLessons(id)
-      .filter((lesson) => ['planned', 'held'].includes(lesson.status))
+      .filter((lesson) => includeInactive || ['planned', 'held'].includes(lesson.status))
       .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
   }
   async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
@@ -549,13 +550,53 @@ export class MockJournalRepository {
     lesson.otherTeacherName = nextKind === 'substitution' ? String(otherTeacherName).trim() : '';
     return { ...lesson };
   }
+  async getLessonDeleteGuard(lessonId) {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId)
+      ?? Object.values(mockOutOfScheduleLessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    const studentRecords = Object.values(records[lessonId] ?? {});
+    const assessmentCount = studentRecords.reduce((total, record) => total + (record.assessments?.length ?? 0), 0);
+    return { status: lesson.status ?? 'planned', recordCount: studentRecords.length, assessmentCount, topicMarkCount: 0,
+      hasMarks: lessonWindowHasMarks({ students: students.map((student) => ({ record: records[lessonId]?.[student.id] ?? null })) }) };
+  }
   async deleteLesson(lessonId) {
     const entry = Object.entries(lessons).find(([, items]) => items.some((lesson) => lesson.id === lessonId));
     if (!entry) throw new Error('Урок не знайдено.');
-    const [journalId, items] = entry;
+    const guard = await this.getLessonDeleteGuard(lessonId);
+    if (guard.status === 'held' || guard.hasMarks) {
+      const error = new Error('lesson_delete_forbidden: проведений урок або урок із позначками не можна видалити. Скасуйте урок замість видалення.');
+      error.code = 'lesson_delete_forbidden';
+      throw error;
+    }
+    const [, items] = entry;
     items.splice(items.findIndex((lesson) => lesson.id === lessonId), 1);
     delete records[lessonId];
     return { id: lessonId };
+  }
+  async restoreLesson(lessonId) {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    if (!['cancelled', 'replaced', 'held'].includes(lesson.status)) {
+      const error = new Error('lesson_restore_forbidden: цей урок не можна повернути.');
+      error.code = 'lesson_restore_forbidden';
+      throw error;
+    }
+    if (lesson.status === 'held') {
+      const guard = await this.getLessonDeleteGuard(lessonId);
+      if (guard.hasMarks) {
+        const error = new Error('lesson_restore_forbidden: проведений урок із позначками не можна повернути в заплановані.');
+        error.code = 'lesson_restore_forbidden';
+        throw error;
+      }
+      lesson.planItem = false;
+    }
+    const hasMarks = (await this.getLessonDeleteGuard(lessonId)).hasMarks;
+    const restoredStatus = ['cancelled', 'replaced'].includes(lesson.status)
+      && hasMarks && lesson.date < localIsoDate() ? 'held' : 'planned';
+    lesson.status = restoredStatus;
+    lesson.otherTeacherName = '';
+    lesson.statusFromOverride = false;
+    return { id: lessonId, status: restoredStatus };
   }
 
   async markLessonHeld(lessonId) {
