@@ -71,6 +71,7 @@ export async function waitForQuickJournalBeforeTermSwitch({ select, scroll, queu
 
 export function applySequenceTermSelection(state, termId) {
   state.sequenceTermId = termId || 'all';
+  if (state.sequenceTermId !== 'all') state.journalContext.termId = state.sequenceTermId;
   state.sequencePreview = null;
   state.sequenceResult = null;
   state.sequencePage = 0;
