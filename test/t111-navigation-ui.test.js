@@ -99,7 +99,7 @@ test('journal card, lessons and Back preserve the selected journal and refresh i
     const geometry = cards.find((card) => card.dataset.journal === 'geometry-8a');
     await page.send(geometry, 'click');
     assert.match(page.app.innerHTML, /8-А · Геометрія/);
-    const topbar = page.app.innerHTML.match(/<header class="topbar">[\\s\\S]*?<\\/header>/)?.[0] ?? '';
+    const topbar = page.app.innerHTML.split('</header>')[0];
     assert.doesNotMatch(topbar, /Класний журнал|Шкільний журнал/);
     assert.ok(page.find('[data-journal-term]'));
     assert.ok(page.app.querySelectorAll('[data-grid-lesson]').some((el) => el.dataset.gridLesson === 'geo-10'));
