@@ -1,3 +1,9 @@
+## 2026-12-31 — T-120 control grade in the topic average (D17)
+
+- Treat the journal cell on an effective control lesson as the control grade regardless of assessment kind; exclude it from ordinary lesson grades.
+- Prefer the journal cell over another control assessment; retain control-assessment fallback for an empty cell and existing make-up/absence behavior.
+- Add formula and mock-repository regression tests; document D17 in DATA_CONTRACT §14.3.
+
 ## 2026-12-30 — T-119 lesson safety and restore
 
 - Hide deletion for held lessons or lessons with records, assessments, or topic marks; offer cancellation instead.
