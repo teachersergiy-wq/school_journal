@@ -1,3 +1,8 @@
+## 2027-01-01 — T-122 lessons header and add-lesson dialog (D18)
+
+- Unify the journal header across tabs with class, subject and shared semester context; remove duplicate journal heading rows.
+- Keep the lessons actions in one row and move the add-lesson form into a modal with the existing fields, validation and cancel action; remove the duplicate add-substitution shortcut from Lessons.
+
 ## 2026-12-31 — T-120 control grade in the topic average (D17)
 
 - Treat the journal cell on an effective control lesson as the control grade regardless of assessment kind; exclude it from ordinary lesson grades.
