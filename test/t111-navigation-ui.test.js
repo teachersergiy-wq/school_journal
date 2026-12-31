@@ -42,6 +42,7 @@ function createPage() {
     }
     querySelectorAll(selector) { return this.children.filter((el) => selector.split(',').some((s) => el.matches(s.trim()))); }
     querySelector(selector) {
+      if ('data-add-lesson-modal' in this.attrs) return this.parent?.querySelector(selector) ?? null;
       if ('data-record-form' in this.attrs && ['[data-add-exit]', '[data-exit-list]'].includes(selector)) {
         this.nested ??= new Map();
         if (!this.nested.has(selector)) this.nested.set(selector, new Element());
