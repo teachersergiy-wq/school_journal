@@ -1,3 +1,9 @@
+## 2027-01-02 — T-130: complete offline app shell
+
+- Rebuilt `SHELL_FILES` from every local JavaScript entry point and recursively imported module reachable from `index.html`, plus all linked stylesheets and the existing app-shell resources.
+- Added an automated test that discovers local JS imports and CSS `@import` dependencies, checks every reachable asset is cached, and verifies every listed shell path exists without maintaining a duplicate file list in the test.
+- Bumped the app-shell cache version to `school-journal-shell-v20270102-t130-offline-complete`.
+
 ## 2027-01-02 — T-127 REWORK: footer average typography
 
 - Force the semester and topic average headings in `tfoot`, including their buttons, to use the same footer font size as every other footer cell: 7px through 1023px and 9px from 1024px.
