@@ -200,3 +200,7 @@
 - Add previous and next controls for lessons and student dialogs.
 - Wait for writes and confirm discarded drafts before switching.
 
+## T-123 review fixes
+- Preserve the lesson-list scroll position across homework-save re-renders within the same semester.
+- Contain the screen-reader-only label inside the scroll region and tune the viewport height to prevent page-level overflow.
+- Reload substitutions through the selected-semester lesson-list loader so rows remain filtered and oldest-first.
