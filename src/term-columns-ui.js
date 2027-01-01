@@ -54,16 +54,21 @@ export function bindTermColumns({ root, term, year, data, journalId, repo, redra
       const date = item.date ? new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short', year: 'numeric' })
         .format(new Date(item.date + 'T12:00:00')) : '';
       const label = item.label ?? (item.term?.number === 1 ? 'І семестр' : item.term ? 'ІІ семестр' : 'Тема');
+      const source = item.type === 'manual' ? ' · ручна' : item.type === 'calculated' ? ' · розрахована' : '';
       return '<li><span>' + escapeHtml(label + (date ? ' · ' + date : '') +
-        (item.number == null ? '' : ' · №' + item.number)) + '</span><strong>' + escapeHtml(item.grade) +
+        (item.number == null ? '' : ' · №' + item.number) + source) + '</span><strong>' + escapeHtml(item.grade) +
         '</strong><span>' + escapeHtml(item.weight == null ? 'без ваги' : '× ' + weightText(item.weight)) + '</span></li>';
     }).join('') + '</ol>' : '<p class="muted">Немає складових оцінок.</p>';
     const total = breakdown?.average == null ? '—' : formatAverage(breakdown.average);
+    const calculation = field === 'topicYearAverage'
+      ? '<strong>Сума оцінок:</strong> ' + escapeHtml(breakdown?.sum ?? 0) + ' · <strong>Кількість:</strong> ' + escapeHtml(breakdown?.count ?? 0)
+      : '<strong>Сума зважених оцінок:</strong> ' + escapeHtml(breakdown?.weightedSum ?? 0) +
+        ' · <strong>Сума ваг:</strong> ' + escapeHtml(breakdown?.weightSum ?? 0);
     root.insertAdjacentHTML('beforeend', '<div class="lesson-modal-backdrop" data-average-modal><section class="lesson-modal average-breakdown-modal" role="dialog" aria-modal="true" aria-label="' +
       escapeHtml(column?.label ?? 'Середня') + '"><h2>' + escapeHtml(column?.label ?? 'Середня') + '</h2><p><strong>Учень:</strong> ' +
       escapeHtml(studentName(studentId)) + '</p>' + rows +
       (breakdown?.reason ? '<p class="average-breakdown-reason" role="status">' + escapeHtml(breakdown.reason) + '</p>' : '') +
-      '<p class="average-breakdown-total"><strong>Середня:</strong> ' + escapeHtml(total) + '</p>' +
+      '<p class="average-breakdown-total">' + calculation + ' · <strong>Середня:</strong> ' + escapeHtml(total) + '</p>' +
       '<div class="lesson-modal-actions"><button type="button" data-average-close>Закрити</button></div></section></div>');
     const modal = root.querySelector('[data-average-modal]');
     const close = () => { modal.remove(); button.focus(); };
