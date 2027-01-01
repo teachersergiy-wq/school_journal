@@ -119,5 +119,5 @@ test('homework save errors keep the typed draft and expose an alert', async () =
   assert.ok(saver.indexOf('s.homeworkDrafts[lessonId] = value;') < saver.indexOf('try {'));
   assert.match(saver, /catch \(error\) \{\s*s\.homeworkErrors\[lessonId\] = error\.message/);
   assert.match(source, /class="form-error" data-homework-error role="alert"/);
-  assert.match(source, /value="\\$\{esc\(homework\)\}"/);
+  assert.ok(source.includes('value="${esc(homework)}"'));
 });
