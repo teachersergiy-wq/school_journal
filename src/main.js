@@ -561,6 +561,11 @@ async function openLessonById(lessonId) {
   const tab = journalTabName();
   if (JOURNAL_TABS.includes(tab)) s.journalContext = rememberJournalTab(s.journalContext, tab, { lessonId });
   await quickQueue.whenIdle();
+  if (s.screen === 'lessons') {
+    await loadLessonListData(termId);
+    render();
+    return;
+  }
   if (s.screen === 'grid') {
     const scroll = app.querySelector('.journal-grid-scroll');
     s.gridScrollLeft = scroll?.scrollLeft ?? 0;
@@ -585,7 +590,10 @@ async function openLessonById(lessonId) {
   render();
 }
 async function refreshLessonViews() {
-  s.lessons = await repo.getLessons(s.journal.id);
+  const all = await repo.getLessons(s.journal.id);
+  const terms = (await repo.getTerms()).filter((term) => s.journal?.schoolYear == null || Number(term.schoolYear) === Number(s.journal.schoolYear));
+  const term = terms.find((item) => item.id === s.journalContext.termId) ?? null;
+  s.lessons = term ? lessonsForTerm(all, term) : all;
   if (s.journalContext.termId && s.gridRange) {
     s.gridData = await repo.getJournalGrid({ journalId: s.journal.id, ...s.gridRange });
   }
@@ -1238,9 +1246,8 @@ async function switchJournalTab(tab) {
     if (tab === 'grid') await openJournalGrid(null, s.journalContext.tabs.grid?.lessonId ?? null);
     if (tab === 'plan-editor') await openLessonPlanEditor(s.journalContext.termId);
     if (tab === 'lessons') {
-      s.lessons = await repo.getLessons(s.journal.id);
       s.nav = navigateJournalTab(s.nav, 'lessons', { journalId: s.journal.id });
-      s.screen = 'lessons'; render();
+      await openLessonList(s.journalContext.termId, false);
     }
     if (tab === 'journal-week') {
       s.nav = navigateJournalTab(s.nav, tab, { journalId: s.journal.id });
@@ -2258,6 +2265,7 @@ document.addEventListener('click', async (e) => {
     if (s.screen === 'lessons') {
       const item = s.nav.current.params;
       s.journal = s.journals.find((journal) => journal.id === item.journalId) ?? s.journal;
+      await loadLessonListData(s.journalContext.termId);
     }
     render();
   }
@@ -2277,9 +2285,8 @@ document.addEventListener('click', async (e) => {
       s.gridRestoreScroll = true;
       s.gridRestoreFocus = null;
     }
-    s.nav = navigateTo(s.nav, 'lessons', { journalId: s.journal?.id ?? null });
-    s.screen = 'lessons';
-    render();
+    await openLessonList();
+    return;
   }
   if (b.dataset.action === 'journal') openJournalGrid(s.lesson?.date?.slice(0, 7) ?? null, s.lesson?.id ?? null, true);
   if (b.dataset.action === 'grid') openJournalGrid();
