@@ -42,7 +42,7 @@ export function roundSummaryGrade(value) {
 
 export function formatAverage(value) {
   if (value == null || !Number.isFinite(Number(value))) return '';
-  return (Math.trunc(Number(value) * 100) / 100).toFixed(2).replace('.', ',');
+  return (Math.trunc(Number(value) * 100 + 1e-9) / 100).toFixed(2).replace('.', ',');
 }
 
 export function calculateSemesterSummary(studentId, term, ranges, topicData = {}) {
