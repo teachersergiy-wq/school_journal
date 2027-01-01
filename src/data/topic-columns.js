@@ -86,7 +86,10 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
   const average = control.status !== 'held' || !n ? null : controlGrade != null ? weightedSum / weightSum
     : count ? sum / count : null;
   const reason = control.status !== 'held' ? 'Контрольна ще не проведена.'
-    : average == null ? (controlRecord.isAbsent ? 'н — учень відсутній на контрольній; інших оцінок для середньої немає.' : 'Немає оцінок, які враховуються.') : null;
+    : average == null ? (!n && range.lessons.some((lesson) => lesson.status === 'held')
+      ? 'Учень відсутній на всіх проведених уроках теми.'
+      : controlRecord.isAbsent ? 'н — учень відсутній на контрольній; інших оцінок для середньої немає.'
+        : 'Немає оцінок, які враховуються.') : null;
   const calculated = {
     notebook: n ? whole(4 * (notebook + writing + homework) / n) : null,
     behavior: n ? whole(12 * quiet / n) : null,
