@@ -942,7 +942,7 @@ export class SupabaseJournalRepository {
   async getLessonWindow(lessonId) {
     const [lessonRows, rows, marks] = await Promise.all([
       this.client.get('lessons', {
-        select: 'id,journal_id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name',
+        select: 'id,journal_id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name,homework_text',
         id: 'eq.' + lessonId
       }),
       this.client.get('v_lesson_window', {
@@ -985,7 +985,8 @@ export class SupabaseJournalRepository {
           ? (windowLesson?.lesson_continuous_number == null ? null : Number(windowLesson.lesson_continuous_number))
           : Number(sequenceLesson.continuous_number),
         otherTeacherName: lessonRow.other_teacher_name ?? '',
-        note: lessonRow.note ?? ''
+        note: lessonRow.note ?? '',
+        homeworkText: lessonRow.homework_text ?? null
       },
       behaviorMarks,
       students
