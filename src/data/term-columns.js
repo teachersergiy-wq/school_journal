@@ -64,10 +64,10 @@ export function calculateSemesterSummary(studentId, term, ranges, topicData = {}
     // A not-yet-held control without a manual thematic grade is neither a grade nor a missing topic.
     if (manual == null && control.status !== 'held') continue;
     if (grade == null) { missing++; missingTopics.push({ lessonId: control.id, date: control.date,
-      number: control.continuousNumber ?? control.number }); continue; }
+      number: control.continuousNumber }); continue; }
     grades.push(grade);
     components.push({ lessonId: control.id, date: control.date,
-      number: control.continuousNumber ?? control.number, grade, weight,
+      number: control.continuousNumber, grade, weight,
       type: manual == null ? 'calculated' : 'manual' });
     weightedSum += grade * weight;
     weightSum += weight;
