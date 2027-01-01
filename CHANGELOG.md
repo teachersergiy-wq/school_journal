@@ -1,3 +1,9 @@
+## 2027-01-01 — T-126 grade font sizing
+
+- Increased only editable thematic, semester and annual grade values by 10%: 15.4px through 1023px and 19.8px from 1024px.
+- Kept regular lesson grade font sizes, cell dimensions, padding and line-height unchanged; average columns and unrelated summary values are excluded.
+- Added CSS regression tests for both responsive sizes and selector exclusions; bumped the app-shell service-worker cache.
+
 ## 2027-01-01 — T-124 planned sequence header
 
 - Removed the misplaced sticky offset from the planned-lesson table header so it remains in normal document flow above the first lesson.
