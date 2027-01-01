@@ -45,6 +45,11 @@ export function formatAverage(value) {
   return (Math.trunc(Number(value) * 100 + 1e-9) / 100).toFixed(2).replace('.', ',');
 }
 
+export function formatBreakdownNumber(value) {
+  if (value == null || !Number.isFinite(Number(value))) return '0';
+  return Number(value).toFixed(2).replace(/(?:\.0+|(?<=\.[0-9])0+)$/, '').replace('.', ',');
+}
+
 export function calculateSemesterSummary(studentId, term, ranges, topicData = {}) {
   let weight = 0.95, weightedSum = 0, weightSum = 0, missing = 0;
   const grades = [];
