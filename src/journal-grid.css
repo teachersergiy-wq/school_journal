@@ -302,3 +302,15 @@
  .journal-grid-compact .journal-grid-table tfoot .term-average-head button,
  .journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average button{font-size:9px}
 }
+
+
+/* T-129: readable, scrollable calculation breakdowns for every average column. */
+.average-breakdown-modal{max-height:min(88vh,760px);overflow-y:auto;overscroll-behavior:contain}
+.average-breakdown-list{display:grid;gap:6px;max-height:38vh;overflow-y:auto;margin:10px 0;padding:0;list-style:none}
+.average-breakdown-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:7px 9px;border:1px solid var(--line);border-radius:7px}
+.average-breakdown-list li span{font-size:13px;color:var(--tone-fg-687d8c,#687d8c)}
+.average-breakdown-list li strong{font-size:16px}
+.average-breakdown-total{padding:9px;border-radius:7px;background:var(--journal-summary-bg,#f1f3f5);font-size:13px}
+.average-breakdown-reason{padding:8px 10px;border-left:3px solid var(--tone-edge-b84e46,#b84e46);background:var(--journal-summary-bg,#f1f3f5)}
+.journal-grid-compact .term-average-cell button{width:100%;min-height:28px;padding:1px;border:0;border-radius:0;background:transparent;font:inherit;cursor:pointer}
+.journal-grid-compact .term-average-cell button:focus-visible{outline:2px solid var(--tone-edge-268d83,#268d83);outline-offset:-2px}
