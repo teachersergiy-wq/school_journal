@@ -30,7 +30,6 @@ export function hasTopicMark(mark) {
 }
 
 const whole = (n) => Math.max(1, Math.floor(n + 0.5 + 1e-9));
-const tenth = (n) => Math.floor(n * 10 + 0.5 + 1e-9) / 10;
 
 export function topicRanges(lessons) {
   const regular = lessons.filter((l) => l.kind === 'regular' && ['planned', 'held'].includes(l.status))
@@ -74,8 +73,8 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
     ? controlCell ?? (controls.find((a) => a.inJournal) ?? controls[0])?.value ?? null : null;
   const controlGrade = control.status === 'held' ? mark.makeupGrade ?? original : null;
   const weight = Number(control.controlWeight ?? 1.5);
-  const average = !n ? null : controlGrade != null ? tenth((weight * controlGrade + sum) / (weight + count))
-    : count ? tenth(sum / count) : null;
+  const average = control.status !== 'held' || !n ? null : controlGrade != null ? (weight * controlGrade + sum) / (weight + count)
+    : count ? sum / count : null;
   const calculated = {
     notebook: n ? whole(4 * (notebook + writing + homework) / n) : null,
     behavior: n ? whole(12 * quiet / n) : null,
