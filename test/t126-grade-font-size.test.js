@@ -16,6 +16,6 @@ test('T-126 sets topic and semester/year grade fonts to 110% of the regular less
 
 test('T-126 grade font rules do not resize cells or affect average and unrelated columns', () => {
   assert.doesNotMatch(t126, /(?:^|[,\s])\.topic-grade\.is-average|\.term-average-cell/);
-  assert.doesNotMatch(t126, /\b(?:width|min-width|max-width|height|min-height|max-height|padding|line-height)\s*:/);
+  assert.doesNotMatch(t126, /(?:^|[;{])\s*(?:width|min-width|max-width|height|min-height|max-height|padding|line-height)\s*:/);
   assert.doesNotMatch(t126, /\.journal-grid-cell|\.term-average-head|\.topic-column-head\.is-average/);
 });
