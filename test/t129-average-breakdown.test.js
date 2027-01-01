@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { calculateTopic, topicRanges } from '../src/data/topic-columns.js';
 import { calculateSemesterSummary, calculateSummaryAverages, formatAverage } from '../src/data/term-columns.js';
 import { topicCell } from '../src/topic-columns-ui.js';
-import { termCells } from '../src/term-columns-ui.js';
+import { bindTermColumns, termCells } from '../src/term-columns-ui.js';
 
 const first = { id: 't1', number: 1, startsOn: '2026-09-01', endsOn: '2026-12-24', name: 'І семестр' };
 const second = { id: 't2', number: 2, startsOn: '2027-01-11', endsOn: '2027-05-28', name: 'ІІ семестр' };
@@ -83,6 +83,7 @@ test('T-129: missing averages explain unheld control, three missing topics, miss
   assert.match(absent.breakdown.reason, /н/);
   const makeup = calculateTopic(absentRange, 's', { 'c1:s': { isAbsent: true, journalValue: 12 } }, { makeupGrade: 11 });
   assert.deepEqual(makeup.breakdown.components.map((item) => [item.type, item.grade, item.weight]), [['makeup', 11, 1.5]]);
+  assert.match(makeup.breakdown.reason, /відсутній на всіх проведених уроках теми/);
 });
 
 test('T-129: average cells are keyboard-operable buttons with breakdown hooks', () => {
@@ -100,4 +101,43 @@ test('T-129: average cells are keyboard-operable buttons with breakdown hooks', 
   assert.equal((term.match(/data-average-detail=/g) ?? []).length, 3);
   assert.match(term, /data-average-detail="yearAverage"/);
   assert.match(term, /data-average-detail="topicYearAverage"/);
+});
+
+
+test('T-129 REWORK: rendered semester breakdown formats five thematic weights and sums', () => {
+  const ranges = topicRanges([
+    control('c1', '2026-09-08'), control('c2', '2026-09-15'), control('c3', '2026-09-22'),
+    control('c4', '2026-09-29'), control('c5', '2026-10-06')
+  ]);
+  const marks = Object.fromEntries([8, 9, 10, 11, 12].map((grade, index) =>
+    ['c' + (index + 1) + ':s', { manualTopicGrade: grade }]));
+  const breakdown = calculateSemesterSummary('s', first, ranges, { records: {}, marks, weights: {} });
+  let click;
+  let html = '';
+  const closeButton = { addEventListener() {}, focus() {} };
+  const modal = { querySelector: () => closeButton, addEventListener() {} };
+  const button = {
+    dataset: { averageDetail: 'average', averageStudent: 's' },
+    addEventListener: (_event, handler) => { click = handler; },
+    focus() {}
+  };
+  const root = {
+    querySelectorAll: (selector) => selector === '[data-average-detail]' ? [button] : [],
+    insertAdjacentHTML: (_position, markup) => { html = markup; },
+    querySelector: () => modal
+  };
+  bindTermColumns({
+    root, term: first, year: 2026, journalId: 'j', repo: {}, redraw() {},
+    data: { averages: { s: { breakdown: { term: breakdown } } } },
+    students: [{ id: 's', fullName: 'Учень' }]
+  });
+  click();
+  assert.match(html, /× 0,95/);
+  assert.match(html, /× 1,05/);
+  assert.match(html, /× 1,1/);
+  assert.match(html, /× 1,15/);
+  assert.match(html, /Сума зважених оцінок:<\/strong> 53/);
+  assert.match(html, /Сума ваг:<\/strong> 5,25/);
+  assert.doesNotMatch(html, /1,1500000000000001/);
+  assert.doesNotMatch(html, /1\.1500000000000001/);
 });
