@@ -49,7 +49,7 @@ test('saving unchanged manual summary value does not write; clearing it does', a
   const cleared = await saveSummaryMarkIfChanged(repo, 'j', 's', scope, 9, '');
   assert.deepEqual(cleared, { changed: true, value: null });
   assert.equal(writes.length, 1);
-  assert.equal(writes[0][4], null);
+  assert.equal(writes[0][3], null);
 });
 
 test('absences count only the selected semester and ignore cancelled lessons', () => {
