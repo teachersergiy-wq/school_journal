@@ -35,7 +35,7 @@ export function termCells(studentId, term, year, data) {
     if (field === 'average' || field === 'yearAverage' || field === 'topicYearAverage') {
       const key = field === 'average' ? 'termAverage' : field;
       const value = data?.averages?.[studentId]?.[key];
-      return `<td class="term-column-cell term-average-cell"><button type="button" class="topic-grade is-calculated is-average" data-average-detail="${field}" data-average-student="${escapeHtml(studentId)}" aria-label="${escapeHtml(label + ', ' + studentId + ', ' + (value == null ? 'порожньо' : formatAverage(value)))}">${escapeHtml(formatAverage(value) || '·')}</button></td>`;
+      return `<td class="term-column-cell term-average-cell" aria-label="${escapeHtml(label + ', ' + (value == null ? 'порожньо' : formatAverage(value)))}"><button type="button" class="topic-grade is-calculated is-average" data-average-detail="${field}" data-average-student="${escapeHtml(studentId)}" aria-label="${escapeHtml(label + ', ' + studentId + ', ' + (value == null ? 'порожньо' : formatAverage(value)))}">${escapeHtml(formatAverage(value) || '·')}</button></td>`;
     }
     const { value, manual } = summaryGrade(field, studentId, term, year, data);
     return `<td class="term-column-cell"><button type="button" class="topic-grade ${manual ? 'is-manual' : 'is-calculated'}" data-summary-edit="${field}" data-summary-student="${escapeHtml(studentId)}" aria-label="${escapeHtml(label + ', ' + studentId + ', ' + (value ?? 'порожньо'))}">${escapeHtml(value ?? '·')}</button></td>`;
