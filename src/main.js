@@ -18,7 +18,7 @@ import { bindQuickJournal, renderTouchQuickPanel } from './quick-journal-ui.js';
 import { positionJournalAtPlannedLesson } from './data/journal-grid-position.js';
 import { loadJournalGridInputs } from './data/journal-grid-load.js';
 import { getLessonStatusActions, getLessonWorkTypePresentation, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
-import { lessonsForTerm, initialLessonListTarget, nextLessonId, canMarkLessonHeld } from './data/lesson-list.js';
+import { lessonsForTerm, initialLessonListTarget, nextLessonId, canMarkLessonHeld, lessonStatusEditAction } from './data/lesson-list.js';
 import { runJournalMarkChange as performJournalMarkChange, saveOnceWithRefresh as performSaveOnceWithRefresh } from './data/save-state.js';
 import { sequenceNeighbors, orderedLessonIds, createSequenceRequests, createLessonWrites, canMoveInSequence } from './data/sequence-nav.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
@@ -658,6 +658,8 @@ async function openLessonEditor(lessonId) {
   if (!lesson || !['planned', 'held'].includes(lesson.status)) return;
   const windowData = await repo.getLessonWindow(lessonId, s.journal.id);
   const { recordCount, assessmentCount } = getLessonImpact(windowData, repo.mode);
+  const guard = await repo.getLessonDeleteGuard(lessonId);
+  const statusAction = lessonStatusEditAction(lesson, guard.hasMarks, localIsoDate());
   const names = await repo.getKnownTeacherNames();
   const substitution = lesson.kind === 'substitution';
   app.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-lesson-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-labelledby="lesson-edit-title"><h2 id="lesson-edit-title">Редагувати урок</h2><form id="lesson-edit-form">
@@ -670,6 +672,11 @@ async function openLessonEditor(lessonId) {
     <label>Тема<input name="topic" maxlength="300" value="${esc(lesson.topic)}" placeholder="${esc(lesson.effectiveTopic ?? '')}"></label>
     <p class="muted" data-topic-hint>${lesson.kind === 'regular' ? 'Тема з плану (за замовчуванням)' : 'Введіть тему уроку.'}</p>
     <label>Примітка<input name="note" maxlength="300" value="${esc(lesson.note ?? '')}"></label>
+    <section class="lesson-edit-status" aria-label="Зміна статусу"><h3>Статус</h3><p class="muted">Поточний: ${lesson.status === 'held' ? 'Проведений' : 'Запланований'}</p>
+      <button type="button" class="secondary-button" data-edit-lesson-status="${statusAction?.action ?? ''}" ${statusAction?.disabled ? 'disabled' : ''}>${statusAction?.label ?? 'Статус недоступний'}</button>
+      ${statusAction?.hint ? '<p class="form-error" role="note">' + esc(statusAction.hint) + '</p>' : ''}
+      <p class="form-error" id="lesson-edit-status-error" role="alert" hidden></p>
+    </section>
     <p class="form-error" id="lesson-edit-error" role="alert" hidden></p><p class="lesson-confirm-note" id="lesson-edit-confirm" hidden></p>
     <div class="lesson-modal-actions"><button type="button" class="secondary-button" data-modal-close>Скасувати</button><button class="primary-button">Зберегти</button></div>
   </form></section></div>`);
@@ -692,6 +699,50 @@ async function openLessonEditor(lessonId) {
   form.elements.date.addEventListener('change', async () => fillSlots(await repo.getBellSlots(form.elements.date.value), form.elements.number.value));
   layer.querySelector('[data-modal-close]').addEventListener('click', () => layer.remove());
   layer.addEventListener('click', (event) => { if (event.target === layer) layer.remove(); });
+  layer.querySelector('[data-edit-lesson-status]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    const statusError = layer.querySelector('#lesson-edit-status-error');
+    const action = button.dataset.editLessonStatus;
+    if (!action || button.disabled) return;
+    if (action === 'mark-held' && !canMarkLessonHeld(lesson.date, localIsoDate())) {
+      statusError.textContent = 'Майбутній урок не можна позначити проведеним.';
+      statusError.hidden = false;
+      return;
+    }
+    if (action === 'restore-planned') {
+      try {
+        const latestGuard = await repo.getLessonDeleteGuard(lessonId);
+        if (latestGuard.hasMarks) {
+          statusError.textContent = 'Є учнівські позначки або оцінки. Видаліть їх, перш ніж повертати урок у заплановані.';
+          statusError.hidden = false;
+          return;
+        }
+      } catch (error) {
+        statusError.textContent = error.message || 'Не вдалося перевірити позначки уроку.';
+        statusError.hidden = false;
+        return;
+      }
+    }
+    const prompt = action === 'mark-held' ? 'Позначити цей урок проведеним?' : 'Повернути цей урок у заплановані?';
+    if (!window.confirm(prompt)) return;
+    button.disabled = true;
+    statusError.hidden = true;
+    try {
+      if (action === 'mark-held') await repo.markLessonHeld(lessonId);
+      else await repo.restoreLesson(lessonId);
+      layer.remove();
+      try { await refreshLessonViews(); render(); }
+      catch { render(); window.alert('Статус змінено, але не вдалося оновити список уроків.'); }
+    } catch (error) {
+      statusError.textContent = String(error?.message ?? '').includes('lesson_hold_future')
+        ? 'Майбутній урок не можна позначити проведеним.'
+        : String(error?.message ?? '').includes('lesson_restore_forbidden')
+          ? 'Урок із позначками не можна повернути в заплановані.'
+          : (error.message || 'Не вдалося змінити статус уроку.');
+      statusError.hidden = false;
+      button.disabled = false;
+    }
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(form));
