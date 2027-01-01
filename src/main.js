@@ -561,11 +561,6 @@ async function openLessonById(lessonId) {
   const tab = journalTabName();
   if (JOURNAL_TABS.includes(tab)) s.journalContext = rememberJournalTab(s.journalContext, tab, { lessonId });
   await quickQueue.whenIdle();
-  if (s.screen === 'lessons') {
-    await loadLessonListData(termId);
-    render();
-    return;
-  }
   if (s.screen === 'grid') {
     const scroll = app.querySelector('.journal-grid-scroll');
     s.gridScrollLeft = scroll?.scrollLeft ?? 0;
@@ -2178,6 +2173,11 @@ document.addEventListener('change', async (event) => {
   if (s.screen === 'plan-editor' && planEditorDirty() &&
       !window.confirm('Є незбережені зміни. Відкинути їх і перейти до іншого семестру?')) {
     select.value = s.journalContext.termId;
+    return;
+  }
+  if (s.screen === 'lessons') {
+    await loadLessonListData(termId);
+    render();
     return;
   }
   if (s.screen === 'grid') {
