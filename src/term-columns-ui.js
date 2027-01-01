@@ -1,4 +1,4 @@
-import { formatAverage, summaryKey, summaryScope, termColumns } from './data/term-columns.js';
+import { formatAverage, formatBreakdownNumber, summaryKey, summaryScope, termColumns } from './data/term-columns.js';
 import { validateTopicGrade } from './data/topic-columns.js';
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
@@ -44,7 +44,6 @@ export function termCells(studentId, term, year, data) {
 
 export function bindTermColumns({ root, term, year, data, journalId, repo, redraw, students = [] }) {
   const studentName = (id) => students.find((student) => student.id === id)?.fullName ?? id;
-  const weightText = (value) => String(value).replace('.', ',');
   root.querySelectorAll('[data-average-detail]').forEach((button) => button.addEventListener('click', () => {
     const field = button.dataset.averageDetail, studentId = button.dataset.averageStudent;
     const column = termColumns(term).find((item) => item.field === field);
@@ -57,13 +56,13 @@ export function bindTermColumns({ root, term, year, data, journalId, repo, redra
       const source = item.type === 'manual' ? ' · ручна' : item.type === 'calculated' ? ' · розрахована' : '';
       return '<li><span>' + escapeHtml(label + (date ? ' · ' + date : '') +
         (item.number == null ? '' : ' · №' + item.number) + source) + '</span><strong>' + escapeHtml(item.grade) +
-        '</strong><span>' + escapeHtml(item.weight == null ? 'без ваги' : '× ' + weightText(item.weight)) + '</span></li>';
+        '</strong><span>' + escapeHtml(item.weight == null ? 'без ваги' : '× ' + formatBreakdownNumber(item.weight)) + '</span></li>';
     }).join('') + '</ol>' : '<p class="muted">Немає складових оцінок.</p>';
     const total = breakdown?.average == null ? '—' : formatAverage(breakdown.average);
     const calculation = field === 'topicYearAverage'
-      ? '<strong>Сума оцінок:</strong> ' + escapeHtml(breakdown?.sum ?? 0) + ' · <strong>Кількість:</strong> ' + escapeHtml(breakdown?.count ?? 0)
-      : '<strong>Сума зважених оцінок:</strong> ' + escapeHtml(breakdown?.weightedSum ?? 0) +
-        ' · <strong>Сума ваг:</strong> ' + escapeHtml(breakdown?.weightSum ?? 0);
+      ? '<strong>Сума оцінок:</strong> ' + escapeHtml(formatBreakdownNumber(breakdown?.sum ?? 0)) + ' · <strong>Кількість:</strong> ' + escapeHtml(breakdown?.count ?? 0)
+      : '<strong>Сума зважених оцінок:</strong> ' + escapeHtml(formatBreakdownNumber(breakdown?.weightedSum ?? 0)) +
+        ' · <strong>Сума ваг:</strong> ' + escapeHtml(formatBreakdownNumber(breakdown?.weightSum ?? 0));
     root.insertAdjacentHTML('beforeend', '<div class="lesson-modal-backdrop" data-average-modal><section class="lesson-modal average-breakdown-modal" role="dialog" aria-modal="true" aria-label="' +
       escapeHtml(column?.label ?? 'Середня') + '"><h2>' + escapeHtml(column?.label ?? 'Середня') + '</h2><p><strong>Учень:</strong> ' +
       escapeHtml(studentName(studentId)) + '</p>' + rows +
