@@ -1,5 +1,5 @@
 import { calculateTopic, topicFields, topicRanges, validateControlWeight, validateTopicGrade } from './data/topic-columns.js';
-import { formatAverage } from './data/term-columns.js';
+import { formatAverage, formatBreakdownNumber } from './data/term-columns.js';
 
 const labels = { notebook: 'Зошит', behavior: 'Повед.', homework: 'Д/З', average: 'сер.', topic: 'Тема' };
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
@@ -33,7 +33,6 @@ export function topicCell({ lessonId, field }, studentId, ranges, data) {
 
 export function bindTopicColumns({ root, expanded, data, ranges, repo, redraw, students = [] }) {
   const studentName = (id) => students.find((student) => student.id === id)?.fullName ?? id;
-  const weightText = (value) => String(value).replace('.', ',');
   const breakdownRows = (components) => components.length
     ? '<ol class="average-breakdown-list">' + components.map((item) => {
       const date = item.date ? new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -41,7 +40,7 @@ export function bindTopicColumns({ root, expanded, data, ranges, repo, redraw, s
       const prefix = item.type === 'makeup' ? 'Перескладання' : item.type === 'control' ? 'Контрольна' : 'Урок';
       return '<li><span>' + escapeHtml(prefix + (date ? ' · ' + date : '') +
         (item.number == null ? '' : ' · №' + item.number)) + '</span><strong>' + escapeHtml(item.grade) +
-        '</strong><span>' + escapeHtml(item.weight == null ? 'без ваги' : '× ' + weightText(item.weight)) + '</span></li>';
+        '</strong><span>' + escapeHtml(item.weight == null ? 'без ваги' : '× ' + formatBreakdownNumber(item.weight)) + '</span></li>';
     }).join('') + '</ol>' : '<p class="muted">Немає складових оцінок.</p>';
   root.querySelectorAll('[data-topic-toggle]').forEach((button) => button.addEventListener('click', () => {
     const id = button.dataset.topicToggle;
@@ -63,8 +62,8 @@ export function bindTopicColumns({ root, expanded, data, ranges, repo, redraw, s
       ? '<p><strong>Учень:</strong> ' + escapeHtml(studentName(studentId)) + '</p>' +
         breakdownRows(breakdown.components) +
         (breakdown.reason ? '<p class="average-breakdown-reason" role="status">' + escapeHtml(breakdown.reason) + '</p>' : '') +
-        '<p class="average-breakdown-total"><strong>Сума зважених оцінок:</strong> ' + escapeHtml(breakdown.weightedSum) +
-        ' · <strong>Сума ваг:</strong> ' + escapeHtml(breakdown.weightSum) +
+        '<p class="average-breakdown-total"><strong>Сума зважених оцінок:</strong> ' + escapeHtml(formatBreakdownNumber(breakdown.weightedSum)) +
+        ' · <strong>Сума ваг:</strong> ' + escapeHtml(formatBreakdownNumber(breakdown.weightSum)) +
         ' · <strong>Середня:</strong> ' + escapeHtml(formatAverage(breakdown.average) || '—') + '</p>'
       : '';
     root.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-topic-modal><section class="lesson-modal average-breakdown-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}"><h2>${escapeHtml(title)}</h2>${details}<form data-topic-form><label>${field === 'average' ? 'Оцінка за перескладання' : 'Ручна оцінка'}<input name="grade" type="number" min="1" max="12" step="1" value="${escapeHtml(mark[fieldName])}"></label>${field === 'average' ? `<label>Вага W (порожньо — 1,5)<input name="weight" type="number" min="0.1" max="99.9" step="0.1" value="${escapeHtml(weight)}"></label>` : ''}<p data-topic-error role="alert" hidden></p><div class="lesson-modal-actions"><button type="button" data-topic-cancel>Скасувати</button><button type="submit">Зберегти</button></div></form></section></div>`);
