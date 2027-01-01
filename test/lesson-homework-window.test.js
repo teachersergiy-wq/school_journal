@@ -5,10 +5,12 @@ import {
   LESSON_HOMEWORK_TEMPLATE,
   applyLessonHomeworkTemplate,
   applySavedLessonHomework,
+  setLessonHomeworkError,
   renderPreservingLessonDrafts
 } from '../src/data/lesson-homework.js';
 import { createRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
+import { captureLessonDrafts, restoreLessonDrafts } from '../src/data/lesson-ui-state.js';
 
 test('mock lesson window returns teacher homework text saved through the shared method', async () => {
   const repo = createRepository({ dataSource: 'mock' });
@@ -128,4 +130,73 @@ test('lesson window wires homework template, preserving rerender and guarded sav
   assert.match(source, /renderPreservingLessonDrafts\(/);
   assert.match(source, /lessonWrites\.track\(repo\.saveLessonHomework\(lessonId, homeworkText\)\)/);
   assert.match(source, /applySavedLessonHomework\(s, lessonId, saved\)/);
+});
+
+test('save failure remains available to the re-rendered form for the same lesson', () => {
+  const state = {
+    screen: 'lesson',
+    lesson: { id: 'lesson-1' },
+    lessonHomeworkErrors: {}
+  };
+  assert.equal(setLessonHomeworkError(state, 'lesson-1', 'Network unavailable'), true);
+  // lessonWindow renders this lesson-scoped state into the current form after render().
+  assert.equal(state.lessonHomeworkErrors['lesson-1'], 'Network unavailable');
+  state.lesson = { id: 'lesson-2' };
+  assert.equal(setLessonHomeworkError(state, 'lesson-1', 'Still failed'), false);
+  assert.equal(state.lessonHomeworkErrors['lesson-1'], 'Still failed');
+  assert.equal(state.lessonHomeworkErrors['lesson-2'], undefined);
+});
+
+test('successful save updates the matching lesson in the list even off the lesson screen', () => {
+  const state = {
+    screen: 'lessons',
+    lesson: { id: 'another-lesson', homeworkText: 'other' },
+    windowData: { lesson: { id: 'another-lesson', homeworkText: 'other' } },
+    lessons: [
+      { id: 'saved-lesson', homeworkText: 'old' },
+      { id: 'another-lesson', homeworkText: 'other' }
+    ]
+  };
+  assert.equal(applySavedLessonHomework(state, 'saved-lesson', { homeworkText: 'new homework' }), false);
+  assert.equal(state.lessons[0].homeworkText, 'new homework');
+  assert.equal(state.lesson.homeworkText, 'other');
+  assert.equal(state.windowData.lesson.homeworkText, 'other');
+});
+
+test('lesson window homework uses window data as the authoritative value', async () => {
+  const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(source, /esc\(d\.lesson\?\.homeworkText \?\? s\.lesson\.homeworkText \?\? ''\)/);
+  assert.match(source, /setLessonHomeworkError\(s, lessonId/);
+});
+
+test('real lesson draft capture and restore preserves multiple student form fields', () => {
+  const makeField = (name, value, type = 'text') => ({ name, value, type, checked: false });
+  const originalForm = {
+    dataset: { formKey: 'student:student-1' },
+    elements: [
+      makeField('note', 'draft note'),
+      makeField('homework', 'partial'),
+      { ...makeField('boardRefused', '', 'checkbox'), checked: true }
+    ],
+    querySelector: () => null
+  };
+  const root = {
+    forms: [originalForm],
+    querySelectorAll: (selector) => selector === 'form[data-form-key]' ? root.forms : []
+  };
+  const drafts = captureLessonDrafts(root);
+  const rerenderedForm = {
+    dataset: { formKey: 'student:student-1' },
+    elements: [
+      makeField('note', 'server note'),
+      makeField('homework', ''),
+      makeField('boardRefused', '', 'checkbox')
+    ],
+    querySelector: () => null
+  };
+  root.forms = [rerenderedForm];
+  restoreLessonDrafts(root, drafts);
+  assert.equal(rerenderedForm.elements[0].value, 'draft note');
+  assert.equal(rerenderedForm.elements[1].value, 'partial');
+  assert.equal(rerenderedForm.elements[2].checked, true);
 });
