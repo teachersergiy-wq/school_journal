@@ -20,6 +20,7 @@ const SHELL_FILES = [
   './src/data/journals.js',
   './src/data/journal-context.js',
   './src/data/sequence-nav.js',
+  './src/data/lesson-list.js',
   './src/data/quick-journal.js',
   './src/data/lesson-work-type.js',
   './src/quick-journal-ui.js',
