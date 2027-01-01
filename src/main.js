@@ -969,10 +969,12 @@ async function lessonDates() {
   }
   app.querySelectorAll('[data-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.lesson)));
   app.querySelectorAll('[data-homework-form]').forEach((form) => {
-    form.elements.homeworkText.addEventListener('input', () => { s.homeworkDrafts[form.dataset.lessonId] = form.elements.homeworkText.value; });
+    const input = form.elements?.homeworkText;
+    if (!input) return;
+    input.addEventListener('input', () => { s.homeworkDrafts[form.dataset.lessonId] = input.value; });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      void saveLessonHomework(form.dataset.lessonId, form.elements.homeworkText);
+      void saveLessonHomework(form.dataset.lessonId, input);
     });
   });
   bindLessonContextTargets();
