@@ -30,3 +30,9 @@ export function applySavedLessonHomework(state, lessonId, saved) {
   if (state.windowData?.lesson?.id === lessonId) state.windowData.lesson.homeworkText = saved.homeworkText;
   return true;
 }
+
+export function setLessonHomeworkError(state, lessonId, message) {
+  state.lessonHomeworkErrors ??= {};
+  state.lessonHomeworkErrors[lessonId] = message;
+  return state.screen === 'lesson' && state.lesson?.id === lessonId;
+}
