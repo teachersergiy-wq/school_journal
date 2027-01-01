@@ -75,6 +75,7 @@ test('mock repository saves teacher homework and rejects future lesson holding',
 
 test('mock repository refuses to restore a held lesson with student marks', async () => {
   const repo = createRepository({ dataSource: 'mock' });
+  await repo.markLessonHeld('alg-13');
   await assert.rejects(repo.restoreLesson('alg-13'), /lesson_restore_forbidden/);
 });
 
