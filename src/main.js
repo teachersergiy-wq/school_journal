@@ -55,10 +55,11 @@ const refreshQuickSummaries = createQuickSummaryRefresh({
       s.gridTopics ? repo.getTopicJournalData(journalId, topicLessons) : null,
       term ? repo.getSummaryJournalData(journalId, term, s.journal.schoolYear, s.gridTerms) : null
     ]);
-    const summary = summaryData && s.gridTopics
-      ? { ...s.gridSummary, data: { ...summaryData, averages: calculateSummaryAverages(
-          (s.gridData?.students ?? []).map((student) => student.id), s.gridTerms, term,
-          s.journal.schoolYear, s.gridTopics.ranges, topics, summaryData.marks) } }
+    const summary = summaryData
+      ? { ...s.gridSummary, data: { ...summaryData, averages: s.gridTopics && topics
+          ? calculateSummaryAverages((s.gridData?.students ?? []).map((student) => student.id),
+              s.gridTerms, term, s.journal.schoolYear, s.gridTopics.ranges, topics, summaryData.marks)
+          : s.gridSummary?.data?.averages ?? {} } }
       : null;
     return { journalId, request, topics, summary };
   },
