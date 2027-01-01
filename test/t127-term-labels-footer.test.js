@@ -61,7 +61,7 @@ test('T-127 REWORK overrides average footer headings and their buttons at both b
     String.raw`\.journal-grid-compact \.journal-grid-table tfoot \.topic-column-head\.is-average button`
   ];
   for (const [breakpoint, size] of [['max-width:1023px', '7px'], ['min-width:1024px', '9px']]) {
-    const block = footer.match(new RegExp(String.raw`@media\\(\${breakpoint}\\)\\s*\\{([\\s\\S]*?)\\n\\}`))?.[1];
+    const block = footer.match(new RegExp(`@media\\\\(${breakpoint}\\\\)\\\\s*\\\\{([\\\\s\\\\S]*?)\\\\n\\\\}`))?.[1];
     assert.ok(block, `missing ${breakpoint} footer media block`);
     const selectorRule = block.match(/([^{}]+)\\{font-size:(7px|9px)\\}/g) ?? [];
     assert.ok(selectorRule.some((rule) =>
