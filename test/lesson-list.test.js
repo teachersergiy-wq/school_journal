@@ -122,3 +122,25 @@ test('homework save errors keep the typed draft and expose an alert', async () =
   assert.match(source, /class="form-error" data-homework-error role="alert"/);
   assert.ok(source.includes('value="${esc(homework)}"'));
 });
+
+test('homework save re-render captures and restores list scroll position for the same semester', async () => {
+  const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const start = source.indexOf('async function lessonDates() {');
+  const end = source.indexOf('async function openPlannedLessons', start);
+  const list = source.slice(start, end);
+  assert.match(list, /const previousList = app\.querySelector\('\[data-lesson-list\]'\)/);
+  assert.match(list, /previousList\.scrollTop/);
+  assert.match(list, /s\.lessonListRenderedTermId === s\.journalContext\.termId/);
+  assert.match(list, /list\.scrollTop = Math\.max\(0, Number\(s\.lessonListScrollTop\) \|\| 0\)/);
+  assert.match(list, /s\.lessonListRenderedTermId = s\.journalContext\.termId/);
+});
+
+test('adding a substitution reloads the selected semester through the sorted lesson-list loader', async () => {
+  const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const start = source.indexOf('await repo.addSubstitutionLesson(values);');
+  const end = source.indexOf("s.focusDate = values.date;", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = source.slice(start, end);
+  assert.match(handler, /await loadLessonListData\(s\.journalContext\.termId\)/);
+  assert.doesNotMatch(handler, /s\.lessons = await repo\.getLessons/);
+});
