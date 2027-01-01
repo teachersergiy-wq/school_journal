@@ -1,4 +1,5 @@
 import { settingsGearButton, renderSettingsContent, renderTopicJournalPicker, hasUnsavedSettingsWork, bindSettingsLinks, setupReturnTarget, settingsScreenFor, runSettingsSignOut, activateSettingsGear } from './settings-ui.js';
+import { applyLessonHomeworkTemplate, applySavedLessonHomework, renderPreservingLessonDrafts } from './data/lesson-homework.js';
 import { topicRanges } from './data/topic-columns.js';
 import { calculateSummaryAverages } from './data/term-columns.js';
 import { bindTopicColumns } from './topic-columns-ui.js';
@@ -1821,11 +1822,13 @@ async function openAddSubstitution() {
 }
 
 function renderLessonWindowPreservingDrafts() {
-  const drafts = captureLessonDrafts(app);
-  const focus = captureLessonFocus(document.activeElement);
-  render();
-  restoreLessonDrafts(app, drafts);
-  restoreLessonFocus(app, focus);
+  renderPreservingLessonDrafts({
+    captureDrafts: () => captureLessonDrafts(app),
+    captureFocus: () => captureLessonFocus(document.activeElement),
+    render,
+    restoreDrafts: (drafts) => restoreLessonDrafts(app, drafts),
+    restoreFocus: (focus) => restoreLessonFocus(app, focus)
+  });
 }
 
 async function saveLessonWindowHomework(form) {
@@ -1833,17 +1836,18 @@ async function saveLessonWindowHomework(form) {
   const errorBox = form.querySelector('[data-lesson-homework-error]');
   const controls = form.querySelectorAll('button, textarea');
   if (!input || form.dataset.saving === 'true') return;
+  const lessonId = s.lesson?.id;
+  const homeworkText = input.value;
+  if (!lessonId) return;
   form.dataset.saving = 'true';
   controls.forEach((control) => { control.disabled = true; });
   errorBox.hidden = true;
   try {
-    const saved = await repo.saveLessonHomework(s.lesson.id, input.value);
-    s.lesson.homeworkText = saved.homeworkText;
-    if (s.windowData?.lesson) s.windowData.lesson.homeworkText = saved.homeworkText;
-    const listed = s.lessons.find((lesson) => lesson.id === s.lesson.id);
-    if (listed) listed.homeworkText = saved.homeworkText;
-    render();
+    const saved = await lessonWrites.track(repo.saveLessonHomework(lessonId, homeworkText));
+    if (!applySavedLessonHomework(s, lessonId, saved)) return;
+    renderLessonWindowPreservingDrafts();
   } catch (error) {
+    if (s.screen !== 'lesson' || s.lesson?.id !== lessonId || !form.isConnected) return;
     errorBox.textContent = error.message || 'Не вдалося зберегти домашнє завдання.';
     errorBox.hidden = false;
     controls.forEach((control) => { control.disabled = false; });
@@ -1972,11 +1976,7 @@ function lessonWindow() {
     const homeworkForm = app.querySelector('[data-lesson-homework-form]');
     const homeworkInput = homeworkForm?.elements.homeworkText;
     homeworkInput?.addEventListener('focus', () => {
-      if (homeworkInput.value.trim()) return;
-      const template = 'Опрацювати §, виконати впр.';
-      homeworkInput.value = template;
-      const caret = template.indexOf('§') + 1;
-      homeworkInput.setSelectionRange(caret, caret);
+      applyLessonHomeworkTemplate(homeworkInput);
     });
     homeworkForm?.addEventListener('submit', (event) => {
       event.preventDefault();
