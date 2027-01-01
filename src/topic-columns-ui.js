@@ -31,7 +31,18 @@ export function topicCell({ lessonId, field }, studentId, ranges, data) {
   return `<td class="topic-column-cell"><button type="button" class="topic-grade ${manual ? 'is-manual' : 'is-calculated'} ${field === 'average' ? 'is-average' : ''}" data-topic-edit="${field}" data-topic-lesson="${escapeHtml(lessonId)}" data-topic-student="${escapeHtml(studentId)}" aria-label="${escapeHtml(label)}">${value == null ? '·' : escapeHtml(display)}</button></td>`;
 }
 
-export function bindTopicColumns({ root, expanded, data, ranges, repo, redraw }) {
+export function bindTopicColumns({ root, expanded, data, ranges, repo, redraw, students = [] }) {
+  const studentName = (id) => students.find((student) => student.id === id)?.fullName ?? id;
+  const weightText = (value) => String(value).replace('.', ',');
+  const breakdownRows = (components) => components.length
+    ? '<ol class="average-breakdown-list">' + components.map((item) => {
+      const date = item.date ? new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short', year: 'numeric' })
+        .format(new Date(item.date + 'T12:00:00')) : '';
+      const prefix = item.type === 'makeup' ? 'Перескладання' : item.type === 'control' ? 'Контрольна' : 'Урок';
+      return '<li><span>' + escapeHtml(prefix + (date ? ' · ' + date : '') +
+        (item.number == null ? '' : ' · №' + item.number)) + '</span><strong>' + escapeHtml(item.grade) +
+        '</strong><span>' + escapeHtml(item.weight == null ? 'без ваги' : '× ' + weightText(item.weight)) + '</span></li>';
+    }).join('') + '</ol>' : '<p class="muted">Немає складових оцінок.</p>';
   root.querySelectorAll('[data-topic-toggle]').forEach((button) => button.addEventListener('click', () => {
     const id = button.dataset.topicToggle;
     expanded.has(id) ? expanded.delete(id) : expanded.add(id);
@@ -43,8 +54,20 @@ export function bindTopicColumns({ root, expanded, data, ranges, repo, redraw })
     const mark = { ...(data.marks[key] ?? {}) };
     const weight = data.weights[lessonId] ?? null;
     const fieldName = field === 'average' ? 'makeupGrade' : topicFields[field];
-    const title = field === 'average' ? 'Перескладання та вага контрольної' : labels[field];
-    root.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-topic-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}"><h2>${escapeHtml(title)}</h2><form data-topic-form><label>${field === 'average' ? 'Оцінка за перескладання' : 'Ручна оцінка'}<input name="grade" type="number" min="1" max="12" step="1" value="${escapeHtml(mark[fieldName])}"></label>${field === 'average' ? `<label>Вага W (порожньо — 1,5)<input name="weight" type="number" min="0.1" max="99.9" step="0.1" value="${escapeHtml(weight)}"></label>` : ''}<p data-topic-error role="alert" hidden></p><div class="lesson-modal-actions"><button type="button" data-topic-cancel>Скасувати</button><button type="submit">Зберегти</button></div></form></section></div>`);
+    const title = field === 'average' ? 'сер.' : labels[field];
+    const range = ranges.get(lessonId);
+    const result = field === 'average' ? calculateTopic({ ...range,
+      control: { ...range.control, controlWeight: weight } }, studentId, data.records, mark) : null;
+    const breakdown = result?.breakdown;
+    const details = field === 'average'
+      ? '<p><strong>Учень:</strong> ' + escapeHtml(studentName(studentId)) + '</p>' +
+        breakdownRows(breakdown.components) +
+        (breakdown.reason ? '<p class="average-breakdown-reason" role="status">' + escapeHtml(breakdown.reason) + '</p>' : '') +
+        '<p class="average-breakdown-total"><strong>Сума зважених оцінок:</strong> ' + escapeHtml(breakdown.weightedSum) +
+        ' · <strong>Сума ваг:</strong> ' + escapeHtml(breakdown.weightSum) +
+        ' · <strong>Середня:</strong> ' + escapeHtml(formatAverage(breakdown.average) || '—') + '</p>'
+      : '';
+    root.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-topic-modal><section class="lesson-modal average-breakdown-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}"><h2>${escapeHtml(title)}</h2>${details}<form data-topic-form><label>${field === 'average' ? 'Оцінка за перескладання' : 'Ручна оцінка'}<input name="grade" type="number" min="1" max="12" step="1" value="${escapeHtml(mark[fieldName])}"></label>${field === 'average' ? `<label>Вага W (порожньо — 1,5)<input name="weight" type="number" min="0.1" max="99.9" step="0.1" value="${escapeHtml(weight)}"></label>` : ''}<p data-topic-error role="alert" hidden></p><div class="lesson-modal-actions"><button type="button" data-topic-cancel>Скасувати</button><button type="submit">Зберегти</button></div></form></section></div>`);
     const modal = root.querySelector('[data-topic-modal]');
     const form = modal.querySelector('[data-topic-form]');
     const error = modal.querySelector('[data-topic-error]');
