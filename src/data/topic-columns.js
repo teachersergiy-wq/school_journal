@@ -66,7 +66,7 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
       const numericGrade = Number(grade);
       sum += numericGrade; count++;
       components.push({ lessonId: lesson.id, date: lesson.date,
-        number: lesson.continuousNumber ?? lesson.number, grade: numericGrade, weight: 1, type: 'lesson' });
+        number: lesson.continuousNumber, grade: numericGrade, weight: 1, type: 'lesson' });
     }
   }
   const controlRecord = records[control.id + ':' + studentId] ?? {};
@@ -78,7 +78,7 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
   const controlGrade = control.status === 'held' ? mark.makeupGrade ?? original : null;
   const weight = Number(control.controlWeight ?? 1.5);
   if (controlGrade != null && control.status === 'held') components.push({
-    lessonId: control.id, date: control.date, number: control.continuousNumber ?? control.number,
+    lessonId: control.id, date: control.date, number: control.continuousNumber,
     grade: Number(controlGrade), weight, type: mark.makeupGrade != null ? 'makeup' : 'control'
   });
   const weightedSum = sum + (controlGrade != null && control.status === 'held' ? weight * Number(controlGrade) : 0);
