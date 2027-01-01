@@ -4,7 +4,7 @@ export function termColumns(term) {
   if (!term) return [];
   const first = [
     { field: 'absences', label: 'Пропуски' },
-    { field: 'average', label: term.number === 1 ? 'сер. І семестр' : 'сер. ІІ семестр' },
+    { field: 'average', label: term.number === 1 ? 'сер. І с-тр' : 'сер. ІІ с-тр' },
     { field: 'term', label: term.number === 1 ? 'І семестр' : 'ІІ семестр' }
   ];
   return term.number === 1

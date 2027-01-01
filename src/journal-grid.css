@@ -280,3 +280,17 @@
  .journal-grid-compact .journal-grid-table .topic-grade[data-topic-edit="topic"],
  .journal-grid-compact .journal-grid-table .term-column-cell .topic-grade[data-summary-edit]{font-size:19.8px}
 }
+
+
+/* T-127: keep absent markers inside their desktop cell and shrink the full footer row. */
+@media(max-width:1023px){
+ .journal-grid-compact .journal-grid-table tfoot td,
+ .journal-grid-compact .journal-grid-table tfoot th,
+ .journal-grid-compact .journal-grid-table tfoot .journal-grid-student{font-size:7px}
+}
+@media(min-width:1024px){
+ .journal-grid-compact .journal-grid-cell.is-absent{width:32px;min-width:32px}
+ .journal-grid-compact .journal-grid-table tfoot td,
+ .journal-grid-compact .journal-grid-table tfoot th,
+ .journal-grid-compact .journal-grid-table tfoot .journal-grid-student{font-size:9px}
+}

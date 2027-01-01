@@ -1,3 +1,10 @@
+## 2027-01-01 — T-127 term labels, absence borders and footer typography
+
+- Shortened the semester average column labels to «сер. І с-тр» and «сер. ІІ с-тр»; generated headers, cell accessibility labels and summary-dialog titles use the same source labels.
+- Reduced all journal footer text, including «Номер уроку» and lesson numbers, to 7px through 1023px and 9px from 1024px.
+- Narrowed only the desktop absence button by 1px so the table cell's right border remains visible; lesson column widths and row geometry are unchanged.
+- Added regression coverage for labels, accessible output, CSV export compatibility, footer font sizes and absent-cell geometry. Bumped the app-shell service-worker cache.
+
 ## 2027-01-01 — T-126 grade font sizing
 
 - Increased only editable thematic, semester and annual grade values by 10%: 15.4px through 1023px and 19.8px from 1024px.

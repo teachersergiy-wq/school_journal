@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
-const t126 = css.slice(css.lastIndexOf('/* T-126:'));
+const t126Start = css.lastIndexOf('/* T-126:');
+const t127Start = css.lastIndexOf('/* T-127:');
+const t126 = css.slice(t126Start, t127Start > t126Start ? t127Start : undefined);
 
 const gradeSelector = String.raw`\.journal-grid-compact \.journal-grid-table \.topic-grade\[data-topic-edit="topic"\],\s*\.journal-grid-compact \.journal-grid-table \.term-column-cell \.topic-grade\[data-summary-edit\]`;
 
