@@ -54,19 +54,17 @@ test('T-127 footer uses half-size text at both breakpoints without changing tabl
 test('T-127 REWORK overrides average footer headings and their buttons at both breakpoints', async () => {
   const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
   const footer = css.slice(css.lastIndexOf('/* T-127:'));
-  const averageSelectors = [
-    String.raw`\.journal-grid-compact \.journal-grid-table tfoot \.term-average-head`,
-    String.raw`\.journal-grid-compact \.journal-grid-table tfoot \.topic-column-head\.is-average`,
-    String.raw`\.journal-grid-compact \.journal-grid-table tfoot \.term-average-head button`,
-    String.raw`\.journal-grid-compact \.journal-grid-table tfoot \.topic-column-head\.is-average button`
-  ];
+  const selectorGroup = [
+    '.journal-grid-compact .journal-grid-table tfoot .term-average-head',
+    '.journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average',
+    '.journal-grid-compact .journal-grid-table tfoot .term-average-head button',
+    '.journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average button'
+  ].join(', ');
   for (const [breakpoint, size] of [['max-width:1023px', '7px'], ['min-width:1024px', '9px']]) {
     const block = footer.match(new RegExp(`@media\\\\(${breakpoint}\\\\)\\\\s*\\\\{([\\\\s\\\\S]*?)\\\\n\\\\}`))?.[1];
     assert.ok(block, `missing ${breakpoint} footer media block`);
-    const selectorRule = block.match(/([^{}]+)\\{font-size:(7px|9px)\\}/g) ?? [];
-    assert.ok(selectorRule.some((rule) =>
-      averageSelectors.every((selector) => rule.includes(selector.replaceAll('\\\\', ''))) &&
-      rule.endsWith(`{font-size:${size}}`)
-    ), `average footer headings and buttons must use ${size} at ${breakpoint}`);
+    const normalized = block.replace(/\\s+/g, ' ');
+    assert.ok(normalized.includes(`${selectorGroup}{font-size:${size}}`),
+      `average footer headings and buttons must use ${size} at ${breakpoint}`);
   }
 });
