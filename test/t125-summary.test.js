@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateSemesterSummary, calculateSummaryAverages, formatAverage } from '../src/data/term-columns.js';
+import { calculateSemesterSummary, calculateSummaryAverages, formatAverage, roundSummaryGrade } from '../src/data/term-columns.js';
 import { topicRanges } from '../src/data/topic-columns.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
+import { MockJournalRepository } from '../src/data.js';
 
 const first = { id: 't1', number: 1, startsOn: '2026-09-01', endsOn: '2026-12-24' };
 const second = { id: 't2', number: 2, startsOn: '2027-01-11', endsOn: '2027-05-28' };
@@ -71,6 +72,53 @@ test('D19: annual average uses entered or calculated semester grades; thematic y
   assert.equal(formatAverage(averages.s.yearAverage), '9,51');
   assert.equal(averages.s.yearGrade, 10);
   assert.equal(averages.s.topicYearAverage, 9);
+});
+
+
+test('D19: thematic grades 8, 9, 10 produce 9,03 and semester grade 9', () => {
+  const ranges = topicRanges([
+    control('a', '2026-10-01'), control('b', '2026-10-08'), control('c', '2026-10-15')
+  ]);
+  const result = calculateSemesterSummary('s', first, ranges, {
+    records: {}, weights: {}, marks: {
+      'a:s': { manualTopicGrade: 8 }, 'b:s': { manualTopicGrade: 9 }, 'c:s': { manualTopicGrade: 10 }
+    }
+  });
+  assert.equal(formatAverage(result.average), '9,03');
+  assert.equal(roundSummaryGrade(result.average), 9);
+});
+
+test('D19: averages truncate to two decimals and topic rounds once from the exact value', () => {
+  assert.equal(formatAverage(6.478), '6,47');
+  assert.equal(roundSummaryGrade(6.478), 6);
+});
+
+test('D19: no calculated grade in one semester leaves annual average and grade empty', () => {
+  const ranges = topicRanges([control('a', '2026-10-01')]);
+  const averages = calculateSummaryAverages(['s'], [first, second], second, 2026, ranges,
+    { records: {}, weights: {}, marks: { 'a:s': { manualTopicGrade: 8 } } }, {});
+  assert.equal(averages.s.yearAverage, null);
+  assert.equal(averages.s.yearGrade, null);
+});
+
+test('D19: mock repository topic data produces the same semester average', async () => {
+  const repository = new MockJournalRepository();
+  const grades = [8, 9, 10];
+  const dates = ['2026-12-19', '2026-12-20', '2026-12-21'];
+  for (let i = 0; i < grades.length; i++) {
+    const lesson = await repository.createLesson('algebra-8a', {
+      date: dates[i], number: 10, topic: 'T-125 topic ' + (i + 1)
+    });
+    await repository.setLessonWorkType(lesson.id, 'control');
+    await repository.markLessonHeld(lesson.id);
+    await repository.saveTopicMark(lesson.id, 'student-01', { manualTopicGrade: grades[i] });
+  }
+  const lessons = await repository.getLessons('algebra-8a');
+  const term = (await repository.getTerms()).find((item) => item.number === 1);
+  const data = await repository.getTopicJournalData('algebra-8a', lessons);
+  const result = calculateSemesterSummary('student-01', term, topicRanges(lessons), data);
+  assert.equal(formatAverage(result.average), '9,03');
+  assert.equal(roundSummaryGrade(result.average), 9);
 });
 
 test('D19: semester II summary query retrieves both semester marks and annual marks', async () => {
