@@ -90,7 +90,8 @@ export function calculateSummaryAverages(studentIds, terms, selectedTerm, school
   for (const studentId of studentIds) {
     const byTerm = new Map(orderedTerms.map((term) => [term.id,
       calculateSemesterSummary(studentId, term, ranges, topicData)]));
-    const selected = byTerm.get(selectedTerm?.id) ?? { average: null, missing: 0, grades: [] };
+    const selectedStats = selectedTerm ? byTerm.get(selectedTerm.id) : null;
+    const selected = selectedStats ?? { average: null, missing: 0, grades: [] };
     const first = orderedTerms.find((term) => term.number === 1);
     const second = orderedTerms.find((term) => term.number === 2);
     const firstStats = first ? byTerm.get(first.id) : null;
@@ -131,7 +132,7 @@ export function calculateSummaryAverages(studentIds, terms, selectedTerm, school
       breakdown: {
         term: { components: selected.components ?? [], missing: selected.missing ?? 0,
           weightedSum: selected.weightedSum ?? 0, weightSum: selected.weightSum ?? 0,
-          average: selected.average, reason: selected.reason ?? 'Немає даних за семестр.' },
+          average: selected.average, reason: selectedStats ? selected.reason : 'Немає даних за семестр.' },
         year: { components: yearComponents, weightedSum: yearComponents.reduce((sum, item) => sum + item.grade * item.weight, 0),
           weightSum: yearComponents.reduce((sum, item) => sum + item.weight, 0), average: yearAverage, reason: yearReason },
         topicYear: { components: topicYearComponents,
