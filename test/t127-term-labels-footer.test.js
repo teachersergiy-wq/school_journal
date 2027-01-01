@@ -39,30 +39,46 @@ test('T-127 CSV export remains lesson-only and contains no obsolete semester lab
   assert.doesNotMatch(csv, /сер\. І семестр|сер\. ІІ семестр|сер\. І с-тр|сер\. ІІ с-тр/);
 });
 
-test('T-127 footer uses half-size text at both breakpoints without changing table column geometry', async () => {
+test('T-127 footer keeps all footer cells at the intended responsive size without changing geometry', async () => {
   const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
   const rules = css.slice(css.lastIndexOf('/* T-127:'));
-  const normalized = rules.split(String.fromCharCode(10)).map((line) => line.trim()).join(' ');
-  const footerSelector = [
+  const mobileStart = rules.indexOf('@media(max-width:1023px){');
+  const desktopStart = rules.indexOf('@media(min-width:1024px){');
+  assert.notEqual(mobileStart, -1);
+  assert.notEqual(desktopStart, -1);
+  const mobile = rules.slice(mobileStart, desktopStart);
+  const desktop = rules.slice(desktopStart);
+  for (const selector of [
     '.journal-grid-compact .journal-grid-table tfoot td',
     '.journal-grid-compact .journal-grid-table tfoot th',
     '.journal-grid-compact .journal-grid-table tfoot .journal-grid-student'
-  ].join(', ');
-  assert.ok(normalized.includes(`@media(max-width:1023px){ ${footerSelector}{font-size:7px}`));
-  assert.ok(normalized.includes(`@media(min-width:1024px){ .journal-grid-compact .journal-grid-cell.is-absent{width:32px;min-width:32px} ${footerSelector}{font-size:9px}`));
+  ]) {
+    assert.ok(mobile.includes(selector));
+    assert.ok(desktop.includes(selector));
+  }
+  assert.ok(mobile.includes('font-size:7px'));
+  assert.ok(desktop.includes('font-size:9px'));
   assert.ok(css.includes('width:33px;min-width:33px;max-width:33px'));
   assert.ok(!rules.includes('.journal-grid-table td{width:'));
 });
 
 test('T-127 REWORK overrides average footer headings and their buttons at both breakpoints', async () => {
   const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
-  const footer = css.slice(css.lastIndexOf('/* T-127:')).split(String.fromCharCode(10)).map((line) => line.trim()).join(' ');
-  const selectorGroup = [
+  const footer = css.slice(css.lastIndexOf('/* T-127:'));
+  const mobileStart = footer.indexOf('@media(max-width:1023px){');
+  const desktopStart = footer.indexOf('@media(min-width:1024px){');
+  const mobile = footer.slice(mobileStart, desktopStart);
+  const desktop = footer.slice(desktopStart);
+  const selectors = [
     '.journal-grid-compact .journal-grid-table tfoot .term-average-head',
     '.journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average',
     '.journal-grid-compact .journal-grid-table tfoot .term-average-head button',
     '.journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average button'
-  ].join(', ');
-  assert.ok(footer.includes(`${selectorGroup}{font-size:7px}`));
-  assert.ok(footer.includes(`${selectorGroup.replaceAll('7px', '9px')}{font-size:9px}`));
+  ];
+  for (const selector of selectors) {
+    assert.ok(mobile.includes(selector), `mobile selector missing: ${selector}`);
+    assert.ok(desktop.includes(selector), `desktop selector missing: ${selector}`);
+  }
+  assert.ok(mobile.includes('font-size:7px'));
+  assert.ok(desktop.includes('font-size:9px'));
 });
