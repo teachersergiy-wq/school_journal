@@ -82,7 +82,9 @@ test('mock repository refuses to restore a held lesson with student marks', asyn
 test('lesson list layout confines scrolling to the list and permits two-line mobile topics', async () => {
   const css = await readFile(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.lesson-list-page\s*\{[^}]*overflow:hidden/);
-  assert.match(css, /\.lesson-list-scroll\s*\{[^}]*overflow-y:auto/);
+  assert.match(css, /\.lesson-list-scroll\s*\{[^}]*position:relative[^}]*overflow-y:auto/);
+  assert.match(css, /\.lesson-list-page\s*\{[^}]*height:calc\(100dvh - 294px\)/);
+  assert.match(css, /@media\(min-width:1024px\)\{\.lesson-list-page\{height:calc\(100dvh - 194px\)\}\}/);
   assert.match(css, /@media\(max-width:640px\)[\s\S]*?\.lesson-row-topic\s*\{[^}]*-webkit-line-clamp:2/);
 });
 
