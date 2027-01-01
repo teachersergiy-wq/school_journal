@@ -949,7 +949,7 @@ async function lessonDates() {
         <span class="lesson-row-topic" title="${esc(topic)}">${esc(topic)}${kindLabel ? ' <small class="lesson-kind-badge">' + kindLabel + '</small>' : ''}</span>
       </button>
       <form class="lesson-homework-form" data-homework-form data-lesson-id="${esc(lesson.id)}">
-        <label class="visually-hidden" for="homework-${esc(lesson.id)}">Домашнє завдання до уроку ${esc(dateLabel)}</label>
+        <label class="sr-only" for="homework-${esc(lesson.id)}">Домашнє завдання до уроку ${esc(dateLabel)}</label>
         <input id="homework-${esc(lesson.id)}" name="homeworkText" type="text" maxlength="500" placeholder="Домашнє завдання" value="${esc(homework)}" ${saving ? 'disabled' : ''}>
         <button type="submit" class="secondary-button" ${saving ? 'disabled' : ''}>${saving ? 'Збереження…' : 'Зберегти'}</button>
         <p class="form-error" data-homework-error role="alert" ${error ? '' : 'hidden'}>${esc(error)}</p>
