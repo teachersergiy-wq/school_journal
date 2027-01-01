@@ -266,3 +266,5 @@
 - Format all weights and calculation sums in average breakdown dialogs to at most two decimals with a decimal comma; preserve the D19 calculation.
 - Restore the term/year average button font size to the original cell scale without shrinking the cell.
 - Explain the all-lessons-absent case even when a makeup grade is present; add rendered-output regression coverage for five thematic grades.
+
+- T-129 follow-up: keep the semester breakdown reason `null` when valid grades produce an average; show the no-data fallback only when the selected semester is absent. Add coverage for all three non-empty average breakdowns.
