@@ -22,7 +22,7 @@ export function nextLessonId(lessons, slotsByDate, now = new Date()) {
 }
 
 export function canMarkLessonHeld(lessonDate, today) {
-  return /^\\d{4}-\\d{2}-\\d{2}$/.test(String(lessonDate ?? '')) && lessonDate <= today;
+  return typeof lessonDate === 'string' && lessonDate.length === 10 && lessonDate[4] === '-' && lessonDate[7] === '-' && lessonDate <= today;
 }
 
 export function normalizeLessonHomework(value) {
