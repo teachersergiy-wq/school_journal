@@ -42,7 +42,7 @@ test('T-127 CSV export remains lesson-only and contains no obsolete semester lab
 test('T-127 footer uses half-size text at both breakpoints without changing table column geometry', async () => {
   const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
   const rules = css.slice(css.lastIndexOf('/* T-127:'));
-  const normalized = rules.split('\\n').map((line) => line.trim()).join(' ');
+  const normalized = rules.split(String.fromCharCode(10)).map((line) => line.trim()).join(' ');
   const footerSelector = [
     '.journal-grid-compact .journal-grid-table tfoot td',
     '.journal-grid-compact .journal-grid-table tfoot th',
@@ -56,7 +56,7 @@ test('T-127 footer uses half-size text at both breakpoints without changing tabl
 
 test('T-127 REWORK overrides average footer headings and their buttons at both breakpoints', async () => {
   const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
-  const footer = css.slice(css.lastIndexOf('/* T-127:')).split('\\n').map((line) => line.trim()).join(' ');
+  const footer = css.slice(css.lastIndexOf('/* T-127:')).split(String.fromCharCode(10)).map((line) => line.trim()).join(' ');
   const selectorGroup = [
     '.journal-grid-compact .journal-grid-table tfoot .term-average-head',
     '.journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average',
