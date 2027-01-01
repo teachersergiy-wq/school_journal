@@ -1,3 +1,10 @@
+## 2027-01-01 — T-123 lessons list, homework and status (D18)
+
+- Show only the selected semester's lessons, in chronological order; open the list at the oldest planned lesson (or the last lesson if none are planned).
+- Rebuild the lesson rows with continuous number, day/month, topic and inline editable teacher homework text; preserve typed homework on save errors.
+- Highlight the first lesson that has not yet ended, using its bell-slot end time; keep scrolling inside the lesson list only.
+- Keep the lesson action menu with open/edit/delete protections; add confirmed planned ↔ held status changes with future-date and marks guards.
+- Add matching mock repository support for homework text and the future-hold rule; no database schema changes.
 ## 2027-01-01 — T-122 lessons header and add-lesson dialog (D18)
 
 - Unify the journal header across tabs with class, subject and shared semester context; remove duplicate journal heading rows.
