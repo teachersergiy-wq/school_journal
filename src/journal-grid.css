@@ -259,3 +259,13 @@
  .journal-grid-page.has-touch-quick{padding-bottom:calc(190px + env(safe-area-inset-bottom))}
  .has-touch-quick .journal-grid-compact{max-height:min(70vh,calc(100dvh - 220px))}
 }
+
+
+/* T-125 / D19: thematic and expandable topic columns use a quiet surface. */
+.journal-grid-compact .journal-grid-table .topic-column-head,
+.journal-grid-compact .journal-grid-table .topic-column-cell{background-color:var(--journal-summary-bg,#f1f3f5)}
+.journal-grid-compact .journal-grid-table .topic-grade.is-calculated{color:var(--journal-summary-calculated,#65727c)}
+.journal-grid-compact .journal-grid-table .topic-grade.is-average,
+.journal-grid-compact .journal-grid-table .term-average-cell{font-size:85%}
+.journal-grid-compact .journal-grid-table .term-average-head,
+.journal-grid-compact .journal-grid-table .topic-column-head.is-average{font-size:85%}

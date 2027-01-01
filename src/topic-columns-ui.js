@@ -1,4 +1,5 @@
 import { calculateTopic, topicFields, topicRanges, validateControlWeight, validateTopicGrade } from './data/topic-columns.js';
+import { formatAverage } from './data/term-columns.js';
 
 const labels = { notebook: 'Зошит', behavior: 'Повед.', homework: 'Д/З', average: 'сер.', topic: 'Тема' };
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
@@ -15,7 +16,7 @@ export function topicHeader({ lessonId, field }, expanded) {
   const label = field === 'topic'
     ? `<button type="button" data-topic-toggle="${escapeHtml(lessonId)}" aria-expanded="${Boolean(expanded?.has(lessonId))}" aria-label="Тема, показати або сховати підсумки">${text}</button>`
     : text;
-  return `<th scope="col" class="topic-column-head">${label}</th>`;
+  return `<th scope="col" class="topic-column-head ${field === 'average' ? 'is-average' : ''}">${label}</th>`;
 }
 
 export function topicCell({ lessonId, field }, studentId, ranges, data) {
@@ -26,7 +27,8 @@ export function topicCell({ lessonId, field }, studentId, ranges, data) {
   const value = result.values[field];
   const manual = field !== 'average' && result.manual[topicFields[field]] != null;
   const label = labels[field] + ', ' + (value ?? 'порожньо') + ', ' + studentId;
-  return `<td class="topic-column-cell"><button type="button" class="topic-grade ${manual ? 'is-manual' : 'is-calculated'}" data-topic-edit="${field}" data-topic-lesson="${escapeHtml(lessonId)}" data-topic-student="${escapeHtml(studentId)}" aria-label="${escapeHtml(label)}">${value == null ? '·' : escapeHtml(value)}</button></td>`;
+  const display = field === 'average' ? formatAverage(value) : value;
+  return `<td class="topic-column-cell"><button type="button" class="topic-grade ${manual ? 'is-manual' : 'is-calculated'} ${field === 'average' ? 'is-average' : ''}" data-topic-edit="${field}" data-topic-lesson="${escapeHtml(lessonId)}" data-topic-student="${escapeHtml(studentId)}" aria-label="${escapeHtml(label)}">${value == null ? '·' : escapeHtml(display)}</button></td>`;
 }
 
 export function bindTopicColumns({ root, expanded, data, ranges, repo, redraw }) {

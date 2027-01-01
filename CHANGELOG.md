@@ -1,3 +1,17 @@
+## 2027-01-01 — T-125 REWORK
+
+- Average display truncation now uses a small floating-point tolerance before `Math.trunc`.
+- Summary edit dialog displays only the manual value in the input and the calculated grade as a placeholder; unchanged saves skip persistence.
+- Annual lesson loading is covered by the summary error boundary, so a failed fetch does not prevent the journal grid from rendering.
+- Added regression tests for truncation edge cases, manual-vs-calculated input, and no-op summary writes.
+
+## 2027-01-01 — T-125 semester and annual summary columns (D19)
+
+- Added weighted semester averages, the annual semester average, and the simple annual thematic average with the D19 missing-topic rules.
+- Calculated topic averages now retain full precision; the visible «сер.» value is truncated to two decimals and «Тема» is rounded once from the exact value.
+- Semester II loads both semesters' thematic and manual semester marks for the same school year. Calculated semester/year values remain derived and are never persisted to `summary_marks`; clearing a manual value restores its calculated default.
+- Added matching mock and Supabase summary behavior, theme-aware summary surfaces, regression tests, and a service-worker cache version bump. No database schema changes.
+
 ## 2027-01-01 — T-123 lessons list, homework and status (D18)
 
 - Show only the selected semester's lessons, in chronological order; open the list at the oldest planned lesson (or the last lesson if none are planned).

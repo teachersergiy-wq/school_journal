@@ -1,5 +1,6 @@
 import { settingsGearButton, renderSettingsContent, renderTopicJournalPicker, hasUnsavedSettingsWork, bindSettingsLinks, setupReturnTarget, settingsScreenFor, runSettingsSignOut, activateSettingsGear } from './settings-ui.js';
 import { topicRanges } from './data/topic-columns.js';
+import { calculateSummaryAverages } from './data/term-columns.js';
 import { bindTopicColumns } from './topic-columns-ui.js';
 import { bindTermColumns } from './term-columns-ui.js';
 import { captureQuickGridView, createQuickSummaryRefresh, restoreQuickGridFocus } from './data/quick-summary-refresh.js';
@@ -49,10 +50,17 @@ const refreshQuickSummaries = createQuickSummaryRefresh({
   isCurrent: () => s.screen === 'grid' && Boolean(s.gridSummary || s.gridTopics),
   load: async () => {
     const journalId = s.journal.id, term = s.gridSummary?.term, request = s.gridRequest;
-    const [topics, summary] = await Promise.all([
-      s.gridTopics ? repo.getTopicJournalData(journalId, s.lessons) : null,
-      term ? repo.getSummaryJournalData(journalId, term, s.journal.schoolYear) : null
+    const topicLessons = s.gridTopics?.lessons ?? s.lessons;
+    const [topics, summaryData] = await Promise.all([
+      s.gridTopics ? repo.getTopicJournalData(journalId, topicLessons) : null,
+      term ? repo.getSummaryJournalData(journalId, term, s.journal.schoolYear, s.gridTerms) : null
     ]);
+    const summary = summaryData
+      ? { ...s.gridSummary, data: { ...summaryData, averages: s.gridTopics && topics
+          ? calculateSummaryAverages((s.gridData?.students ?? []).map((student) => student.id),
+              s.gridTerms, term, s.journal.schoolYear, s.gridTopics.ranges, topics, summaryData.marks)
+          : s.gridSummary?.data?.averages ?? {} } }
+      : null;
     return { journalId, request, topics, summary };
   },
   apply: ({ journalId, request, topics, summary }) => {
@@ -1363,11 +1371,25 @@ async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId 
   const range = { from: term.startsOn, to: term.endsOn };
   const [data, lessons] = await loadJournalGridInputs(repo, { journalId, ...range });
   let topics = null, topicError = '', summary = null, summaryError = '';
+  const yearStart = terms[0]?.startsOn ?? term.startsOn;
+  const yearEnd = terms.at(-1)?.endsOn ?? term.endsOn;
   try {
-    topics = { ranges: topicRanges(lessons), data: await repo.getTopicJournalData(journalId, lessons) };
-  } catch (error) { topicError = error.message || 'Не вдалося завантажити підсумки тем.'; }
+    const yearLessons = (await repo.getLessons(journalId)).filter((lesson) =>
+      lesson.date >= yearStart && lesson.date <= yearEnd);
+    const ranges = topicRanges(yearLessons);
+    const topicData = await repo.getTopicJournalData(journalId, yearLessons);
+    topics = { ranges, data: topicData, lessons: yearLessons };
+  } catch (error) {
+    topicError = error.message
+      ? 'Не вдалося завантажити підсумки: ' + error.message
+      : 'Не вдалося завантажити підсумки тем.';
+  }
   try {
-    summary = { term, year: s.journal.schoolYear, data: await repo.getSummaryJournalData(journalId, term, s.journal.schoolYear) };
+    const summaryData = await repo.getSummaryJournalData(journalId, term, s.journal.schoolYear, terms);
+    summary = { term, year: s.journal.schoolYear, data: { ...summaryData, averages: topics
+      ? calculateSummaryAverages(data.students.map((student) => student.id), terms, term,
+          s.journal.schoolYear, topics.ranges, topics.data, summaryData.marks)
+      : {} } };
   } catch (error) { summaryError = error.message || 'Не вдалося завантажити підсумки семестру.'; }
   if (request !== s.gridRequest || s.journal?.id !== journalId) return false;
   const validFocus = lessons.some(lesson => lesson.id === focusLessonId) ? focusLessonId : null;
@@ -1477,6 +1499,9 @@ function journalGrid() {
   if (s.gridTopics) {
     bindTopicColumns({ root: app, expanded: s.topicExpanded ??= new Set(), data: s.gridTopics.data,
       ranges: s.gridTopics.ranges, repo, redraw: (focus) => {
+        if (s.gridSummary && s.gridTopics) s.gridSummary.data.averages = calculateSummaryAverages(
+          (s.gridData?.students ?? []).map((student) => student.id), s.gridTerms, s.gridSummary.term,
+          s.gridSummary.year, s.gridTopics.ranges, s.gridTopics.data, s.gridSummary.data.marks);
         const scroll = app.querySelector('.journal-grid-scroll');
         s.gridScrollLeft = scroll?.scrollLeft ?? 0; s.gridScrollTop = scroll?.scrollTop ?? 0;
         s.gridRestoreScroll = true; s.gridRestoreFocus = null; render();
@@ -1498,6 +1523,9 @@ function journalGrid() {
   }
   if (s.gridSummary) {
     bindTermColumns({ root: app, ...s.gridSummary, repo, journalId: s.journal.id, redraw: ({ field, studentId }) => {
+      if (s.gridSummary && s.gridTopics) s.gridSummary.data.averages = calculateSummaryAverages(
+        (s.gridData?.students ?? []).map((student) => student.id), s.gridTerms, s.gridSummary.term,
+        s.gridSummary.year, s.gridTopics.ranges, s.gridTopics.data, s.gridSummary.data.marks);
       const scroll = app.querySelector('.journal-grid-scroll');
       s.gridScrollLeft = scroll?.scrollLeft ?? 0; s.gridScrollTop = scroll?.scrollTop ?? 0;
       s.gridRestoreScroll = true; s.gridRestoreFocus = null; render();

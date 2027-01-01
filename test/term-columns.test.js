@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countTermAbsences, mapSummaryMark, summaryKey, summaryScope, termColumns } from '../src/data/term-columns.js';
-import { termCells, termHeaders } from '../src/term-columns-ui.js';
+import { saveSummaryMarkIfChanged, summaryInputPresentation, termCells, termHeaders } from '../src/term-columns-ui.js';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 import { renderDesktopJournalTable } from '../src/data/journal-grid-desktop.js';
@@ -10,11 +10,11 @@ const first = { id: 't1', number: 1, startsOn: '2026-09-01', endsOn: '2026-12-24
 const second = { id: 't2', number: 2, startsOn: '2027-01-11', endsOn: '2027-05-28' };
 
 test('semester and year columns follow the selected term and leave averages empty', () => {
-  assert.deepEqual(termColumns(first).map((c) => c.label), ['Пропуски', 'сер.', 'І семестр']);
-  assert.deepEqual(termColumns(second).map((c) => c.label), ['Пропуски', 'сер.', 'ІІ семестр', 'сер.', 'Рік']);
+  assert.deepEqual(termColumns(first).map((c) => c.label), ['Пропуски', 'сер. І семестр', 'І семестр']);
+  assert.deepEqual(termColumns(second).map((c) => c.label), ['Пропуски', 'сер. ІІ семестр', 'ІІ семестр', 'сер. рік', 'сер. тем. рік', 'Рік']);
   const data = { absences: { s: 2 }, marks: { 's:term:t2': 10, 's:year:2026': 11 } };
   const html = termCells('s', second, 2026, data);
-  assert.equal((html.match(/Формулу ще не визначено/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /Формулу ще не визначено/);
   assert.match(html, />10<\/button>/);
   assert.match(html, />11<\/button>/);
   assert.match(termHeaders(first), /І семестр/);
@@ -22,6 +22,34 @@ test('semester and year columns follow the selected term and leave averages empt
   const table = renderDesktopJournalTable(grid, { today: '2027-01-15', escape: String, summary: { term: second, year: 2026, data } });
   assert.match(table, /ІІ семестр/);
   assert.match(table, /data-summary-edit="year"/);
+});
+
+
+test('summary editor keeps calculated grade as placeholder and manual value as the only input value', () => {
+  assert.deepEqual(summaryInputPresentation(null, 9), { value: '', placeholder: '9' });
+  assert.deepEqual(summaryInputPresentation(8, 9), { value: '8', placeholder: '9' });
+  assert.deepEqual(summaryInputPresentation(null, null), { value: '', placeholder: 'Не розраховано' });
+});
+
+test('saving an unchanged empty summary editor does not write summary_marks', async () => {
+  const writes = [];
+  const repo = { async saveSummaryMark(...args) { writes.push(args); } };
+  const result = await saveSummaryMarkIfChanged(repo, 'j', 's',
+    summaryScope('term', first, 2026), null, '');
+  assert.deepEqual(result, { changed: false, value: null });
+  assert.deepEqual(writes, []);
+});
+
+test('saving unchanged manual summary value does not write; clearing it does', async () => {
+  const writes = [];
+  const repo = { async saveSummaryMark(...args) { writes.push(args); } };
+  const scope = summaryScope('year', second, 2026);
+  const unchanged = await saveSummaryMarkIfChanged(repo, 'j', 's', scope, 9, '9');
+  assert.equal(unchanged.changed, false);
+  const cleared = await saveSummaryMarkIfChanged(repo, 'j', 's', scope, 9, '');
+  assert.deepEqual(cleared, { changed: true, value: null });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][3], null);
 });
 
 test('absences count only the selected semester and ignore cancelled lessons', () => {

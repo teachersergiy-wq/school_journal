@@ -825,7 +825,7 @@ export class SupabaseJournalRepository {
     }
   }
 
-  async getSummaryJournalData(journalId, term, schoolYear) {
+  async getSummaryJournalData(journalId, term, schoolYear, yearTerms = [term]) {
     const absences = {}, marks = {};
     for (let offset = 0; ; offset += 1000) {
       const rows = await this.client.get('v_lesson_window', {
@@ -839,10 +839,14 @@ export class SupabaseJournalRepository {
       }
       if (!Array.isArray(rows) || rows.length < 1000) break;
     }
+    const termIds = (yearTerms ?? [term]).map((item) => item.id).filter(Boolean);
+    const scopeFilters = [];
+    if (termIds.length) scopeFilters.push('term_id.in.(' + termIds.join(',') + ')');
+    if (schoolYear != null) scopeFilters.push('school_year.eq.' + schoolYear);
     for (let offset = 0; ; offset += 1000) {
       const rows = await this.client.get('summary_marks', {
         select: 'student_id,term_id,school_year,value', journal_id: 'eq.' + journalId,
-        or: '(term_id.eq.' + term.id + ',school_year.eq.' + schoolYear + ')',
+        ...(scopeFilters.length ? { or: '(' + scopeFilters.join(',') + ')' } : {}),
         order: 'student_id.asc,term_id.asc,school_year.asc', limit: 1000, offset
       });
       for (const row of rows ?? []) {

@@ -1,5 +1,7 @@
 /* Palette values for the application and journal grid. */
 :root[data-theme="dark"] {
+  --journal-summary-bg:#263946;
+  --journal-summary-calculated:#b4c7d3;
   --tone-fg-172b3a: #dce9f2;
   --tone-bg-f4f7f9: #213341;
   --tone-bg-f7f9fb: #213341;
@@ -181,6 +183,8 @@
   --navy:#142431; --muted:#b4c7d3; --line:#3c5262; color-scheme:dark;
 }
 :root[data-theme="color"] {
+  --journal-summary-bg:#e7e5f4;
+  --journal-summary-calculated:#50546d;
   --tone-fg-172b3a: #172b3a;
   --tone-bg-f4f7f9: #f0eefb;
   --tone-bg-f7f9fb: #f0eefb;
@@ -363,6 +367,8 @@
 }
 /* Settings and theme controls */
 :root {
+  --journal-summary-bg:#f1f3f5;
+  --journal-summary-calculated:#65727c;
   --schedule-independent-bg:#fff7d6;
   --schedule-control-bg:#fde8e7;
   --settings-surface:#fff;

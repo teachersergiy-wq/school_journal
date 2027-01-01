@@ -84,9 +84,9 @@ test('formulas count partial homework, unmarked defaults, remarks and weighted c
   };
   const r = calculateTopic(ranges.get('c'), 's', records);
   assert.equal(r.n, 3);
-  assert.deepEqual(r.calculated, { notebook: 7, behavior: 4, homework: 6, average: 7.7, topic: 8 });
+  assert.deepEqual(r.calculated, { notebook: 7, behavior: 4, homework: 6, average: 7.714285714285714, topic: 8 });
   const makeup = calculateTopic(ranges.get('c'), 's', records, { makeupGrade: 12 });
-  assert.equal(makeup.values.average, 10.3);
+  assert.equal(makeup.values.average, 10.285714285714286);
   assert.equal(records['c:s'].assessments[0].value, 6);
 });
 
@@ -167,7 +167,7 @@ test('D17: the control lesson journal cell is the weighted control grade regardl
     'control:s': { journalValue: 4, journalKind: 'current' }
   };
   const result = calculateTopic({ ...range, control: { ...range.control, controlWeight: 1.5 } }, 's', records);
-  assert.equal(result.values.average, 5.4);
+  assert.equal(result.values.average, 5.428571428571429);
   assert.equal(result.values.topic, 5);
 });
 
@@ -222,6 +222,6 @@ test('D17: mock repository data follows the same control-cell calculation', asyn
   const data = await mock.getTopicJournalData('algebra-8a', mockLessons);
   const result = calculateTopic({ ...range, control: { ...range.control, controlWeight: 1.5 } },
     'student-01', data.records);
-  assert.equal(result.values.average, 5.4);
+  assert.equal(result.values.average, 5.428571428571429);
   assert.equal(result.values.topic, 5);
 });
