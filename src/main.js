@@ -932,6 +932,10 @@ async function saveLessonHomework(lessonId, input) {
   }
 }
 async function lessonDates() {
+  const previousList = app.querySelector('[data-lesson-list]');
+  if (!s.lessonListInitialId && previousList && s.lessonListRenderedTermId === s.journalContext.termId) {
+    s.lessonListScrollTop = previousList.scrollTop;
+  }
   const bellSlotsByDate = await repo.getBellSlotsForDates(s.lessons.map((lesson) => lesson.date));
   s.lessonListNextId = nextLessonId(s.lessons, bellSlotsByDate);
   const rows = s.lessons.map((lesson) => {
@@ -961,12 +965,16 @@ async function lessonDates() {
     <div class="lesson-toolbar"><button class="secondary-button" data-action="planned-lessons">Плановий список</button><button class="primary-button" data-action="add-lesson-modal">Додати урок</button><button class="secondary-button" data-action="replacements">Заміни</button></div>
     <div class="section-heading"><div><h2>Уроки</h2><p class="muted">${esc(s.journalTerms.find((term) => term.id === s.journalContext.termId)?.name ?? 'Семестр')}</p></div><span class="count-pill">${s.lessons.length} уроків</span></div>
     <section class="lesson-list lesson-list-scroll" data-lesson-list>${rows || '<p class="muted lesson-list-empty">У цьому семестрі уроків немає.</p>'}</section></main>${nav()}`;
+  const list = app.querySelector('[data-lesson-list]');
   if (s.lessonListInitialId) {
-    const list = app.querySelector('[data-lesson-list]');
     const target = app.querySelector('[data-lesson-row="' + s.lessonListInitialId + '"]');
-    if (list && target) list.scrollTop = Math.max(0, target.offsetTop - list.offsetTop);
+    if (list && target) list.scrollTop = Math.max(0, target.offsetTop);
+    s.lessonListScrollTop = list?.scrollTop ?? 0;
     s.lessonListInitialId = null;
+  } else if (list) {
+    list.scrollTop = Math.max(0, Number(s.lessonListScrollTop) || 0);
   }
+  s.lessonListRenderedTermId = s.journalContext.termId;
   app.querySelectorAll('[data-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.lesson)));
   app.querySelectorAll('[data-homework-form]').forEach((form) => {
     const input = form.elements?.homeworkText;
@@ -1772,7 +1780,7 @@ async function openAddSubstitution() {
       s.journals = await repo.getJournals();
       s.journal = s.journals.find((item) => item.classId === values.classId && item.subjectId === values.subjectId);
       if (!s.journal) throw new Error('Заміна збережена, але журнал не вдалося відкрити.');
-      s.lessons = await repo.getLessons(s.journal.id);
+      await loadLessonListData(s.journalContext.termId);
       s.focusDate = values.date;
       s.replacementNotice = 'Заміна додана. Вона відображається у журналі як урок без наскрізного номера.';
       s.nav = navigateTo(navigateBack(s.nav), 'lessons', { classId: s.journal.classId, subjectId: s.journal.subjectId, journalId: s.journal.id });
