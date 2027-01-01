@@ -4,6 +4,10 @@ import { validateTopicGrade } from './data/topic-columns.js';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+export function summaryInputPresentation(manual, calculated) {
+  return { value: manual == null ? '' : String(manual), placeholder: calculated == null ? 'Не розраховано' : String(calculated) };
+}
+
 export async function saveSummaryMarkIfChanged(repo, journalId, studentId, scope, originalManual, input) {
   const value = validateTopicGrade(input);
   const previous = originalManual == null ? null : Number(originalManual);
@@ -46,7 +50,8 @@ export function bindTermColumns({ root, term, year, data, journalId, repo, redra
     const label = termColumns(term).find((c) => c.field === field)?.label ?? '';
     const originalManual = data?.marks?.[key] ?? null;
     const calculated = data?.averages?.[studentId]?.[field === 'term' ? 'termGrade' : 'yearGrade'] ?? null;
-    root.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-summary-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(label)}"><h2>${escapeHtml(label)}</h2><form data-summary-form><label>Ручна оцінка<input name="grade" type="number" min="1" max="12" step="1" value="${escapeHtml(originalManual ?? '')}" placeholder="${escapeHtml(calculated ?? 'Не розраховано')}"></label><p data-summary-error role="alert" hidden></p><div class="lesson-modal-actions"><button type="button" data-summary-cancel>Скасувати</button><button type="submit">Зберегти</button></div></form></section></div>`);
+    const inputState = summaryInputPresentation(originalManual, calculated);
+    root.insertAdjacentHTML('beforeend', `<div class="lesson-modal-backdrop" data-summary-modal><section class="lesson-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(label)}"><h2>${escapeHtml(label)}</h2><form data-summary-form><label>Ручна оцінка<input name="grade" type="number" min="1" max="12" step="1" value="${escapeHtml(inputState.value)}" placeholder="${escapeHtml(inputState.placeholder)}"></label><p data-summary-error role="alert" hidden></p><div class="lesson-modal-actions"><button type="button" data-summary-cancel>Скасувати</button><button type="submit">Зберегти</button></div></form></section></div>`);
     const modal = root.querySelector('[data-summary-modal]');
     const form = modal.querySelector('[data-summary-form]');
     const error = modal.querySelector('[data-summary-error]');
