@@ -1499,7 +1499,7 @@ function journalGrid() {
   app.querySelectorAll('[data-grid-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.gridLesson)));
   if (s.gridTopics) {
     bindTopicColumns({ root: app, expanded: s.topicExpanded ??= new Set(), data: s.gridTopics.data,
-      ranges: s.gridTopics.ranges, repo, redraw: (focus) => {
+      ranges: s.gridTopics.ranges, repo, students: s.gridData?.students ?? [], redraw: (focus) => {
         if (s.gridSummary && s.gridTopics) s.gridSummary.data.averages = calculateSummaryAverages(
           (s.gridData?.students ?? []).map((student) => student.id), s.gridTerms, s.gridSummary.term,
           s.gridSummary.year, s.gridTopics.ranges, s.gridTopics.data, s.gridSummary.data.marks);
@@ -1523,7 +1523,7 @@ function journalGrid() {
     notice.append(retry);
   }
   if (s.gridSummary) {
-    bindTermColumns({ root: app, ...s.gridSummary, repo, journalId: s.journal.id, redraw: ({ field, studentId }) => {
+    bindTermColumns({ root: app, ...s.gridSummary, repo, journalId: s.journal.id, students: s.gridData?.students ?? [], redraw: ({ field, studentId }) => {
       if (s.gridSummary && s.gridTopics) s.gridSummary.data.averages = calculateSummaryAverages(
         (s.gridData?.students ?? []).map((student) => student.id), s.gridTerms, s.gridSummary.term,
         s.gridSummary.year, s.gridTopics.ranges, s.gridTopics.data, s.gridSummary.data.marks);
