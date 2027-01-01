@@ -1,3 +1,8 @@
+## 2027-01-02 — T-127 REWORK: footer average typography
+
+- Force the semester and topic average headings in `tfoot`, including their buttons, to use the same footer font size as every other footer cell: 7px through 1023px and 9px from 1024px.
+- Keep table headers and body values unchanged; bump the app-shell service-worker cache.
+
 ## 2027-01-01 — T-128 lesson-window homework
 
 - Added a separate teacher-assigned «Домашнє завдання» text field to the lesson window, outside the student record dialog; it uses the existing `lessons.homework_text` column and `saveLessonHomework` repository method (500-character limit), with no schema changes.
