@@ -42,26 +42,27 @@ test('T-127 CSV export remains lesson-only and contains no obsolete semester lab
 test('T-127 footer uses half-size text at both breakpoints without changing table column geometry', async () => {
   const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
   const rules = css.slice(css.lastIndexOf('/* T-127:'));
+  const normalized = rules.split('\\n').join(' ');
   const footerSelector = [
     '.journal-grid-compact .journal-grid-table tfoot td',
     '.journal-grid-compact .journal-grid-table tfoot th',
     '.journal-grid-compact .journal-grid-table tfoot .journal-grid-student'
-  ].join(',\\n ');
-  assert.ok(rules.includes(`@media(max-width:1023px){\\n ${footerSelector}{font-size:7px}`));
-  assert.ok(rules.includes(`@media(min-width:1024px){\\n .journal-grid-compact .journal-grid-cell.is-absent{width:32px;min-width:32px}\\n ${footerSelector}{font-size:9px}`));
+  ].join(', ');
+  assert.ok(normalized.includes(`@media(max-width:1023px){ ${footerSelector}{font-size:7px}`));
+  assert.ok(normalized.includes(`@media(min-width:1024px){ .journal-grid-compact .journal-grid-cell.is-absent{width:32px;min-width:32px} ${footerSelector}{font-size:9px}`));
   assert.ok(css.includes('width:33px;min-width:33px;max-width:33px'));
   assert.ok(!rules.includes('.journal-grid-table td{width:'));
 });
 
 test('T-127 REWORK overrides average footer headings and their buttons at both breakpoints', async () => {
   const css = await readFile(new URL('../src/journal-grid.css', import.meta.url), 'utf8');
-  const footer = css.slice(css.lastIndexOf('/* T-127:'));
+  const footer = css.slice(css.lastIndexOf('/* T-127:')).split('\\n').join(' ');
   const selectorGroup = [
     '.journal-grid-compact .journal-grid-table tfoot .term-average-head',
     '.journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average',
     '.journal-grid-compact .journal-grid-table tfoot .term-average-head button',
     '.journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average button'
-  ].join(',\\n ');
+  ].join(', ');
   assert.ok(footer.includes(`${selectorGroup}{font-size:7px}`));
   assert.ok(footer.includes(`${selectorGroup.replaceAll('7px', '9px')}{font-size:9px}`));
 });
