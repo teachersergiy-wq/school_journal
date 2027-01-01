@@ -10,8 +10,8 @@ const first = { id: 't1', number: 1, startsOn: '2026-09-01', endsOn: '2026-12-24
 const second = { id: 't2', number: 2, startsOn: '2027-01-11', endsOn: '2027-05-28' };
 
 test('semester and year columns follow the selected term and leave averages empty', () => {
-  assert.deepEqual(termColumns(first).map((c) => c.label), ['Пропуски', 'сер. І семестр', 'І семестр']);
-  assert.deepEqual(termColumns(second).map((c) => c.label), ['Пропуски', 'сер. ІІ семестр', 'ІІ семестр', 'сер. рік', 'сер. тем. рік', 'Рік']);
+  assert.deepEqual(termColumns(first).map((c) => c.label), ['Пропуски', 'сер. І с-тр', 'І семестр']);
+  assert.deepEqual(termColumns(second).map((c) => c.label), ['Пропуски', 'сер. ІІ с-тр', 'ІІ семестр', 'сер. рік', 'сер. тем. рік', 'Рік']);
   const data = { absences: { s: 2 }, marks: { 's:term:t2': 10, 's:year:2026': 11 } };
   const html = termCells('s', second, 2026, data);
   assert.doesNotMatch(html, /Формулу ще не визначено/);
