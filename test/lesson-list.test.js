@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRepository } from '../src/data.js';
+import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 import {
   lessonsForTerm, initialLessonListTarget, nextLessonId, canMarkLessonHeld,
   normalizeLessonHomework, lessonStatusEditAction
@@ -94,4 +95,18 @@ test('lesson list exposes the homework field, row menu and next-lesson highlight
   assert.match(list, /data-lesson-menu=/);
   assert.match(list, /is-next-lesson/);
   assert.match(source, /if \(s\.screen === 'lessons'\) \{\s*await loadLessonListData\(termId\)/);
+});
+
+test('Supabase repository writes homework_text and maps it in lesson rows', async () => {
+  const calls = [];
+  const client = {
+    patch: async (...args) => {
+      calls.push(args);
+      return [{ id: 'lesson-sb', homework_text: 'Read page 12' }];
+    }
+  };
+  const repo = new SupabaseJournalRepository({}, client);
+  const saved = await repo.saveLessonHomework('lesson-sb', '  Read page 12  ');
+  assert.deepEqual(saved, { id: 'lesson-sb', homeworkText: 'Read page 12' });
+  assert.deepEqual(calls, [['lessons', { id: 'eq.lesson-sb' }, { homework_text: 'Read page 12' }]]);
 });
