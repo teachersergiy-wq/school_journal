@@ -51,6 +51,7 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
     .filter(({ lesson, record }) => lesson.status === 'held' && !record.isAbsent);
   const n = attended.length;
   let notebook = 0, writing = 0, homework = 0, quiet = 0, sum = 0, count = 0;
+  const components = [];
   for (const { lesson, record } of attended) {
     notebook += record.hasNotebook === false ? 0 : 1;
     writing += record.notTakingNotes === true ? 0 : 1;
@@ -62,7 +63,10 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
     const selected = record.assessments?.find((a) => a.inJournal);
     const grade = selected?.value ?? record.journalValue;
     if (grade != null && selected?.kind !== 'control' && record.journalKind !== 'control') {
-      sum += Number(grade); count++;
+      const numericGrade = Number(grade);
+      sum += numericGrade; count++;
+      components.push({ lessonId: lesson.id, date: lesson.date,
+        number: lesson.continuousNumber ?? lesson.number, grade: numericGrade, weight: 1, type: 'lesson' });
     }
   }
   const controlRecord = records[control.id + ':' + studentId] ?? {};
@@ -73,8 +77,16 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
     ? controlCell ?? (controls.find((a) => a.inJournal) ?? controls[0])?.value ?? null : null;
   const controlGrade = control.status === 'held' ? mark.makeupGrade ?? original : null;
   const weight = Number(control.controlWeight ?? 1.5);
-  const average = control.status !== 'held' || !n ? null : controlGrade != null ? (weight * controlGrade + sum) / (weight + count)
+  if (controlGrade != null && control.status === 'held') components.push({
+    lessonId: control.id, date: control.date, number: control.continuousNumber ?? control.number,
+    grade: Number(controlGrade), weight, type: mark.makeupGrade != null ? 'makeup' : 'control'
+  });
+  const weightedSum = sum + (controlGrade != null && control.status === 'held' ? weight * Number(controlGrade) : 0);
+  const weightSum = count + (controlGrade != null && control.status === 'held' ? weight : 0);
+  const average = control.status !== 'held' || !n ? null : controlGrade != null ? weightedSum / weightSum
     : count ? sum / count : null;
+  const reason = control.status !== 'held' ? 'Контрольна ще не проведена.'
+    : average == null ? (controlRecord.isAbsent ? 'н — учень відсутній на контрольній; інших оцінок для середньої немає.' : 'Немає оцінок, які враховуються.') : null;
   const calculated = {
     notebook: n ? whole(4 * (notebook + writing + homework) / n) : null,
     behavior: n ? whole(12 * quiet / n) : null,
@@ -85,7 +97,8 @@ export function calculateTopic(range, studentId, records = {}, manual = {}) {
   const values = { ...calculated };
   for (const key of ['notebook', 'behavior', 'homework', 'topic'])
     values[key] = mark[topicFields[key]] ?? calculated[key];
-  return { calculated, values, manual: mark, n };
+  return { calculated, values, manual: mark, n,
+    breakdown: { components, weightedSum, weightSum, average, reason } };
 }
 
 export function mapTopicMark(row) {
