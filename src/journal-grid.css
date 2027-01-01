@@ -287,10 +287,18 @@
  .journal-grid-compact .journal-grid-table tfoot td,
  .journal-grid-compact .journal-grid-table tfoot th,
  .journal-grid-compact .journal-grid-table tfoot .journal-grid-student{font-size:7px}
+ .journal-grid-compact .journal-grid-table tfoot .term-average-head,
+ .journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average,
+ .journal-grid-compact .journal-grid-table tfoot .term-average-head button,
+ .journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average button{font-size:7px}
 }
 @media(min-width:1024px){
  .journal-grid-compact .journal-grid-cell.is-absent{width:32px;min-width:32px}
  .journal-grid-compact .journal-grid-table tfoot td,
  .journal-grid-compact .journal-grid-table tfoot th,
  .journal-grid-compact .journal-grid-table tfoot .journal-grid-student{font-size:9px}
+ .journal-grid-compact .journal-grid-table tfoot .term-average-head,
+ .journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average,
+ .journal-grid-compact .journal-grid-table tfoot .term-average-head button,
+ .journal-grid-compact .journal-grid-table tfoot .topic-column-head.is-average button{font-size:9px}
 }
