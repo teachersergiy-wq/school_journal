@@ -1,3 +1,9 @@
+## 2027-01-01 — T-124 planned sequence header
+
+- Removed the misplaced sticky offset from the planned-lesson table header so it remains in normal document flow above the first lesson.
+- Kept the mobile card layout unchanged; added CSS regression checks for header positioning and contained horizontal scrolling.
+- Bumped the app-shell service-worker cache version.
+
 ## 2027-01-01 — T-125 REWORK
 
 - Average display truncation now uses a small floating-point tolerance before `Math.trunc`.
