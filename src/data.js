@@ -506,7 +506,7 @@ export class MockJournalRepository {
   async getLessons(id, includeInactive = false) {
     return this.getNumberedLessons(id)
       .filter((lesson) => includeInactive || ['planned', 'held'].includes(lesson.status))
-      .sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number);
+      .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
   }
   async saveLessonHomework(lessonId, value) {
     const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
