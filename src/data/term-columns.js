@@ -129,7 +129,9 @@ export function calculateSummaryAverages(studentIds, terms, selectedTerm, school
           average: selected.average, reason: selected.reason ?? 'Немає даних за семестр.' },
         year: { components: yearComponents, weightedSum: yearComponents.reduce((sum, item) => sum + item.grade * item.weight, 0),
           weightSum: yearComponents.reduce((sum, item) => sum + item.weight, 0), average: yearAverage, reason: yearReason },
-        topicYear: { components: topicYearComponents, average: topicYearAverage, reason: topicYearReason }
+        topicYear: { components: topicYearComponents,
+          sum: topicYearComponents.reduce((sum, item) => sum + item.grade, 0), count: topicYearComponents.length,
+          average: topicYearAverage, reason: topicYearReason }
       }
     };
   }
