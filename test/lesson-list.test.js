@@ -110,3 +110,14 @@ test('Supabase repository writes homework_text and maps it in lesson rows', asyn
   assert.deepEqual(saved, { id: 'lesson-sb', homeworkText: 'Read page 12' });
   assert.deepEqual(calls, [['lessons', { id: 'eq.lesson-sb' }, { homework_text: 'Read page 12' }]]);
 });
+
+test('homework save errors keep the typed draft and expose an alert', async () => {
+  const source = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const start = source.indexOf('async function saveLessonHomework(lessonId, input) {');
+  const end = source.indexOf('\n}\nasync function lessonDates', start);
+  const saver = source.slice(start, end);
+  assert.ok(saver.indexOf('s.homeworkDrafts[lessonId] = value;') < saver.indexOf('try {'));
+  assert.match(saver, /catch \(error\) \{\s*s\.homeworkErrors\[lessonId\] = error\.message/);
+  assert.match(source, /class="form-error" data-homework-error role="alert"/);
+  assert.match(source, /value="\\$\{esc\(homework\)\}"/);
+});
