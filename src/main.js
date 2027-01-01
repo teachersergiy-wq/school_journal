@@ -1373,13 +1373,17 @@ async function loadJournalGrid(anchorDate, focusLessonId = null, selectedTermId 
   let topics = null, topicError = '', summary = null, summaryError = '';
   const yearStart = terms[0]?.startsOn ?? term.startsOn;
   const yearEnd = terms.at(-1)?.endsOn ?? term.endsOn;
-  const yearLessons = (await repo.getLessons(journalId)).filter((lesson) =>
-    lesson.date >= yearStart && lesson.date <= yearEnd);
   try {
+    const yearLessons = (await repo.getLessons(journalId)).filter((lesson) =>
+      lesson.date >= yearStart && lesson.date <= yearEnd);
     const ranges = topicRanges(yearLessons);
     const topicData = await repo.getTopicJournalData(journalId, yearLessons);
     topics = { ranges, data: topicData, lessons: yearLessons };
-  } catch (error) { topicError = error.message || 'Не вдалося завантажити підсумки тем.'; }
+  } catch (error) {
+    topicError = error.message
+      ? 'Не вдалося завантажити підсумки: ' + error.message
+      : 'Не вдалося завантажити підсумки тем.';
+  }
   try {
     const summaryData = await repo.getSummaryJournalData(journalId, term, s.journal.schoolYear, terms);
     summary = { term, year: s.journal.schoolYear, data: { ...summaryData, averages: topics
