@@ -1,3 +1,10 @@
+## 2027-01-02 — T-129: average calculation breakdowns
+
+- Clicking each average («сер.», semester, annual and annual thematic) opens an accessible dialog with the student, column, contributing grades, weights and calculated result.
+- The breakdown is returned by the same topic and summary calculation functions used by the journal; no duplicate formula implementation or database/schema changes.
+- The topic-average dialog retains make-up grade and control-weight editing below the breakdown. Empty averages explain the applicable reason; dialogs support Escape, focus return and scrolling.
+- Added regression coverage for all four average breakdowns, missing grades, absence and make-up. Bumped the app-shell cache.
+
 ## 2027-01-02 — T-130: complete offline app shell
 
 - Rebuilt `SHELL_FILES` from every local JavaScript entry point and recursively imported module reachable from `index.html`, plus all linked stylesheets and the existing app-shell resources.
