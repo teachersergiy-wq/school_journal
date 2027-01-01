@@ -88,7 +88,7 @@ test('homework-save rerender restores the student selection draft and focus', ()
   assert.deepEqual(events, ['render', 'drafts', 'focus']);
 });
 
-test('late homework-save response cannot overwrite the newly selected lesson', () => {
+test('late homework-save response updates only its lesson-list row, not the newly selected lesson', () => {
   const state = {
     screen: 'lesson',
     lesson: { id: 'lesson-new', homeworkText: 'new lesson text' },
@@ -101,7 +101,7 @@ test('late homework-save response cannot overwrite the newly selected lesson', (
   assert.equal(applySavedLessonHomework(state, 'lesson-old', { homeworkText: 'late response' }), false);
   assert.equal(state.lesson.homeworkText, 'new lesson text');
   assert.equal(state.windowData.lesson.homeworkText, 'new lesson text');
-  assert.equal(state.lessons[0].homeworkText, 'old value');
+  assert.equal(state.lessons[0].homeworkText, 'late response');
 });
 
 test('homework save applies its result only to the matching lesson', () => {
