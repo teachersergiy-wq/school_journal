@@ -1,3 +1,9 @@
+## 2027-01-01 — T-128 lesson-window homework
+
+- Added a separate teacher-assigned «Домашнє завдання» text field to the lesson window, outside the student record dialog; it uses the existing `lessons.homework_text` column and `saveLessonHomework` repository method (500-character limit), with no schema changes.
+- Empty fields receive the «Опрацювати §, виконати впр.» starter text on focus with the caret after `§`; focus itself does not persist anything. The lesson-window draft participates in unsaved-change detection and survives student-record re-renders; save errors retain the typed text.
+- The Supabase lesson-window loader now returns `homeworkText`, matching the lesson list and demo repository. Added responsive styles, regression tests and a service-worker cache bump.
+
 ## 2027-01-01 — T-127 term labels, absence borders and footer typography
 
 - Shortened the semester average column labels to «сер. І с-тр» and «сер. ІІ с-тр»; generated headers, cell accessibility labels and summary-dialog titles use the same source labels.
