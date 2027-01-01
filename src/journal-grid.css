@@ -267,6 +267,8 @@
 .journal-grid-compact .journal-grid-table .topic-grade.is-calculated{color:var(--journal-summary-calculated,#65727c)}
 .journal-grid-compact .journal-grid-table .topic-grade.is-average,
 .journal-grid-compact .journal-grid-table .term-average-cell{font-size:85%}
+/* The cell owns the 85% scale; avoid applying it a second time to its button. */
+.journal-grid-compact .journal-grid-table .term-average-cell .topic-grade.is-average{font-size:100%}
 .journal-grid-compact .journal-grid-table .term-average-head,
 .journal-grid-compact .journal-grid-table .topic-column-head.is-average{font-size:85%}
 
