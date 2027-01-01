@@ -30,3 +30,17 @@ export function normalizeLessonHomework(value) {
   if (text.length > 500) throw new Error('Домашнє завдання має містити до 500 символів.');
   return text || null;
 }
+
+export function lessonStatusEditAction(lesson, hasMarks, today) {
+  if (lesson?.status === 'planned') {
+    return canMarkLessonHeld(lesson.date, today)
+      ? { action: 'mark-held', label: 'Позначити проведеним', disabled: false, hint: '' }
+      : { action: 'mark-held', label: 'Позначити проведеним', disabled: true, hint: 'Майбутній урок не можна позначити проведеним.' };
+  }
+  if (lesson?.status === 'held') {
+    return hasMarks
+      ? { action: 'restore-planned', label: 'Повернути в заплановані', disabled: true, hint: 'Є учнівські позначки або оцінки. Видаліть їх, перш ніж повертати урок у заплановані.' }
+      : { action: 'restore-planned', label: 'Повернути в заплановані', disabled: false, hint: '' };
+  }
+  return null;
+}
