@@ -1,3 +1,10 @@
+## 2027-01-01 — T-125 REWORK
+
+- Average display truncation now uses a small floating-point tolerance before `Math.trunc`.
+- Summary edit dialog displays only the manual value in the input and the calculated grade as a placeholder; unchanged saves skip persistence.
+- Annual lesson loading is covered by the summary error boundary, so a failed fetch does not prevent the journal grid from rendering.
+- Added regression tests for truncation edge cases, manual-vs-calculated input, and no-op summary writes.
+
 ## 2027-01-01 — T-125 semester and annual summary columns (D19)
 
 - Added weighted semester averages, the annual semester average, and the simple annual thematic average with the D19 missing-topic rules.
