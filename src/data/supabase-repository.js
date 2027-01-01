@@ -624,7 +624,7 @@ export class SupabaseJournalRepository {
     await this.syncHeldLessons(journalId);
     const [rows, numberRows, sequence, planRows] = await Promise.all([
       this.client.get('lessons', {
-        select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name',
+        select: 'id,lesson_date,lesson_number,topic,status,kind,work_type,note,other_teacher_name,homework_text',
         journal_id: 'eq.' + journalId,
         order: 'lesson_date.desc,lesson_number.desc'
       }),
@@ -653,9 +653,26 @@ export class SupabaseJournalRepository {
         ...resolveLessonWorkType(row.work_type, planTypes.get(seq?.plan_item_id)),
         planItemId: seq?.plan_item_id ?? null,
         note: row.note ?? '',
-        otherTeacherName: row.other_teacher_name ?? ''
+        otherTeacherName: row.other_teacher_name ?? '',
+        homeworkText: row.homework_text ?? null
       };
     });
+  }
+
+  async saveLessonHomework(lessonId, value) {
+    const homeworkText = String(value ?? '').trim();
+    if (homeworkText.length > 500) throw new Error('Домашнє завдання має містити до 500 символів.');
+    try {
+      const rows = await this.client.patch('lessons', { id: 'eq.' + lessonId }, {
+        homework_text: homeworkText || null
+      });
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (!row) throw new Error('Урок не знайдено.');
+      return { id: lessonId, homeworkText: row.homework_text ?? null };
+    } catch (error) {
+      if (error?.message?.startsWith('Урок не знайдено')) throw error;
+      throw new Error('Не вдалося зберегти домашнє завдання. Перевірте з’єднання та повторіть спробу.');
+    }
   }
 
   async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {

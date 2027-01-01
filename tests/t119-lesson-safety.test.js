@@ -18,8 +18,14 @@ test('T-119 mock repository protects held and marked lessons and restores inacti
     (error) => error.code === 'lesson_restore_forbidden'
   );
 
+  const future = await repo.createLesson('algebra-8a', {
+    date: '2027-02-02', number: 8, topic: 'Майбутній урок'
+  });
+  await assert.rejects(repo.markLessonHeld(future.id),
+    (error) => error.code === 'lesson_hold_future');
+
   const held = await repo.createLesson('algebra-8a', {
-    date: '2027-02-02', number: 8, topic: 'Тестовий урок без позначок'
+    date: '2026-12-02', number: 8, topic: 'Тестовий урок без позначок'
   });
   await repo.markLessonHeld(held.id);
   assert.deepEqual(await repo.restoreLesson(held.id), { id: held.id, status: 'planned' });

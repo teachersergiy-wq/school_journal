@@ -41,7 +41,7 @@ test('maps journal, lesson, and v_lesson_window rows without replacing unknown a
   assert.deepEqual(await repository.getLessons('journal-1'), [{
     id: 'lesson-1', date: '2026-11-17', number: 2, topic: 'Рівняння',
     status: 'held', kind: 'regular', ownWorkType: 'control', workType: 'control', workTypeSource: 'lesson', planItemId: null, note: 'Підсумкова робота',
-    continuousNumber: 4, effectiveTopic: 'Тема з плану', otherTeacherName: ''
+    continuousNumber: 4, effectiveTopic: 'Тема з плану', otherTeacherName: '', homeworkText: null
   }]);
   const windowData = await repository.getLessonWindow('lesson-1', 'journal-1');
   assert.deepEqual(windowData.lesson, {

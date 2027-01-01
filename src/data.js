@@ -508,6 +508,14 @@ export class MockJournalRepository {
       .filter((lesson) => includeInactive || ['planned', 'held'].includes(lesson.status))
       .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
   }
+  async saveLessonHomework(lessonId, value) {
+    const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
+    if (!lesson) throw new Error('Урок не знайдено.');
+    const text = String(value ?? '').trim();
+    if (text.length > 500) throw new Error('Домашнє завдання має містити до 500 символів.');
+    lesson.homeworkText = text || null;
+    return { id: lessonId, homeworkText: lesson.homeworkText };
+  }
   async createLesson(journalId, { date, number, topic, kind = 'regular', otherTeacherName = '', note = '' }) {
     const items = lessons[journalId];
     if (!items) throw new Error('Журнал не знайдено.');
@@ -602,6 +610,11 @@ export class MockJournalRepository {
   async markLessonHeld(lessonId) {
     const lesson = Object.values(lessons).flat().find((item) => item.id === lessonId);
     if (!lesson) throw new Error('Не вдалося позначити урок проведеним. Перевірте доступ і повторіть спробу.');
+    if (lesson.date > localIsoDate()) {
+      const error = new Error('lesson_hold_future: майбутній урок не можна позначити проведеним.');
+      error.code = 'lesson_hold_future';
+      throw error;
+    }
     const planned = this.getNumberedLessons(Object.keys(lessons).find((journalId) => lessons[journalId].some((item) => item.id === lessonId)))
       .find((item) => item.id === lessonId);
     if (lesson.planItem === true && !String(lesson.topic ?? '').trim()) lesson.topic = planned?.effectiveTopic ?? '';
