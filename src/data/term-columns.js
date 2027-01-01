@@ -45,9 +45,15 @@ export function formatAverage(value) {
   return (Math.trunc(Number(value) * 100 + 1e-9) / 100).toFixed(2).replace('.', ',');
 }
 
+export function formatBreakdownNumber(value) {
+  if (value == null || !Number.isFinite(Number(value))) return '0';
+  return Number(value).toFixed(2).replace(/(?:\.0+|(?<=\.[0-9])0+)$/, '').replace('.', ',');
+}
+
 export function calculateSemesterSummary(studentId, term, ranges, topicData = {}) {
   let weight = 0.95, weightedSum = 0, weightSum = 0, missing = 0;
   const grades = [];
+  const components = [], missingTopics = [];
   const controls = [...(ranges?.values?.() ?? [])].map((range) => range.control)
     .filter((control) => control.date >= term.startsOn && control.date <= term.endsOn)
     .sort((a, b) => a.date.localeCompare(b.date) || a.number - b.number || a.id.localeCompare(b.id));
@@ -62,13 +68,20 @@ export function calculateSemesterSummary(studentId, term, ranges, topicData = {}
     }
     // A not-yet-held control without a manual thematic grade is neither a grade nor a missing topic.
     if (manual == null && control.status !== 'held') continue;
-    if (grade == null) { missing++; continue; }
+    if (grade == null) { missing++; missingTopics.push({ lessonId: control.id, date: control.date,
+      number: control.continuousNumber }); continue; }
     grades.push(grade);
+    components.push({ lessonId: control.id, date: control.date,
+      number: control.continuousNumber, grade, weight,
+      type: manual == null ? 'calculated' : 'manual' });
     weightedSum += grade * weight;
     weightSum += weight;
     weight += 0.05;
   }
-  return { average: missing >= 3 || weightSum === 0 ? null : weightedSum / weightSum, missing, grades };
+  const average = missing >= 3 || weightSum === 0 ? null : weightedSum / weightSum;
+  const reason = missing >= 3 ? 'Три або більше тем без оцінки за семестр.'
+    : weightSum === 0 ? 'Немає тематичних оцінок за семестр.' : null;
+  return { average, missing, grades, components, missingTopics, weightedSum, weightSum, reason };
 }
 
 export function calculateSummaryAverages(studentIds, terms, selectedTerm, schoolYear, ranges, topicData, marks = {}) {
@@ -77,7 +90,8 @@ export function calculateSummaryAverages(studentIds, terms, selectedTerm, school
   for (const studentId of studentIds) {
     const byTerm = new Map(orderedTerms.map((term) => [term.id,
       calculateSemesterSummary(studentId, term, ranges, topicData)]));
-    const selected = byTerm.get(selectedTerm?.id) ?? { average: null, missing: 0, grades: [] };
+    const selectedStats = selectedTerm ? byTerm.get(selectedTerm.id) : null;
+    const selected = selectedStats ?? { average: null, missing: 0, grades: [] };
     const first = orderedTerms.find((term) => term.number === 1);
     const second = orderedTerms.find((term) => term.number === 2);
     const firstStats = first ? byTerm.get(first.id) : null;
@@ -89,19 +103,42 @@ export function calculateSummaryAverages(studentIds, terms, selectedTerm, school
     const yearAverage = firstGrade != null && secondGrade != null
       ? (firstGrade + secondGrade * 1.05) / 2.05 : null;
     const yearManual = schoolYear == null ? null : marks[summaryKey(studentId, { termId: null, schoolYear })];
+    const topicYearComponents = [...(firstStats?.components ?? []), ...(secondStats?.components ?? [])]
+      .map((item) => ({ ...item, weight: null }));
     const topicYearAverage = firstStats && secondStats && firstStats.missing < 3 && secondStats.missing < 3
-      ? [...firstStats.grades, ...secondStats.grades].length
-        ? [...firstStats.grades, ...secondStats.grades].reduce((sum, grade) => sum + grade, 0) /
-          [...firstStats.grades, ...secondStats.grades].length
+      ? topicYearComponents.length
+        ? topicYearComponents.reduce((sum, item) => sum + item.grade, 0) / topicYearComponents.length
         : null
       : null;
+    const yearComponents = [
+      { term: first, label: 'І семестр', grade: firstGrade, weight: 1,
+        type: firstManual == null ? 'calculated' : 'manual' },
+      { term: second, label: 'ІІ семестр', grade: secondGrade, weight: 1.05,
+        type: secondManual == null ? 'calculated' : 'manual' }
+    ].filter((item) => item.term && item.grade != null);
+    const yearReason = firstGrade == null ? 'Немає оцінки за І семестр.'
+      : secondGrade == null ? 'Немає оцінки за ІІ семестр.' : null;
+    const topicYearReason = !firstStats || !secondStats ? 'Немає даних за один із семестрів.'
+      : firstStats.missing >= 3 ? 'Три або більше тем без оцінки за І семестр.'
+      : secondStats.missing >= 3 ? 'Три або більше тем без оцінки за ІІ семестр.'
+      : topicYearComponents.length ? null : 'Немає тематичних оцінок за рік.';
     const termManual = selectedTerm ? marks[summaryKey(studentId, { termId: selectedTerm.id })] : null;
     averages[studentId] = {
       termAverage: selected.average,
       termGrade: termManual ?? roundSummaryGrade(selected.average),
       yearAverage,
       topicYearAverage,
-      yearGrade: yearManual ?? roundSummaryGrade(yearAverage)
+      yearGrade: yearManual ?? roundSummaryGrade(yearAverage),
+      breakdown: {
+        term: { components: selected.components ?? [], missing: selected.missing ?? 0,
+          weightedSum: selected.weightedSum ?? 0, weightSum: selected.weightSum ?? 0,
+          average: selected.average, reason: selectedStats ? selected.reason : 'Немає даних за семестр.' },
+        year: { components: yearComponents, weightedSum: yearComponents.reduce((sum, item) => sum + item.grade * item.weight, 0),
+          weightSum: yearComponents.reduce((sum, item) => sum + item.weight, 0), average: yearAverage, reason: yearReason },
+        topicYear: { components: topicYearComponents,
+          sum: topicYearComponents.reduce((sum, item) => sum + item.grade, 0), count: topicYearComponents.length,
+          average: topicYearAverage, reason: topicYearReason }
+      }
     };
   }
   return averages;

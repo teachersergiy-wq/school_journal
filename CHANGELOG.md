@@ -1,3 +1,10 @@
+## 2027-01-02 — T-129: average calculation breakdowns
+
+- Clicking each average («сер.», semester, annual and annual thematic) opens an accessible dialog with the student, column, contributing grades, weights and calculated result.
+- The breakdown is returned by the same topic and summary calculation functions used by the journal; no duplicate formula implementation or database/schema changes.
+- The topic-average dialog retains make-up grade and control-weight editing below the breakdown. Empty averages explain the applicable reason; dialogs support Escape, focus return and scrolling.
+- Added regression coverage for all four average breakdowns, missing grades, absence and make-up. Bumped the app-shell cache.
+
 ## 2027-01-02 — T-130: complete offline app shell
 
 - Rebuilt `SHELL_FILES` from every local JavaScript entry point and recursively imported module reachable from `index.html`, plus all linked stylesheets and the existing app-shell resources.
@@ -254,3 +261,10 @@
 - Preserve the lesson-list scroll position across homework-save re-renders within the same semester.
 - Contain the screen-reader-only label inside the scroll region and tune the viewport height to prevent page-level overflow.
 - Reload substitutions through the selected-semester lesson-list loader so rows remain filtered and oldest-first.
+
+### T-129 REWORK
+- Format all weights and calculation sums in average breakdown dialogs to at most two decimals with a decimal comma; preserve the D19 calculation.
+- Restore the term/year average button font size to the original cell scale without shrinking the cell.
+- Explain the all-lessons-absent case even when a makeup grade is present; add rendered-output regression coverage for five thematic grades.
+
+- T-129 follow-up: keep the semester breakdown reason `null` when valid grades produce an average; show the no-data fallback only when the selected semester is absent. Add coverage for all three non-empty average breakdowns.
