@@ -1,9 +1,10 @@
 /* App-shell service worker. Paths relative to registration scope (GitHub Pages subpath safe). */
-const CACHE = 'school-journal-shell-v20270101-t127-footer-absence-labels';
+const CACHE = 'school-journal-shell-v20270101-t128-lesson-homework';
 const SHELL_FILES = [
   './',
   './index.html',
   './src/styles.css',
+  './src/lesson-homework.css',
   './src/journal-grid.css',
   './src/themes.css',
   './src/theme.js',
