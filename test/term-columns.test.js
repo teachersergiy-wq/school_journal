@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countTermAbsences, mapSummaryMark, summaryKey, summaryScope, termColumns } from '../src/data/term-columns.js';
-import { termCells, termHeaders } from '../src/term-columns-ui.js';
+import { saveSummaryMarkIfChanged, summaryInputPresentation, termCells, termHeaders } from '../src/term-columns-ui.js';
 import { MockJournalRepository } from '../src/data.js';
 import { SupabaseJournalRepository } from '../src/data/supabase-repository.js';
 import { renderDesktopJournalTable } from '../src/data/journal-grid-desktop.js';
@@ -22,6 +22,34 @@ test('semester and year columns follow the selected term and leave averages empt
   const table = renderDesktopJournalTable(grid, { today: '2027-01-15', escape: String, summary: { term: second, year: 2026, data } });
   assert.match(table, /ІІ семестр/);
   assert.match(table, /data-summary-edit="year"/);
+});
+
+
+test('summary editor keeps calculated grade as placeholder and manual value as the only input value', () => {
+  assert.deepEqual(summaryInputPresentation(null, 9), { value: '', placeholder: '9' });
+  assert.deepEqual(summaryInputPresentation(8, 9), { value: '8', placeholder: '9' });
+  assert.deepEqual(summaryInputPresentation(null, null), { value: '', placeholder: 'Не розраховано' });
+});
+
+test('saving an unchanged empty summary editor does not write summary_marks', async () => {
+  const writes = [];
+  const repo = { async saveSummaryMark(...args) { writes.push(args); } };
+  const result = await saveSummaryMarkIfChanged(repo, 'j', 's',
+    summaryScope('term', first, 2026), null, '');
+  assert.deepEqual(result, { changed: false, value: null });
+  assert.deepEqual(writes, []);
+});
+
+test('saving unchanged manual summary value does not write; clearing it does', async () => {
+  const writes = [];
+  const repo = { async saveSummaryMark(...args) { writes.push(args); } };
+  const scope = summaryScope('year', second, 2026);
+  const unchanged = await saveSummaryMarkIfChanged(repo, 'j', 's', scope, 9, '9');
+  assert.equal(unchanged.changed, false);
+  const cleared = await saveSummaryMarkIfChanged(repo, 'j', 's', scope, 9, '');
+  assert.deepEqual(cleared, { changed: true, value: null });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][4], null);
 });
 
 test('absences count only the selected semester and ignore cancelled lessons', () => {
