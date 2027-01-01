@@ -18,6 +18,7 @@ import { bindQuickJournal, renderTouchQuickPanel } from './quick-journal-ui.js';
 import { positionJournalAtPlannedLesson } from './data/journal-grid-position.js';
 import { loadJournalGridInputs } from './data/journal-grid-load.js';
 import { getLessonStatusActions, getLessonWorkTypePresentation, requiresLessonStatusConfirmation } from './data/lesson-status-model.js';
+import { lessonsForTerm, initialLessonListTarget, nextLessonId, canMarkLessonHeld } from './data/lesson-list.js';
 import { runJournalMarkChange as performJournalMarkChange, saveOnceWithRefresh as performSaveOnceWithRefresh } from './data/save-state.js';
 import { sequenceNeighbors, orderedLessonIds, createSequenceRequests, createLessonWrites, canMoveInSequence } from './data/sequence-nav.js';
 import { captureLessonDrafts, captureLessonFocus, resetLessonManagementState, restoreLessonDrafts, restoreLessonFocus, shouldRestoreLessonFocus } from './data/lesson-ui-state.js';
@@ -40,7 +41,7 @@ const saveOnceWithRefresh = (...args) => lessonWrites.track(performSaveOnceWithR
 const runJournalMarkChange = (...args) => lessonWrites.track(performJournalMarkChange(...args));
 const quickFailures = new Map();
 let quickBinding = null;
-function initialState() { return { journalContext: createJournalContext(), setupClasses: [], setupStudents: [], setupYears: [], setupClassId: '', setupCreatingClass: false, setupSubjects: [], setupImportRows: [], setupImportText: '', setupBusy: false, setupNotice: '', user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, gridDesktop: false, gridTerms: [], journalTerms: [], gridTermId: null, gridRange: null, gridRequest: 0, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', lessonRestoreAllowed: false, replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '', sequencePreview: null, sequenceGenerating: false, sequenceResult: null, planEditorTerms: [], planEditorAllItems: [], planEditorTermId: '', planEditorItems: [], planEditorOriginal: '[]', planEditorPasteText: '', planEditorPastePreview: null, planEditorError: '', planEditorNotice: '', planEditorLoading: false, planEditorSaving: false, homeDate: localIsoDate(), homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekStart: weekStartIso(), weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '', weekMobileDay: 0 }; }
+function initialState() { return { journalContext: createJournalContext(), setupClasses: [], setupStudents: [], setupYears: [], setupClassId: '', setupCreatingClass: false, setupSubjects: [], setupImportRows: [], setupImportText: '', setupBusy: false, setupNotice: '', user: null, screen: 'signin', nav: createNavigationState(), journals: [], journal: null, selectedClassId: null, lessons: [], lesson: null, windowData: null, focusDate: null, gridMonth: null, gridData: null, gridFocusLessonId: null, gridDesktop: false, gridTerms: [], journalTerms: [], gridTermId: null, gridRange: null, gridRequest: 0, focusStudentId: null, dialogMode: false, dialogStudentId: null, gridScrollLeft: 0, gridScrollTop: 0, lessonMenu: null, showFutureLessons: false, lessonStatusConfirm: null, lessonStatusNote: '', lessonManagementError: '', lessonRestoreAllowed: false, homeworkDrafts: {}, homeworkErrors: {}, homeworkSaving: {}, lessonListInitialId: null, lessonListNextId: null, lessonListError: '', replacementTab: 'made', replacementPeriod: 'month', replacementFrom: '', replacementTo: '', replacementPeriods: null, replacementRows: [], replacementFilter: '', replacementError: '', replacementNotice: '', sequenceRows: [], sequenceTerms: [], sequencePlanItems: [], sequenceTermId: 'all', sequencePage: 0, showInactiveSequence: false, sequenceError: '', sequencePreview: null, sequenceGenerating: false, sequenceResult: null, planEditorTerms: [], planEditorAllItems: [], planEditorTermId: '', planEditorItems: [], planEditorOriginal: '[]', planEditorPasteText: '', planEditorPastePreview: null, planEditorError: '', planEditorNotice: '', planEditorLoading: false, planEditorSaving: false, homeDate: localIsoDate(), homeScheduleRows: [], homeScheduleDate: null, homeScheduleLoadingDate: null, homeScheduleError: '', weekStart: weekStartIso(), weekRows: [], weekLoadedStart: null, weekLoadingStart: null, weekError: '', weekMobileDay: 0 }; }
 const s = initialState();
 const refreshQuickSummaries = createQuickSummaryRefresh({
   queue: quickQueue,
@@ -831,23 +832,96 @@ async function openAddLessonModal() {
   form.elements.date.focus();
 }
 
+async function loadLessonListData(termId = null) {
+  const terms = (await repo.getTerms()).filter((term) => s.journal?.schoolYear == null || Number(term.schoolYear) === Number(s.journal.schoolYear))
+    .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  s.journalTerms = terms;
+  const today = localIsoDate();
+  const selected = terms.find((term) => term.id === (termId || s.journalContext.termId))
+    ?? terms.find((term) => today >= term.startsOn && today <= term.endsOn)
+    ?? terms[0] ?? null;
+  s.journalContext.termId = selected?.id ?? null;
+  const all = await repo.getLessons(s.journal.id);
+  s.lessons = lessonsForTerm(all, selected);
+  s.homeworkDrafts = {};
+  s.homeworkErrors = {};
+  s.homeworkSaving = {};
+  s.lessonListInitialId = initialLessonListTarget(s.lessons);
+  return selected;
+}
+async function openLessonList(termId = null, navigate = true) {
+  if (!s.journal) return;
+  await loadLessonListData(termId);
+  s.lessonListError = '';
+  if (navigate) s.nav = navigateJournalTab(s.nav, 'lessons', { journalId: s.journal.id });
+  s.screen = 'lessons';
+  render();
+}
+async function saveLessonHomework(lessonId, input) {
+  if (s.homeworkSaving[lessonId]) return;
+  const value = input.value;
+  s.homeworkDrafts[lessonId] = value;
+  s.homeworkErrors[lessonId] = '';
+  s.homeworkSaving[lessonId] = true;
+  input.disabled = true;
+  try {
+    const saved = await repo.saveLessonHomework(lessonId, value);
+    const lesson = s.lessons.find((item) => item.id === lessonId);
+    if (lesson) lesson.homeworkText = saved.homeworkText;
+    delete s.homeworkDrafts[lessonId];
+    delete s.homeworkErrors[lessonId];
+  } catch (error) {
+    s.homeworkErrors[lessonId] = error.message || 'Не вдалося зберегти домашнє завдання.';
+  } finally {
+    delete s.homeworkSaving[lessonId];
+    render();
+  }
+}
 async function lessonDates() {
   const bellSlotsByDate = await repo.getBellSlotsForDates(s.lessons.map((lesson) => lesson.date));
-  app.innerHTML = `${header('Класний журнал')}<main class="page-content">${s.replacementNotice ? '<p class="info-banner replacement-notice" role="status">' + esc(s.replacementNotice) + '</p>' : ''}
+  s.lessonListNextId = nextLessonId(s.lessons, bellSlotsByDate);
+  const rows = s.lessons.map((lesson) => {
+    const kindLabel = lesson.kind === 'extra' ? 'дод.' : lesson.kind === 'substitution' ? 'зам.' : '';
+    const numberLabel = lesson.continuousNumber == null ? '—' : '№' + lesson.continuousNumber;
+    const topic = lesson.effectiveTopic || lesson.topic || 'Тема не вказана';
+    const day = new Date(lesson.date + 'T12:00:00');
+    const dateLabel = new Intl.DateTimeFormat('uk-UA', { day: 'numeric', month: 'short' }).format(day).replace('.', '');
+    const homework = Object.hasOwn(s.homeworkDrafts, lesson.id) ? s.homeworkDrafts[lesson.id] : (lesson.homeworkText ?? '');
+    const error = s.homeworkErrors[lesson.id] ?? '';
+    const saving = Boolean(s.homeworkSaving[lesson.id]);
+    return \`<article class="lesson-row \${lesson.id === s.lessonListNextId ? 'is-next-lesson' : ''}" data-lesson-menu-target="\${esc(lesson.id)}" data-lesson-row="\${esc(lesson.id)}">
+      <button type="button" class="lesson-row-open" data-lesson="\${esc(lesson.id)}" aria-label="Відкрити урок \${esc(numberLabel)}, \${esc(dateLabel)}">
+        <strong class="lesson-row-number">\${esc(numberLabel)}</strong><span class="lesson-row-date">\${esc(dateLabel)}</span>
+        <span class="lesson-row-topic" title="\${esc(topic)}">\${esc(topic)}\${kindLabel ? ' <small class="lesson-kind-badge">' + kindLabel + '</small>' : ''}</span>
+      </button>
+      <form class="lesson-homework-form" data-homework-form data-lesson-id="\${esc(lesson.id)}">
+        <label class="visually-hidden" for="homework-\${esc(lesson.id)}">Домашнє завдання до уроку \${esc(dateLabel)}</label>
+        <input id="homework-\${esc(lesson.id)}" name="homeworkText" type="text" maxlength="500" placeholder="Домашнє завдання" value="\${esc(homework)}" \${saving ? 'disabled' : ''}>
+        <button type="submit" class="secondary-button" \${saving ? 'disabled' : ''}>\${saving ? 'Збереження…' : 'Зберегти'}</button>
+        <p class="form-error" data-homework-error role="alert" \${error ? '' : 'hidden'}>\${esc(error)}</p>
+      </form>
+      <button type="button" class="lesson-card-menu" data-lesson-menu="\${esc(lesson.id)}" aria-label="Дії з уроком \${esc(dateLabel)}" aria-haspopup="menu">⋯</button>
+    </article>\`;
+  }).join('');
+  app.innerHTML = \`\${header('Класний журнал')}<main class="page-content lesson-list-page">\${s.replacementNotice ? '<p class="info-banner replacement-notice" role="status">' + esc(s.replacementNotice) + '</p>' : ''}
     <div class="lesson-toolbar"><button class="secondary-button" data-action="planned-lessons">Плановий список</button><button class="primary-button" data-action="add-lesson-modal">Додати урок</button><button class="secondary-button" data-action="replacements">Заміни</button></div>
-    <div class="section-heading"><div><h2>Уроки</h2><p class="muted">Оберіть урок для перегляду</p></div><span class="count-pill">${s.lessons.length} уроків</span></div>
-    <section class="lesson-list">${s.lessons.map((l, i) => {
-      const kindLabel = l.kind === 'extra' ? 'дод.' : l.kind === 'substitution' ? 'зам.' : '';
-      const numberLabel = l.continuousNumber == null ? '—' : '№' + l.continuousNumber;
-      const other = l.kind === 'substitution' ? ' (заміна за ' + esc(l.otherTeacherName || 'невідомого вчителя') + ')' : '';
-      const topicLabel = l.effectiveTopic || l.topic || 'Тема не вказана';
-      const bellSlot = (bellSlotsByDate.get(l.date) ?? []).find((slot) => slot.number === Number(l.number));
-      const bellTime = bellSlot?.startsAt && bellSlot?.endsAt ? ' · ' + bellSlot.startsAt.slice(0,5) + '–' + bellSlot.endsAt.slice(0,5) : '';
-      return `<div class="lesson-card-wrap" data-lesson-menu-target="${esc(l.id)}"><button class="lesson-card ${s.focusDate === l.date ? 'focused-lesson' : ''} ${l.continuousNumber == null ? 'is-unnumbered' : ''}" data-lesson="${esc(l.id)}" ${s.focusDate === l.date ? 'aria-current="date"' : ''}><span class="date-tile"><strong>${new Date(l.date + 'T12:00:00').getDate()}</strong><small>${new Intl.DateTimeFormat('uk-UA', { month: 'short' }).format(new Date(l.date + 'T12:00:00')).replace('.', '')}</small></span><span class="lesson-main"><strong>${esc(numberLabel)} · ${esc(topicLabel)}${other}</strong><span> ${date(l.date)} · ${l.number} урок${bellTime}${kindLabel ? ' · ' + kindLabel : ''}</span>${kindLabel ? '<small class="lesson-kind-badge">' + kindLabel + '</small>' : ''}${i === 0 ? '<small class="latest-tag">Останній запис</small>' : ''}</span><span class="card-chevron">›</span></button><button type="button" class="lesson-card-menu" data-lesson-menu="${esc(l.id)}" aria-label="Меню уроку" aria-haspopup="menu">⋯</button></div>`;
-    }).join('')}</section></main>${nav()}`;
+    <div class="section-heading"><div><h2>Уроки</h2><p class="muted">\${esc(s.journalTerms.find((term) => term.id === s.journalContext.termId)?.name ?? 'Семестр')}</p></div><span class="count-pill">\${s.lessons.length} уроків</span></div>
+    <section class="lesson-list lesson-list-scroll" data-lesson-list>\${rows || '<p class="muted lesson-list-empty">У цьому семестрі уроків немає.</p>'}</section></main>\${nav()}\`;
+  if (s.lessonListInitialId) {
+    const list = app.querySelector('[data-lesson-list]');
+    const target = app.querySelector('[data-lesson-row="' + s.lessonListInitialId + '"]');
+    if (list && target) list.scrollTop = Math.max(0, target.offsetTop - list.offsetTop);
+    s.lessonListInitialId = null;
+  }
   app.querySelectorAll('[data-lesson]').forEach((button) => button.addEventListener('click', () => openLessonById(button.dataset.lesson)));
+  app.querySelectorAll('[data-homework-form]').forEach((form) => {
+    form.elements.homeworkText.addEventListener('input', () => { s.homeworkDrafts[form.dataset.lessonId] = form.elements.homeworkText.value; });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void saveLessonHomework(form.dataset.lessonId, form.elements.homeworkText);
+    });
+  });
   bindLessonContextTargets();
-  if (s.focusDate) app.querySelector('[aria-current="date"]')?.scrollIntoView?.({ block: 'center' });
 }
 
 async function openPlannedLessons(termId = null) {
