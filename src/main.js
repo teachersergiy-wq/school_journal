@@ -1,5 +1,5 @@
 import { settingsGearButton, renderSettingsContent, renderTopicJournalPicker, hasUnsavedSettingsWork, bindSettingsLinks, setupReturnTarget, settingsScreenFor, runSettingsSignOut, activateSettingsGear } from './settings-ui.js';
-import { applyLessonHomeworkTemplate, applySavedLessonHomework, renderPreservingLessonDrafts } from './data/lesson-homework.js';
+import { applyLessonHomeworkTemplate, applySavedLessonHomework, setLessonHomeworkError, renderPreservingLessonDrafts } from './data/lesson-homework.js';
 import { topicRanges } from './data/topic-columns.js';
 import { calculateSummaryAverages } from './data/term-columns.js';
 import { bindTopicColumns } from './topic-columns-ui.js';
@@ -1848,8 +1848,7 @@ async function saveLessonWindowHomework(form) {
     applySavedLessonHomework(s, lessonId, saved);
     if (s.screen === 'lesson' && s.lesson?.id === lessonId) renderLessonWindowPreservingDrafts();
   } catch (error) {
-    s.lessonHomeworkErrors[lessonId] = error.message || 'Не вдалося зберегти домашнє завдання.';
-    if (s.screen === 'lesson' && s.lesson?.id === lessonId) renderLessonWindowPreservingDrafts();
+    if (setLessonHomeworkError(s, lessonId, error.message || 'Не вдалося зберегти домашнє завдання.')) renderLessonWindowPreservingDrafts();
   } finally {
     delete form.dataset.saving;
   }
