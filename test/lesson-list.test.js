@@ -86,6 +86,7 @@ test('lesson list layout confines scrolling to the list and permits two-line mob
   assert.match(css, /\.lesson-list-page\s*\{[^}]*height:calc\(100dvh - 294px\)/);
   assert.match(css, /@media\(min-width:1024px\)\{\.lesson-list-page\{height:calc\(100dvh - 194px\)\}\}/);
   assert.match(css, /@media\(max-width:640px\)[\s\S]*?\.lesson-row-topic\s*\{[^}]*-webkit-line-clamp:2/);
+  assert.match(css, /@media\(max-width:640px\)\{\.lesson-list-page\{height:calc\(100dvh - 294px\)/);
 });
 
 test('lesson list exposes the homework field, row menu and next-lesson highlight', async () => {
