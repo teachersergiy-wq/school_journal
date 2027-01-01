@@ -51,6 +51,12 @@ test('T-129: annual semester average shows semester inputs and 1 / 1.05 weights;
   const averages = calculateSummaryAverages(['s'], [first, second], second, 2026, ranges, topicData,
     { 's:term:t1': 9 });
   const details = averages.s.breakdown;
+  assert.equal(details.term.average, 10);
+  assert.equal(details.term.reason, null);
+  assert.ok(details.year.average > 0);
+  assert.equal(details.year.reason, null);
+  assert.ok(details.topicYear.average > 0);
+  assert.equal(details.topicYear.reason, null);
   assert.deepEqual(details.year.components.map((item) => [item.label, item.grade, item.weight, item.type]), [
     ['І семестр', 9, 1, 'manual'], ['ІІ семестр', 10, 1.05, 'calculated']
   ]);
@@ -140,4 +146,20 @@ test('T-129 REWORK: rendered semester breakdown formats five thematic weights an
   assert.match(html, /Сума ваг:<\/strong> 5,25/);
   assert.doesNotMatch(html, /1,1500000000000001/);
   assert.doesNotMatch(html, /1\.1500000000000001/);
+});
+
+
+test('T-129 REWORK: semester breakdown uses fallback only when the selected semester is absent', () => {
+  const ranges = topicRanges([control('c1', '2026-09-08')]);
+  const topicData = {
+    records: { 'c1:s': { journalValue: 9, journalKind: 'current' } },
+    weights: {}, marks: {}
+  };
+  const valid = calculateSummaryAverages(['s'], [first], first, 2026, ranges, topicData).s.breakdown.term;
+  assert.equal(valid.average, 9);
+  assert.equal(valid.reason, null);
+
+  const absent = calculateSummaryAverages(['s'], [first], null, 2026, ranges, topicData).s.breakdown.term;
+  assert.equal(absent.average, null);
+  assert.equal(absent.reason, 'Немає даних за семестр.');
 });
