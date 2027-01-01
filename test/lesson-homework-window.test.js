@@ -41,7 +41,7 @@ test('lesson window has a separate teacher homework form, focus template and exp
   assert.match(windowSource, /name="homeworkText" maxlength="500"/);
   assert.match(windowSource, /Опрацювати §, виконати впр\./);
   assert.match(windowSource, /template\.indexOf\('§'\) \+ 1/);
-  assert.match(windowSource, /repo\.saveLessonHomework\(s\.lesson\.id, input\.value\)/);
+  assert.match(source, /repo\.saveLessonHomework\(s\.lesson\.id, input\.value\)/);
   assert.match(source, /function lessonWindowDirty\(\)[\s\S]*captureLessonDrafts\(app\)/);
   assert.match(windowSource, /data-lesson-homework-error role="alert"/);
 });
