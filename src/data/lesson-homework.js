@@ -23,10 +23,10 @@ export function renderPreservingLessonDrafts({ captureDrafts, captureFocus, rend
 }
 
 export function applySavedLessonHomework(state, lessonId, saved) {
+  const listed = state.lessons.find((lesson) => lesson.id === lessonId);
+  if (listed) listed.homeworkText = saved.homeworkText;
   if (state.screen !== 'lesson' || state.lesson?.id !== lessonId) return false;
   state.lesson.homeworkText = saved.homeworkText;
   if (state.windowData?.lesson?.id === lessonId) state.windowData.lesson.homeworkText = saved.homeworkText;
-  const listed = state.lessons.find((lesson) => lesson.id === lessonId);
-  if (listed) listed.homeworkText = saved.homeworkText;
   return true;
 }
