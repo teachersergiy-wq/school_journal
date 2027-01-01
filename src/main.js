@@ -948,24 +948,24 @@ async function lessonDates() {
     const homework = Object.hasOwn(s.homeworkDrafts, lesson.id) ? s.homeworkDrafts[lesson.id] : (lesson.homeworkText ?? '');
     const error = s.homeworkErrors[lesson.id] ?? '';
     const saving = Boolean(s.homeworkSaving[lesson.id]);
-    return \`<article class="lesson-row \${lesson.id === s.lessonListNextId ? 'is-next-lesson' : ''}" data-lesson-menu-target="\${esc(lesson.id)}" data-lesson-row="\${esc(lesson.id)}">
-      <button type="button" class="lesson-row-open" data-lesson="\${esc(lesson.id)}" aria-label="Відкрити урок \${esc(numberLabel)}, \${esc(dateLabel)}">
-        <strong class="lesson-row-number">\${esc(numberLabel)}</strong><span class="lesson-row-date">\${esc(dateLabel)}</span>
-        <span class="lesson-row-topic" title="\${esc(topic)}">\${esc(topic)}\${kindLabel ? ' <small class="lesson-kind-badge">' + kindLabel + '</small>' : ''}</span>
+    return `<article class="lesson-row ${lesson.id === s.lessonListNextId ? 'is-next-lesson' : ''}" data-lesson-menu-target="${esc(lesson.id)}" data-lesson-row="${esc(lesson.id)}">
+      <button type="button" class="lesson-row-open" data-lesson="${esc(lesson.id)}" aria-label="Відкрити урок ${esc(numberLabel)}, ${esc(dateLabel)}">
+        <strong class="lesson-row-number">${esc(numberLabel)}</strong><span class="lesson-row-date">${esc(dateLabel)}</span>
+        <span class="lesson-row-topic" title="${esc(topic)}">${esc(topic)}${kindLabel ? ' <small class="lesson-kind-badge">' + kindLabel + '</small>' : ''}</span>
       </button>
-      <form class="lesson-homework-form" data-homework-form data-lesson-id="\${esc(lesson.id)}">
-        <label class="visually-hidden" for="homework-\${esc(lesson.id)}">Домашнє завдання до уроку \${esc(dateLabel)}</label>
-        <input id="homework-\${esc(lesson.id)}" name="homeworkText" type="text" maxlength="500" placeholder="Домашнє завдання" value="\${esc(homework)}" \${saving ? 'disabled' : ''}>
-        <button type="submit" class="secondary-button" \${saving ? 'disabled' : ''}>\${saving ? 'Збереження…' : 'Зберегти'}</button>
-        <p class="form-error" data-homework-error role="alert" \${error ? '' : 'hidden'}>\${esc(error)}</p>
+      <form class="lesson-homework-form" data-homework-form data-lesson-id="${esc(lesson.id)}">
+        <label class="visually-hidden" for="homework-${esc(lesson.id)}">Домашнє завдання до уроку ${esc(dateLabel)}</label>
+        <input id="homework-${esc(lesson.id)}" name="homeworkText" type="text" maxlength="500" placeholder="Домашнє завдання" value="${esc(homework)}" ${saving ? 'disabled' : ''}>
+        <button type="submit" class="secondary-button" ${saving ? 'disabled' : ''}>${saving ? 'Збереження…' : 'Зберегти'}</button>
+        <p class="form-error" data-homework-error role="alert" ${error ? '' : 'hidden'}>${esc(error)}</p>
       </form>
-      <button type="button" class="lesson-card-menu" data-lesson-menu="\${esc(lesson.id)}" aria-label="Дії з уроком \${esc(dateLabel)}" aria-haspopup="menu">⋯</button>
-    </article>\`;
+      <button type="button" class="lesson-card-menu" data-lesson-menu="${esc(lesson.id)}" aria-label="Дії з уроком ${esc(dateLabel)}" aria-haspopup="menu">⋯</button>
+    </article>`;
   }).join('');
-  app.innerHTML = \`\${header('Класний журнал')}<main class="page-content lesson-list-page">\${s.replacementNotice ? '<p class="info-banner replacement-notice" role="status">' + esc(s.replacementNotice) + '</p>' : ''}
+  app.innerHTML = `${header('Класний журнал')}<main class="page-content lesson-list-page">${s.replacementNotice ? '<p class="info-banner replacement-notice" role="status">' + esc(s.replacementNotice) + '</p>' : ''}
     <div class="lesson-toolbar"><button class="secondary-button" data-action="planned-lessons">Плановий список</button><button class="primary-button" data-action="add-lesson-modal">Додати урок</button><button class="secondary-button" data-action="replacements">Заміни</button></div>
-    <div class="section-heading"><div><h2>Уроки</h2><p class="muted">\${esc(s.journalTerms.find((term) => term.id === s.journalContext.termId)?.name ?? 'Семестр')}</p></div><span class="count-pill">\${s.lessons.length} уроків</span></div>
-    <section class="lesson-list lesson-list-scroll" data-lesson-list>\${rows || '<p class="muted lesson-list-empty">У цьому семестрі уроків немає.</p>'}</section></main>\${nav()}\`;
+    <div class="section-heading"><div><h2>Уроки</h2><p class="muted">${esc(s.journalTerms.find((term) => term.id === s.journalContext.termId)?.name ?? 'Семестр')}</p></div><span class="count-pill">${s.lessons.length} уроків</span></div>
+    <section class="lesson-list lesson-list-scroll" data-lesson-list>${rows || '<p class="muted lesson-list-empty">У цьому семестрі уроків немає.</p>'}</section></main>${nav()}`;
   if (s.lessonListInitialId) {
     const list = app.querySelector('[data-lesson-list]');
     const target = app.querySelector('[data-lesson-row="' + s.lessonListInitialId + '"]');
