@@ -12,6 +12,14 @@ const control = (id, date, status = 'held') => ({
   id, date, number: 1, kind: 'regular', status, workType: 'control'
 });
 
+
+test('D19 rework: average truncation tolerates floating-point representation', () => {
+  assert.equal(formatAverage((7 + 7) / 2), '7,00');
+  assert.equal(formatAverage((9 + 9) / 2), '9,00');
+  assert.equal(formatAverage(23 / 5), '4,60');
+  assert.equal(formatAverage(3.4999), '3,49');
+});
+
 test('D19: missing topics do not consume weight; following topic takes the skipped weight', () => {
   const ranges = topicRanges([
     control('a', '2026-10-01'), control('b', '2026-10-08'), control('c', '2026-10-15')
